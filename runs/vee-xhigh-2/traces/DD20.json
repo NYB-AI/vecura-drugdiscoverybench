@@ -1,0 +1,94 @@
+{
+ "task": "DD20",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f5",
+ "capability": "sar_affinity",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how inhibitor A binds in chain A of 6KPS and which contacts the three substitutions could change.",
+   "command": "cat /vecura/docs/apis/kb-cocrystal-analogs.md; ls -la; vecura help struct; vecura pdb.entry --pdb_id 6KPS | head -c 5500",
+   "returncode": 0,
+   "output_chars": 206,
+   "output_preview": "[platform documentation omitted: kb-cocrystal-analogs.md; platform tool help omitted: struct]\ntotal 12\ndrwx------ 3 10475 10475   18 Dec  9 14:26 .\ndrwx--x--x 1 root  root  8192 Dec  9 14:26 ..\ndrwx------ 2 10475 10475    6 Dec  9 14:26 .tmp\n\n\nno such function vecura.pdb.entry; run `vecura help pdb`"
+  },
+  {
+   "step": 2,
+   "t_s": 9.8,
+   "tool": "bash",
+   "intent": "I’ll identify the crystallized inhibitor, heme, and primary paper for 6KPS.",
+   "command": "curl -sSf https://files.rcsb.org/download/6KPS.cif -o 6kps.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read_file('6kps.cif').sole_block()\nfor cat in ['_struct.','_citation.','_struct_conn.','_chem_comp.','_pdbx_entity_nonpoly.']:\n d=b.get_mmcif_category(cat);print(cat,[(k,v) for k,v in d.items() if k in ['title','id','pdbx_database_id_PubMed','pdbx_database_id_DOI','name','comp_id','conn_type_id']]);\nPY",
+   "returncode": 0,
+   "output_chars": 1319,
+   "output_preview": "_struct. [('title', ['Crystal structure of indoleamine 2,3-dioxygenagse 1 (IDO1) in complex with compound 36'])]\n_citation. [('id', ['primary']), ('title', ['Unique Sulfur-Aromatic Interactions Contribute to the Binding of Potent Imidazothiazole Indoleamine 2,3-Dioxygenase Inhibitors.']), ('pdbx_database_id_DOI', ['10.1021/acs.jmedchem.9b01549']), ('pdbx_database_id_PubMed', ['31961685'])]\n_struct_conn. [('id', ['metalc1', 'metalc2', 'metalc3', 'metalc4']), ('conn_type_id', ['metalc', 'metalc', 'metalc', 'metalc'])]\n_chem_comp. [('id', ['ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'DU6', 'GLN', 'GLU', '"
+  },
+  {
+   "step": 3,
+   "t_s": 9.8,
+   "tool": "bash",
+   "intent": "I’ll map the four SMILES and check the residue and water contacts of the crystal ligand.",
+   "command": "cat > inhibitors.json <<'EOF'\n{\"A\":\"N#CC(C=C1)=CC=C1NC(NCC2=CN=C3N2C(C#CC4CC4)=CS3)=O\",\"B\":\"N#CC(C=C1)=CC=C1NC(NCC2=CN=C3N2C(C#CC4CC4)=CS3)=C\",\"C\":\"N#CC(C=C1)=CC=C1OC(NCC2=CN=C3N2C(C#CC4CC4)=CS3)=C\",\"D\":\"N#CC(C=C1)=CC=C1NC(NCC2=CN=C3N2C(C#CC4=CC=CS4)=CS3)=O\"}\nEOF\npython - <<'PY'\nimport json\nfrom vecura import struct\nfrom rdkit import Chem\nm=json.load(open('inhibitors.json')); print({k:Chem.MolToSmiles(Chem.MolFromSmiles(v)) for k,v in m.items()})\nr=struct.pocket('6KPS',chain='A'); json.dump(r,open('pocket.json','w')); print(str(r)[:3000])\nPY",
+   "returncode": 0,
+   "output_chars": 3212,
+   "output_preview": "{'A': 'N#Cc1ccc(NC(=O)NCc2cnc3scc(C#CC4CC4)n23)cc1', 'B': 'C=C(NCc1cnc2scc(C#CC3CC3)n12)Nc1ccc(C#N)cc1', 'C': 'C=C(NCc1cnc2scc(C#CC3CC3)n12)Oc1ccc(C#N)cc1', 'D': 'N#Cc1ccc(NC(=O)NCc2cnc3scc(C#Cc4cccs4)n23)cc1'}\n{'pdb_id': '6KPS', 'ligand': 'DU6', 'chain': 'A', 'seq': 502, 'ligand_heavy_atoms': 26, 'other_bound_components': [{'ccd': 'DU6', 'chain': 'B', 'heavy_atoms': 26}, {'ccd': 'HEM', 'chain': 'A', 'heavy_atoms': 43}, {'ccd': 'HEM', 'chain': 'B', 'heavy_atoms': 43}], 'chosen_because': 'you asked for it', 'contact_cutoff': 4.5, 'ordered_waters_in_contact': 3, 'contacts': [{'chain': 'A', 'resi"
+  },
+  {
+   "step": 4,
+   "t_s": 19.3,
+   "tool": "bash",
+   "intent": "I’ll place the analogs on A’s crystal pose to see where they lose polar contacts or collide with pocket atoms.",
+   "command": "python - <<'PY'\nfrom vecura import struct\nimport json\nr=struct.place('6KPS',json.load(open('inhibitors.json')),ccd='DU6',chain='A');json.dump(r,open('placements.json','w'), indent=2);print(str(r)[:6500])\nPY",
+   "returncode": 0,
+   "output_chars": 3115,
+   "output_preview": "{'pdb_id': '6KPS', 'reference_ligand': 'DU6', 'chain': 'A', 'reference': {'heavy_atoms': 26, 'contacts': 229, 'polar_partners': ['ALA264', 'ARG231', 'GLY262', 'HEM501', 'HOH603', 'HOH622', 'SER263'], 'clashes': [{'partner': 'HEM501', 'partner_atom': 'FE', 'ligand_atom': 'N', 'distance': 2.25, 'overlap': 0.61}], 'water_clashes': []}, 'analogs': {'A': {'heavy_atoms': 26, 'contacts': 230, 'polar_partners': ['ALA264', 'ARG231', 'GLY262', 'HEM501', 'HIS346', 'HOH603', 'HOH622', 'SER263'], 'clashes': [{'partner': 'HEM501', 'partner_atom': 'FE', 'ligand_atom': 'N', 'distance': 2.17, 'overlap': 0.69}]"
+  },
+  {
+   "step": 5,
+   "t_s": 19.3,
+   "tool": "bash",
+   "intent": "I’ll check the compound 36 paper and its supporting data for measured activity on these substitutions.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -85; vecura help lit; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nfrom concurrent.futures import ThreadPoolExecutor\nu={'pub':'https://pubmed.ncbi.nlm.nih.gov/31961685/','paper':'https://pubs.acs.org/doi/full/10.1021/acs.jmedchem.9b01549','si':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facs.jmedchem.9b01549','chembl':'https://www.ebi.ac.uk/chembl/api/data/document.json?pubmed_id=31961685'}\ndef f(it):\n k,url=it\n try:\n  r=requests.get(url,timeout=35);open(k+'.txt','w').write(r.text); s=BeautifulSoup(r.text,'html.parser');print(k,r.status_code,len(r.content),(s.select_one('div.abstract-content') or s).get_text(' ',strip=True)[:2800]);\n except Exception as e:print(k,str(e))\nwith ThreadPoolExecutor() as ex: list(ex.map(f,u.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 4664,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md; platform tool help omitted: lit]\npaper 403 5173 Just a moment... Enable JavaScript and cookies to continue\npub 203 5590 pubmed.ncbi.nlm.nih.gov Cookies must be enabled Enable cookies for pubmed.ncbi.nlm.nih.gov and reload this page to continue. HHS Vulnerability Disclosure\nsi 200 2548 [{\"id\": 11830974, \"title\": \"Unique Sulfur\\u2013Aromatic\\nInteractions Contribute\\nto the Binding of Potent Imidazothiazole Indoleamine 2,3-Dioxygenase\\nInhibitors\", \"doi\": \"10.1021/acs.jmedchem.9b01549.s002\", \"handle\": \"\", \"url\": \"https://api.figshare.com/v2/articles/11830974\", \"published_date\": \"2020-02-10T15:34:38Z\", \"thumb\": \"\", \"defined_type"
+  },
+  {
+   "step": 6,
+   "t_s": 37.8,
+   "tool": "bash",
+   "intent": "I’ll look for exact matches in the paper’s activity data and identify which chain A atoms face the urea and cyclopropyl groups.",
+   "command": "python - <<'PY'\nimport requests,json\nfrom concurrent.futures import ThreadPoolExecutor\nu={'si2':'https://api.figshare.com/v2/articles/11830974','act':'https://www.ebi.ac.uk/chembl/api/data/activity.json?document_chembl_id=CHEMBL4376890&limit=1000'}\ndef f(it):\n k,url=it;r=requests.get(url,timeout=45); print(k,r.status_code,len(r.content));r.raise_for_status();open(k+'.json','w').write(r.text)\nwith ThreadPoolExecutor() as ex:list(ex.map(f,u.items()))\nPY\npython - <<'PY'\nimport json,gemmi, numpy as np\nfrom rdkit import Chem\nfrom rdkit.Chem import rdFingerprintGenerator,DataStructs\nr=json.load(open('act.json'))['activities']; print('activities',len(r)); m=json.load(open('inhibitors.json')); gen=rdFingerprintGenerator.GetMorganGenerator(radius=2,fpSize=2048)\nfor k,v in m.items():\n mol=Chem.MolFromSmiles(v);fp=gen.GetFingerprint(mol); matches=[]\n for a in r:\n  sm=a['canonical_smiles'];\n  if not sm: continue\n  x=Chem.MolFromSmiles(sm); sim=DataStructs.TanimotoSimilarity(gen.GetFingerprint(x),fp);matches.append((sim,sm,a['standard_value'],a['standard_units'],a['standard_type'],a['assay_description'][:85]))\n print(k,sorted(set(matches),reverse=True,key=lambda v:v[0])[:5]);\nprint('SI',json.load(open('si2.json'))['files'])\nc=gemmi.read_structure('6kps.cif')[0]['A'];res=next(r for r in c if r.name=='DU6');\nfor a in res:\n if a.element.name=='H':continue\n hits=sorted((round(a.pos.dist(b.pos),2),r.name+str(r.seqid),b.name) for r in c if r.name!='DU6' for b in r if b.element.name!='H' and a.pos.dist(b.pos)<4.5);print(a.name, hits[:5])\nPY",
+   "returncode": 0,
+   "output_chars": 7013,
+   "output_preview": "si2 200 8618\nact 200 35226\nactivities 23\nA [(1.0, 'N#Cc1ccc(NC(=O)NCc2cnc3scc(C#CC4CC4)n23)cc1', '102.1', 'nM', 'IC50', 'Inhibition of recombinant full-length N-terminal His-tagged human IDO1 (1 to 403 resi'), (0.9298245614035088, 'N#Cc1ccc(NC(=O)NCc2cnc3scc(C#CC4CCCC4)n23)cc1', '418.0', 'nM', 'IC50', 'Inhibition of recombinant full-length N-terminal His-tagged human IDO1 (1 to 403 resi'), (0.8166666666666667, 'N#Cc1ccc(NC(=S)NCc2cnc3scc(C#CC4CC4)n23)cc1', '16.4', 'nM', 'IC50', 'Inhibition of recombinant full-length N-terminal His-tagged human IDO1 (1 to 403 resi'), (0.7142857142857143, 'N#Cc1"
+  },
+  {
+   "step": 7,
+   "t_s": 49.8,
+   "tool": "bash",
+   "intent": "I’ll check the original tables for D’s exact thiophene attachment, since the 2- and 3-thienyl isomers are distinct compounds.",
+   "command": "python - <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests\nurls={'si.csv':'https://ndownloader.figshare.com/files/21656010','si.pdf':'https://ndownloader.figshare.com/files/21656007','oa.json':'https://api.openalex.org/works/doi:10.1021/acs.jmedchem.9b01549','cross.json':'https://api.crossref.org/works/10.1021/acs.jmedchem.9b01549'}\ndef f(it):\n k,u=it;r=requests.get(u,timeout=30);print(k,r.status_code,len(r.content)); open(k,'wb').write(r.content)\nwith ThreadPoolExecutor() as ex:list(ex.map(f,urls.items()))\nPY\ncat si.csv; pdftotext -layout si.pdf sitext; head -80 sitext; python - <<'PY'\nimport json\nr=json.load(open('oa.json'));print(r['locations']); print([(a['molecule_chembl_id'],a['standard_value'],a['canonical_smiles']) for a in json.load(open('act.json'))['activities']]);\nPY",
+   "returncode": 0,
+   "output_chars": 9510,
+   "output_preview": "cross.json 200 11978\noa.json 200 36659\nsi.csv 200 1417\nsi.pdf 200 1705382\nCompound_ID,SMILES,hIDO IC50 (nM)\r\n3,ClC1=CC=C(C2=CSC3=NN=C(SCC(C4=CC=C(Br)C=C4)=O)N32)C=C1,338.8��94.6\r\n4,ClC1=CC=C(C2=CSC3=NN=C(SCC(C)C)N32)C=C1,255.5��61.3\r\n7,O=C(C1=CC=C(Br)C=C1)CSC2=NN=C(N32)SC=C3C4CCCCC4,>10000\r\n10,BrC1=CC=C(C2=CSC3=NN=C(SCC(C4=CC=C(Br)C=C4)=O)N32)C=C1,>10000\r\n12,BrC1=CC=C(C2=CSC3=NC=CN32)C=C1,379.5��85.8\r\n15,BrC1=CC=C(C2=C(C)SC3=NC=CN32)C=C1,3109.3��303.7\r\n17,BrC(C=C1)=CC=C1C2=CSC3=NC=C(CNS(CC4=CC(Cl)=CC=C4)(=O)=O)N32,743.9��69.1\r\n18,BrC(C=C1)=CC=C1C2=CSC3=NC=C(CNS(CCC)(=O)=O)N32,1072.1��143.2\r\n19"
+  },
+  {
+   "step": 8,
+   "t_s": 57.5,
+   "tool": "bash",
+   "intent": "I’ll verify the exact structure matches for A and D against the authors’ assay table before giving the order.",
+   "command": "python - <<'PY'\nimport json,csv\nfrom rdkit import Chem\ncan=lambda s:Chem.MolToSmiles(Chem.MolFromSmiles(s)); si=list(csv.reader(open('si.csv',encoding='latin-1')))[1:]\nfor k,sm in json.load(open('inhibitors.json')).items():print(k,[(row[0],row[2]) for row in si if can(row[1])==can(sm)])\nPY",
+   "returncode": 0,
+   "output_chars": 61,
+   "output_preview": "A [('36', '102.1¡Ó20.3')]\nB []\nC []\nD [('34', '73.9¡Ó10.6')]\n"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "D>A>B>C",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

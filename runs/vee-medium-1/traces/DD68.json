@@ -1,0 +1,44 @@
+{
+ "task": "DD68",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0184",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited ligand, its chain assignment, and the crystallization conditions in 2PIY.",
+   "command": "curl -sS https://files.rcsb.org/download/2PIY.cif -o 2p.cif; grep -inE 'phosph|inhibit|covale|carboxyp|pH ' 2p.cif | head -75; cat /vecura/docs/apis/kb-ligand-charge.md | head -100; vecura help struct |grep charge",
+   "returncode": 0,
+   "output_chars": 8062,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.1,
+   "tool": "bash",
+   "intent": "I’ll verify the inhibitor’s component code and whether the depositor assigned it a charge in chain A.",
+   "command": "sed -n '636,645p;180,185p' 2p.cif; vecura struct.ligand_charge --pdb_id 2PIY --chain A; grep -E '^HETATM' 2p.cif | grep ' A ' | grep -v HOH |head -10",
+   "returncode": 0,
+   "output_chars": 2012,
+   "output_preview": "_citation.pdbx_database_id_PubMed \n_citation.pdbx_database_id_DOI \nprimary 'Structures of potent selective peptide mimetics bound to carboxypeptidase B.' 'Acta Crystallogr.,Sect.D' 64 149  157  \n2008 ABCRE6 DK 0907-4449 0766 ? 18219114 10.1107/S0907444907057228 \n1       'Crystal Structures of Potent Thiol-Based Inhibitors Bound to Carboxypeptidase B.' Biochemistry               44 9339 9347 \n2005 BICHAW US 0006-2960 0033 ? ?        ?                         \n_chem_comp.mon_nstd_flag \n_chem_comp.name \n_chem_comp.pdbx_synonyms \n_chem_comp.formula \n_chem_comp.formula_weight \n528 non-polymer      "
+  },
+  {
+   "step": 3,
+   "t_s": 16.8,
+   "tool": "bash",
+   "intent": "I’ll cross-check the proton count against the ionizable groups and their local geometry in chain A.",
+   "command": "curl -sS https://files.rcsb.org/ligands/download/528.cif -o 528.cif; grep 'SMILES' 528.cif |head; python - <<'PY'\nimport gemmi,dimorphite_dl as d\nfrom rdkit import Chem\nfrom rdkit.Chem.rdMolDescriptors import CalcMolFormula\nb=gemmi.cif.read('528.cif').sole_block();s=next(str(row[1]).strip('\"') for row in b.find('_pdbx_chem_comp_descriptor.',['type','descriptor']) if row[0]=='SMILES');print(s,d.protonate_smiles(s,ph_min=6.5,ph_max=6.5,precision=0));m=Chem.MolFromSmiles('CC(C)C(NS(=O)(=O)CCCc1ccccc1)P(=O)([O-])CC(c1cccc(C[NH3+])c1)C(=O)[O-]');print(CalcMolFormula(m)); st=gemmi.read_structure('2p.cif');atoms=[(r.name,r.seqid.num,a) for r in st[0]['A'] for a in r];\nfor name,num,a in atoms:\n if name=='528' and a.element.name in ('O','N'):print(a.name,[(n,i,b.name,round(a.pos.dist(b.pos),2)) for n,i,b in atoms if .1<a.pos.dist(b.pos)<3.1 and (n!='528' or a.pos.dist(b.pos)<1.85)])\nPY",
+   "returncode": 0,
+   "output_chars": 1385,
+   "output_preview": "528 SMILES           ACDLabs              10.04 \"O=S(=O)(NC(C(C)C)P(=O)(O)CC(c1cccc(c1)CN)C(=O)O)CCCc2ccccc2\" \n528 SMILES_CANONICAL CACTVS               3.341 \"CC(C)[C@H](N[S](=O)(=O)CCCc1ccccc1)[P@@](O)(=O)C[C@H](C(O)=O)c2cccc(CN)c2\" \n528 SMILES           CACTVS               3.341 \"CC(C)[CH](N[S](=O)(=O)CCCc1ccccc1)[P](O)(=O)C[CH](C(O)=O)c2cccc(CN)c2\" \n528 SMILES_CANONICAL \"OpenEye OEToolkits\" 1.5.0 \"CC(C)[C@H](NS(=O)(=O)CCCc1ccccc1)[P@@](=O)(C[C@@H](c2cccc(c2)CN)C(=O)O)O\" \n528 SMILES           \"OpenEye OEToolkits\" 1.5.0 \"CC(C)C(NS(=O)(=O)CCCc1ccccc1)P(=O)(CC(c2cccc(c2)CN)C(=O)O)O\" \nO=S(=O)("
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "$\\boxed{\\mathrm{C_{23}H_{32}N_{2}O_{6}PS}^{-}}$ is the inferred protein-bound formula of **ZK 528**, residue 401 in author-assigned chain A of 2PIY. [1](https://www.rcsb.org/structure/2PIY)\n\nAt the crystallization pH of 6.50, the carboxylate and phosphinate each carry $-1$, the aminomethyl group carries $+1$, and the sulfonamide is neutral. The chain A geometry supports this assignment: the two carboxylate C–O bonds are 1.25 and 1.26 Å, and the aminomethyl nitrogen lies 2.79 Å from an Asp255 oxygen. Relative to the neutral reference formula, $\\mathrm{C_{23}H_{33}N_{2}O_{6}PS}$, the bound ligand therefore has one fewer hydrogen and a net charge of $-1$. [1](https://www.rcsb.org/structure/2PIY) [2](https://www.rcsb.org/ligand/528)\n\n## References\n1. RCSB PDB 2PIY — https://www.rcsb.org/structure/2PIY\n2. RCSB Chemical Component Dictionary: 528 — https://www.rcsb.org/ligand/528",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

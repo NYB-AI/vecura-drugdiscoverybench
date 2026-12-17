@@ -1,0 +1,34 @@
+{
+ "task": "DD09",
+ "dataset_task_id": "69b34fde93a696047cbf9c73",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which ligands and protein chains are present, then compare the side-chain positions around the two inhibitors.",
+   "command": "for id in 6USX 6UT0; do curl -s https://files.rcsb.org/download/$id.pdb -o $id.pdb; grep -E '^(TITLE|HETNAM|LINK|JRNL        TITL)' $id.pdb | head -60; done",
+   "returncode": 0,
+   "output_chars": 4779,
+   "output_preview": "TITLE     IDENTIFICATION OF THE CLINICAL DEVELOPMENT CANDIDATE MRTX849, A       \nTITLE    2 COVALENT KRASG12C INHIBITOR FOR THE TREATMENT OF CANCER              \nJRNL        TITL   IDENTIFICATION OF THE CLINICAL DEVELOPMENT CANDIDATEMRTX849, \nJRNL        TITL 2 A COVALENT KRASG12CINHIBITOR FOR THE TREATMENT OF CANCER.    \nHETNAM     GDP GUANOSINE-5'-DIPHOSPHATE                                         \nHETNAM      MG MAGNESIUM ION                                                    \nHETNAM     M1R 1-{4-[2-{[(2S)-1-METHYLPYRROLIDIN-2-YL]METHOXY}-7-               \nHETNAM   2 M1R  (NAPHTHALEN-1-YL)"
+  },
+  {
+   "step": 2,
+   "t_s": 11.4,
+   "tool": "bash",
+   "intent": "I’ll compare side-chain displacements and count close contacts with each inhibitor to identify the residue that changes its packing.",
+   "command": "python - <<'PY'\nfrom Bio.PDB import PDBParser,Superimposer\nfrom scipy.spatial.distance import cdist\nimport numpy as np\ncs=[PDBParser(QUIET=True).get_structure(i,i+'.pdb')[0]['A'] for i in ['6USX','6UT0']]; a,b=cs; ids=[r.id for r in a if r.id[0]==' ' and r.id in b and 'CA' in r and 'CA' in b[r.id]]; s=Superimposer();s.set_atoms(*[[c[i]['CA'] for i in ids] for c in cs]);s.apply(b.get_atoms());ls=[[x.coord for x in c['H_'+l,203,' '] if x.element in ['C','CL']] for c,l in zip(cs,['M1R','M1X'])];\nfor i in ids:\n rs=[c[i] for c in cs]; ns=[x.name for x in rs[0] if x.name not in ['CA','C','O','N'] and x.element in ['C','S'] and x.name in rs[1]]; \n if not ns:continue\n p=np.array([[r[n].coord for n in ns] for r in rs]); ds=[cdist(t,l) for t,l in zip(p,ls)];\n if ds[1].min()<5: print(rs[0].resname,i[1], np.linalg.norm(p[0]-p[1],axis=1).max().round(1),[int((d<4.5).sum()) for d in ds]);\nPY",
+   "returncode": 0,
+   "output_chars": 352,
+   "output_preview": "VAL 9 0.4 [1, 3]\nCYS 12 0.2 [8, 8]\nLYS 16 0.4 [1, 5]\nPRO 34 0.8 [2, 1]\nTHR 58 2.1 [0, 5]\nALA 59 0.5 [1, 1]\nGLU 62 0.3 [13, 16]\nTYR 64 0.5 [8, 12]\nARG 68 1.2 [5, 9]\nASP 69 0.4 [0, 2]\nMET 72 0.6 [18, 20]\nPHE 78 0.3 [0, 1]\nASP 92 0.3 [2, 2]\nHIS 95 0.2 [11, 10]\nTYR 96 0.2 [9, 11]\nGLN 99 0.3 [6, 6]\nILE 100 0.3 [3, 2]\nARG 102 0.5 [0, 0]\nVAL 103 0.5 [5, 6]\n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "**THR 58**",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

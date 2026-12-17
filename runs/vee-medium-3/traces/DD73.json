@@ -1,0 +1,44 @@
+{
+ "task": "DD73",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01b5",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the original publication and identify a source for its compound structures.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; curl -Ls https://patents.google.com/patent/US20220306652A1/en -o patent.html; grep -ioE '<title>[^<]*|https[^\" ]+\\.pdf' patent.html |head; ls -lh patent.html",
+   "returncode": 0,
+   "output_chars": 2580,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 6.3,
+   "tool": "bash",
+   "intent": "I’ll retrieve PubChem’s compound list for the A1 publication and check the date against the patent record.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html').read(),'lxml'); print(s.title.text,[(m.get('scheme'),m.get('content')) for m in s.find_all('meta',{'name':'DC.date'})]); print([t.text[:80] for t in s.select('.heading') if 'example' in t.text.lower()][-10:]);\ndef f(p):\n r=requests.get('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/'+p+'/cids/JSON',timeout=60);open(p+'.json','w').write(r.text); print(p,r.status_code,r.text[:140],len(r.content))\nwith concurrent.futures.ThreadPoolExecutor() as ex: list(ex.map(f,['US-2022306652-A1','US20220306652A1','US20220306652']))\nPY\nvecura help pubchem.properties",
+   "returncode": 1,
+   "output_chars": 1768,
+   "output_preview": "[platform tool help omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 16.0,
+   "tool": "bash",
+   "intent": "I’ll filter the linked structures by element, molecular weight and ring size, then rank the qualifying compounds by RDKit QED.",
+   "command": "cat > rank.py <<'PY'\nimport requests, json, concurrent.futures\nfrom rdkit import Chem\nfrom rdkit.Chem import QED, Crippen, Descriptors\nids=json.load(open('US-2022306652-A1.json'))['IdentifierList']['CID']; print(len(ids))\ndef get(ids):\n u='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,ids))+'/property/SMILES,MolecularFormula/JSON';r=requests.get(u);r.raise_for_status();return r.json()['PropertyTable']['Properties']\nwith concurrent.futures.ThreadPoolExecutor(4) as ex: rows=sum(ex.map(get,[ids[i:i+50] for i in range(0,len(ids),50)]),[])\njson.dump(rows,open('props.json','w'));res=[]\nfor r in rows:\n m=Chem.MolFromSmiles(r['SMILES']);\n if not m or any(a.GetSymbol() not in ('C','N','O','S','F','Cl','Br','H') for a in m.GetAtoms()):continue\n mw=Descriptors.MolWt(m); size=max(map(len,m.GetRingInfo().AtomRings()),default=0)\n if 400<=mw<=500 and size>=12:res.append((QED.qed(m),r['CID'],Crippen.MolLogP(m),mw,size,r['MolecularFormula'],r['SMILES']))\nprint(len(res));print(*sorted(res,reverse=True)[:4],sep='\\n')\nPY\npython rank.py",
+   "returncode": 0,
+   "output_chars": 1046,
+   "output_preview": "[00:02:23] WARNING: not removing hydrogen atom without neighbors\n[00:02:23] WARNING: not removing hydrogen atom without neighbors\n[00:02:23] WARNING: not removing hydrogen atom without neighbors\n[00:02:23] WARNING: not removing hydrogen atom without neighbors\n[00:02:23] WARNING: not removing hydrogen atom without neighbors\n[00:02:23] WARNING: not removing hydrogen atom without neighbors\n215\n50\n(0.6155367062054983, 137455312, 2.24798, 423.45200000000017, 13, 'C21H22FN7O2', 'C[C@H]1CNC(=O)C2=C3N=C(C=CN3N=C2N)N(CC4=C(O1)C=CC(=C4C#N)F)C(C)C')\n(0.6088090295613376, 146723747, 2.4843, 450.47400000000"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "`137455312`, `0.62`, `2.25`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

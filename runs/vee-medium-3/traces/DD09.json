@@ -1,0 +1,44 @@
+{
+ "task": "DD09",
+ "dataset_task_id": "69b34fde93a696047cbf9c73",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll identify the bound inhibitors and compare the side chains around them in the two structures.",
+   "command": "for p in 6USX 6UT0; do curl -s https://files.rcsb.org/download/$p.pdb > $p.pdb; grep -E '^(TITLE|HET |LINK)' $p.pdb | head -30; done",
+   "returncode": 0,
+   "output_chars": 4050,
+   "output_preview": "TITLE     IDENTIFICATION OF THE CLINICAL DEVELOPMENT CANDIDATE MRTX849, A       \nTITLE    2 COVALENT KRASG12C INHIBITOR FOR THE TREATMENT OF CANCER              \nHET    GDP  A 201      40                                                       \nHET     MG  A 202       1                                                       \nHET    M1R  A 203      38                                                       \nHET    GDP  B 201      40                                                       \nHET     MG  B 202       1                                                       \nHET    M1R  B 203      38        "
+  },
+  {
+   "step": 2,
+   "t_s": 7.2,
+   "tool": "bash",
+   "intent": "I’ll count close side-chain carbon contacts with each inhibitor across all crystallographic copies.",
+   "command": "python - <<'PY'\nfrom Bio.PDB import PDBParser\nfrom scipy.spatial.distance import cdist\nfor p,l in [('6USX','M1R'),('6UT0','M1X')]:\n for c in PDBParser(QUIET=True).get_structure('',p+'.pdb')[0]:\n  lig=[a.coord for a in c['H_'+l,203,' '] if a.element=='C']; out={}\n  for r in c:\n   x=[a.coord for a in r if a.element=='C' and a.name not in ['C','CA']];\n   if r.id[0]==' ' and x:\n    d=cdist(x,lig); n=(d<4.5).sum();\n    if n:out[r.resname+str(r.id[1])]=int(n)\n  print(p,c.id,out)\nPY",
+   "returncode": 0,
+   "output_chars": 1230,
+   "output_preview": "6USX A {'VAL9': 1, 'CYS12': 3, 'LYS16': 1, 'PRO34': 2, 'ALA59': 1, 'GLU62': 13, 'TYR64': 8, 'ARG68': 5, 'MET72': 18, 'ASP92': 2, 'HIS95': 11, 'TYR96': 9, 'GLN99': 6, 'ILE100': 3, 'VAL103': 5}\n6USX B {'VAL9': 1, 'CYS12': 3, 'LYS16': 2, 'PRO34': 2, 'GLU62': 17, 'TYR64': 11, 'ARG68': 7, 'MET72': 14, 'ASP92': 3, 'HIS95': 9, 'TYR96': 13, 'GLN99': 6, 'ILE100': 3, 'VAL103': 4}\n6UT0 A {'VAL9': 1, 'CYS12': 3, 'LYS16': 5, 'PRO34': 1, 'THR58': 5, 'ALA59': 1, 'GLU62': 16, 'TYR64': 12, 'ARG68': 9, 'ASP69': 2, 'MET72': 19, 'PHE78': 1, 'ASP92': 2, 'HIS95': 10, 'TYR96': 9, 'GLN99': 6, 'ILE100': 2, 'VAL103': 6"
+  },
+  {
+   "step": 3,
+   "t_s": 11.9,
+   "tool": "bash",
+   "intent": "I’ll check which contact gain coincides with a rotation about the side chain’s first bond.",
+   "command": "python - <<'PY'\nfrom Bio.PDB import PDBParser\nfrom Bio.PDB.vectors import calc_dihedral\nfrom math import degrees\nfor p in ['6USX','6UT0']:\n for c in PDBParser(QUIET=True).get_structure('',p+'.pdb')[0]:\n  print(p,c.id,[(i,round(degrees(calc_dihedral(*(c[i][a].get_vector() for a in ['N','CA','CB',g]))))) for i,g in [(16,'CG'),(58,'OG1'),(62,'CG'),(64,'CG'),(68,'CG'),(69,'CG'),(72,'CG'),(95,'CG')]])\nPY",
+   "returncode": 0,
+   "output_chars": 584,
+   "output_preview": "6USX A [(16, -60), (58, 63), (62, 171), (64, -61), (68, -161), (69, -77), (72, -60), (95, 164)]\n6USX B [(16, -55), (58, 68), (62, -173), (64, -59), (68, -147), (69, -77), (72, -68), (95, 169)]\n6UT0 A [(16, -64), (58, -57), (62, -175), (64, -58), (68, -174), (69, -76), (72, -66), (95, 166)]\n6UT0 B [(16, -64), (58, -53), (62, -180), (64, -57), (68, -162), (69, -72), (72, -63), (95, 156)]\n6UT0 C [(16, -60), (58, -50), (62, -176), (64, -65), (68, -176), (69, -73), (72, -64), (95, 163)]\n6UT0 D [(16, -65), (58, -52), (62, -173), (64, -60), (68, 180), (69, -81), (72, -64), (95, 151)]\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "**THR58**",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

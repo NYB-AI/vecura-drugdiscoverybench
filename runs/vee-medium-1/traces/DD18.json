@@ -1,0 +1,34 @@
+{
+ "task": "DD18",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f1",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll align mouse and human RB1 to locate the corresponding serine, then identify its tryptic peptide.",
+   "command": "python - <<'PY'\nimport requests\nfrom Bio.Align import PairwiseAligner\nimport re\ns=[]\nfor ac in ['P13405','P06400']:\n r=requests.get('https://rest.uniprot.org/uniprotkb/'+ac+'.fasta'); print(r.text.splitlines()[0]);s.append(''.join(r.text.splitlines()[1:]))\na=PairwiseAligner(mode='global',match_score=2,mismatch_score=-1,open_gap_score=-10,extend_gap_score=-.5).align(*s)[0]; i=a.indices; p=i[1,i[0]==187][0]; print(p+1,s[0][175:200],s[1][p-12:p+13]); print([(m.start()+1,m.group(),m.end()) for m in re.finditer(r'.*?(?:[KR](?!P)|$)',s[1]) if m.start()<=p<m.end()]);\nPY",
+   "returncode": 0,
+   "output_chars": 274,
+   "output_preview": ">sp|P13405|RB_MOUSE Retinoblastoma-associated protein OS=Mus musculus OX=10090 GN=Rb1 PE=1 SV=2\n>sp|P06400|RB_HUMAN Retinoblastoma-associated protein OS=Homo sapiens OX=9606 GN=RB1 PE=1 SV=2\n194 STEINSMLVLKISWITFLLAKGEVL STEINSALVLKVSWITFLLAKGEVL\n[(193, 'VSWITFLLAK', 202)]\n"
+  },
+  {
+   "step": 2,
+   "t_s": 9.0,
+   "tool": "bash",
+   "intent": "I’ll calculate both charge states using four-decimal monoisotopic masses for the residues and the added atoms.",
+   "command": "python - <<'PY'\nfrom decimal import Decimal as D\nm=dict(zip('VSWITFLAK',map(D,'99.0684 87.0320 186.0793 113.0841 101.0477 147.0684 113.0841 71.0371 128.0950'.split()))); mass=sum(m[x] for x in 'VSWITFLLAK')+3*D('1.0078')+4*D('15.9949')+D('30.9738');print(mass,[(mass+z*D('1.0073'))/z for z in (3,2)])\nPY",
+   "returncode": 0,
+   "output_chars": 74,
+   "output_preview": "1256.6570 [Decimal('419.8929666666666666666666667'), Decimal('629.3358')]\n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "419.8930, 629.3358",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

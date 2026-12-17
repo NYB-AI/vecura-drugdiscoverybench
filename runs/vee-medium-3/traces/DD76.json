@@ -1,0 +1,164 @@
+{
+ "task": "DD76",
+ "dataset_task_id": "6a172cd01d78a1a5ec9f5bca",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how ENCODE records the Rush samples, then match donor ages and cognitive diagnoses to precursor count files.",
+   "command": "cat /vecura/docs/apis/kb-encode.md | head -100; cat /srv/shared/MANIFEST.tsv | head -60; which Rscript; vecura platform.info routing | head -c 500",
+   "returncode": 0,
+   "output_chars": 459,
+   "output_preview": "[platform documentation omitted: kb-encode.md]\n \"body\": \"# Which option to recommend\\n\\n| The user wants | Recommend |\\n|---|---|\\n| One known calculation with inputs ready | Run that tool (directly, or through the agent) |\\n| A repeatable multi-step pipeline that matches an existing workflow | That workflow |\\n| Questions, planning, explaining a tool, light reading of results | A free mode |\\n| Complex multi-step work, long context, heavy interpretation of results | Vee, and say that it uses tokens |"
+  },
+  {
+   "step": 2,
+   "t_s": 7.6,
+   "tool": "bash",
+   "intent": "I’ll look up the released miRNA-seq experiments and inspect the metadata fields used for sample selection.",
+   "command": "cat > fetch.py <<'PY'\nimport requests,json\nbase='https://www.encodeproject.org'\np={'type':'Experiment','assay_title':'miRNA-seq','lab.title':'Ali Mortazavi, UCI','biosample_ontology.term_name':'dorsolateral prefrontal cortex','limit':'all','format':'json','field':['accession','description','date_released','replicates.library.biosample.age','replicates.library.biosample.summary','replicates.library.biosample.donor.accession','replicates.library.biosample.accession','files.output_type','files.accession','files.status','files.href','files.date_created']};r=requests.get(base+'/search/',params=p);print(r.status_code,r.text[:300]);j=r.json();json.dump(j,open('ex.json','w'));print(j.get('total'));print(str(j['@graph'][:1])[:4500])\nPY\npython fetch.py; which apt-get; ls /usr/lib/R /opt 2>/dev/null; cat /vecura/docs/apis/kb-mirbase.md | head -80",
+   "returncode": 0,
+   "output_chars": 2192,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 16.5,
+   "tool": "bash",
+   "intent": "I’ll check broader search terms for ENCODE’s exact assay and tissue labels, and locate the archived miRBase release.",
+   "command": "id; cat /etc/os-release | head; apt-cache policy r-bioc-deseq2; python - <<'PY'\nimport requests,concurrent.futures as cf\nurls=['https://www.encodeproject.org/search/?type=Experiment&assay_title=miRNA-seq&limit=1&format=json','https://www.encodeproject.org/search/?type=Experiment&biosample_ontology.term_name=dorsolateral+prefrontal+cortex&limit=1&format=json','https://www.encodeproject.org/search/?type=Experiment&searchTerm=Rush&limit=1&format=json','https://www.mirbase.org/download/22/mature.fa','https://www.mirbase.org/download/22/hairpin.fa','https://www.mirbase.org/ftp/22/','https://ftp.ebi.ac.uk/pub/databases/mirbase/22/']\ndef f(u):\n r=requests.get(u);print(u,r.status_code,r.text[:100]);\n if '/search/' in u:\n  j=r.json();print(j['total'],[(x['field'],[(v['key'],v['doc_count']) for v in x['terms'][:12]]) for x in j['facets'] if x['field'] in ['lab.title','assay_title','biosample_ontology.term_name']]);print(str(j['@graph'])[:500]);\n elif r.text.startswith('>'):open(u.rsplit('/',1)[-1],'w').write(r.text)\nwith cf.ThreadPoolExecutor(8) as e:list(e.map(f,urls))\nPY",
+   "returncode": 0,
+   "output_chars": 4164,
+   "output_preview": "uid=10080 gid=10080 groups=10080\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"13\"\nVERSION=\"13 (trixie)\"\nVERSION_CODENAME=trixie\nDEBIAN_VERSION_FULL=13.7\nID=debian\nHOME_URL=\"https://www.debian.org/\"\nSUPPORT_URL=\"https://www.debian.org/support\"\nBUG_REPORT_URL=\"https://bugs.debian.org/\"\nhttps://www.encodeproject.org/search/?type=Experiment&searchTerm=Rush&limit=1&format=json 200 {\"@context\":\"/terms/\",\"@graph\":[{\"@id\": \"/experiments/ENCSR316ZTD/\", \"@type\": [\"Experiment\", \"Datase\n671 [('assay_title', [('DNase-seq', 191), ('Histone ChIP-seq', 176), ('total RNA-seq',"
+  },
+  {
+   "step": 4,
+   "t_s": 24.4,
+   "tool": "bash",
+   "intent": "I’ll identify the qualifying Rush count files and check the release-specific sequence downloads.",
+   "command": "sed -i 's/miRNA-seq/microRNA-seq/' fetch.py; python fetch.py; ls /usr/bin/*conda* /usr/local/bin/*conda* 2>/dev/null; which sudo; python - <<'PY'\nimport requests,bs4\nfor u in ['https://www.mirbase.org/download/','https://www.mirbase.org/download/22/','https://mirbase.org/ftp/']:\n r=requests.get(u);print(u,r.status_code,[(a.text.strip(),a.get('href')) for a in bs4.BeautifulSoup(r.content,'html.parser').select('a[href]')][-65:])\nPY",
+   "returncode": 0,
+   "output_chars": 4181,
+   "output_preview": "200 {\"@context\":\"/terms/\",\"@graph\":[{\"@id\": \"/experiments/ENCSR367JOT/\", \"@type\": [\"Experiment\", \"Dataset\", \"Item\"], \"accession\": \"ENCSR367JOT\", \"date_released\": \"2022-08-01\", \"description\": \"RNA Evaluation human Rush brain microRNA-seq from Mortazavi\", \"files\": [{\"output_type\": \"reads\", \"date_created\":\n43\n[{'@id': '/experiments/ENCSR367JOT/', '@type': ['Experiment', 'Dataset', 'Item'], 'accession': 'ENCSR367JOT', 'date_released': '2022-08-01', 'description': 'RNA Evaluation human Rush brain microRNA-seq from Mortazavi', 'files': [{'output_type': 'reads', 'date_created': '2022-06-24T02:42:41.7"
+  },
+  {
+   "step": 5,
+   "t_s": 35.4,
+   "tool": "bash",
+   "intent": "I’ll verify the clinical group labels and the archive paths for human and macaque precursor sequences.",
+   "command": "python - <<'PY'\nimport requests,bs4,json\nfor e in json.load(open('ex.json'))['@graph']:\n b=e['replicates'][0]['library']['biosample'];print(e['accession'],b['age'],b['summary'])\nu='https://www.mirbase.org/download/PREVIOUS_RELEASES/';s=bs4.BeautifulSoup(requests.get(u).content,'html.parser');print([(a.text.strip(),a.get('href')) for a in s.select('a[href]')][-65:]);\nPY\nls -l /var/lib/apt/lists | head; ls /usr/local/bin |grep -E '^R|conda|mamba' ; which dpkg-deb; df -h .",
+   "returncode": 0,
+   "output_chars": 5062,
+   "output_preview": "ENCSR367JOT 86 Homo sapiens female adult (86 years) with Alzheimer's disease; dorsolateral prefrontal cortex tissue\nENCSR160XES 90 or above Homo sapiens female adult (90 or above years) with mild cognitive impairment; dorsolateral prefrontal cortex tissue\nENCSR975PQJ 83 Homo sapiens female adult (83 years) dorsolateral prefrontal cortex tissue\nENCSR067CHU 90 or above Homo sapiens female adult (90 or above years) with Alzheimer's disease; dorsolateral prefrontal cortex tissue\nENCSR010OLA 88 Homo sapiens female adult (88 years) with Alzheimer's disease; dorsolateral prefrontal cortex tissue\nENCS"
+  },
+  {
+   "step": 6,
+   "t_s": 44.3,
+   "tool": "bash",
+   "intent": "I’ll download the counts for all age-eligible donors and verify which metadata distinguish unimpaired controls from mild cognitive impairment.",
+   "command": "cat > samples.py <<'PY'\nimport requests,json,concurrent.futures as cf,pandas as pd,os\nos.makedirs('counts',exist_ok=True);rows=[]\nfor e in json.load(open('ex.json'))['@graph']:\n b=e['replicates'][0]['library']['biosample'];\n if e['date_released']>'2023-02-01' or b['age']!='90 or above':continue\n f,=[f for f in e['files'] if f['output_type']=='microRNA quantifications'];s=b['summary']; rows.append(dict(experiment=e['accession'],donor=b['donor']['accession'],biosample=b['accession'],file=f['accession'],group='AD' if 'Alzheimer' in s else 'MCI' if 'mild cognitive' in s else 'NCI',url='https://www.encodeproject.org'+f['href']))\ndef get(row):\n r=requests.get(row['url']);r.raise_for_status();open('counts/'+row['experiment']+'.tsv','wb').write(r.content)\npd.DataFrame(rows).to_csv('samples.tsv',sep='\\t',index=False)\nwith cf.ThreadPoolExecutor(8) as e:list(e.map(get,rows))\nPY\npython samples.py & python - <<'PY'\nimport requests,bs4\nu='https://www.mirbase.org/download/PREVIOUS_RELEASES/22';r=requests.get(u);print(r.status_code,[(a.text.strip(),a.get('href')) for a in bs4.BeautifulSoup(r.content,'html.parser').select('a[href]')]);\nPY\nwait; head -c 600 counts/ENCSR067CHU.tsv; head samples.tsv; which pixi; ls /tmp | head; cat /etc/apt/sources.list.d/* |head",
+   "returncode": 0,
+   "output_chars": 2516,
+   "output_preview": "200 [('miRNA.dat', '/download_version_files/22/miRNA.dat'), ('hairpin.fa', '/download_version_files/22/hairpin.fa'), ('mature.fa', '/download_version_files/22/mature.fa'), ('miRNA.diff', '/download_version_files/22/miRNA.diff'), ('miRNA.dead', '/download_version_files/22/miRNA.dead'), ('genomes', '/download/PREVIOUS_RELEASES/22/genomes')]\nN_unmapped\t1759065\t1759065\t1759065\nN_multimapping\t6288900\t6288900\t6288900\nN_noFeature\t1040424\t1040556\t4061622\nN_ambiguous\t283157\t0\t0\nENSG00000278267.1\t0\t0\t0\nENSG00000284332.1\t0\t0\t0\nENSG00000273874.1\t0\t0\t0\nENSG00000278791.1\t0\t0\t0\nENSG00000207730.3\t222\t222\t0\nEN"
+  },
+  {
+   "step": 7,
+   "t_s": 59.2,
+   "tool": "bash",
+   "intent": "I’ll check the pipeline’s count-column definitions and retrieve the exact miRBase 22 annotations for precursor-to-mature mapping.",
+   "command": "cat > sources.py <<'PY'\nimport concurrent.futures as cf,requests\nurls={'deb.xz':'https://deb.debian.org/debian/dists/trixie/main/binary-amd64/Packages.xz','file.json':'https://www.encodeproject.org/files/ENCFF028NEM/?format=json','bs.json':'https://www.encodeproject.org/biosamples/ENCBS253LWF/?format=json','donor.json':'https://www.encodeproject.org/human-donors/ENCDO242JQO/?format=json','pipeline':'https://www.encodeproject.org/microrna/microrna-seq/','miRNA.dat':'https://www.mirbase.org/download_version_files/22/miRNA.dat','hairpin.fa':'https://www.mirbase.org/download_version_files/22/hairpin.fa','mature.fa':'https://www.mirbase.org/download_version_files/22/mature.fa'}\ndef f(it):\n k,u=it;r=requests.get(u);print(k,r.status_code,len(r.content),r.content[:50]);open(k,'wb').write(r.content)\nwith cf.ThreadPoolExecutor(9) as e:list(e.map(f,urls.items()))\nPY\npython sources.py; jq '{genome_annotation,assembly,step: .analysis_step_version,notes,description,derived_from}' file.json |head -c 3000; jq '{description,aliases,notes}' bs.json donor.json; ls -l /tmp/rr24811 |head; cut -f5 samples.tsv|sort|uniq -c; wc -l counts/*|tail -2; ls /usr/bin|grep '^R$'",
+   "returncode": 1,
+   "output_chars": 4290,
+   "output_preview": "file.json 200 15449 b'{\"accession\": \"ENCFF028NEM\", \"aliases\": [\"encode-p'\nbs.json 200 12353 b'{\"accession\": \"ENCBS253LWF\", \"aliases\": [\"barbara-'\ndeb.xz 200 9679304 b'\\xfd7zXZ\\x00\\x00\\x04\\xe6\\xd6\\xb4F\\x04\\xc0\\xf5\\xd9\\x81\\x02\\x80\\x80\\x80\\x0c!\\x01\\x16\\x00\\x00\\x00\\x9e-\\x1bL\\xe4\\x1cw\\xf0\\x00]\\x00(\\x18Hf\\xdb\\xda0\\x85\\xfe\\x16\\xb0'\npipeline 200 46434 b'<!DOCTYPE html>\\n<html lang=\"en\" data-reactroot=\"\">'\ndonor.json 200 1875 b'{\"schema_version\": \"13\", \"submitter_comment\": \"NCI'\nhairpin.fa 200 6132877 b'>cel-let-7 MI0000001 Caenorhabditis elegans let-7 '\nmature.fa 200 3866196 b'>cel-let-7-5p MIMAT00000"
+  },
+  {
+   "step": 8,
+   "t_s": 106.5,
+   "tool": "bash",
+   "intent": "I’ll prepare the Bioconductor DESeq2 analysis and verify the library strandedness and donor diagnosis labels before fitting it.",
+   "command": "cat > getr.py <<'PY'\nimport re,lzma,subprocess as sp,os,requests,concurrent.futures as cf\npk={}\nfor rec in lzma.open('deb.xz','rt').read().split('\\n\\n'):\n d=dict(re.findall('^([\\\\w-]+): (.*)$',rec,re.M));pk[d.get('Package')]=d\ninstalled=set(sp.getoutput(\"dpkg-query -W -f='${binary:Package} ${db:Status-Abbrev}\\\\n' | awk '$2 ~ /^ii/ {print $1}' |cut -d: -f1\").split()); seen=set();todo=['r-bioc-deseq2','r-base-core']\nwhile todo:\n name=todo.pop()\n if name in installed or name in seen or name not in pk:continue\n seen.add(name);d=pk[name];deps=d.get('Depends','')+','+d.get('Pre-Depends','');\n for dep in deps.split(','):\n  al=[x.strip().split(' ')[0].split(':')[0] for x in dep.split('|')];\n  if not any(x in installed for x in al):todo.extend(al[:1])\nprint(len(seen),sum(int(pk[n]['Size']) for n in seen)/1e6,flush=True);os.makedirs('rr',exist_ok=True)\ndef f(n):\n r=requests.get('https://deb.debian.org/debian/'+pk[n]['Filename']);r.raise_for_status();p='rr/'+n+'.deb';open(p,'wb').write(r.content);sp.run(['dpkg-deb','-x',p,'rr'],check=True);os.remove(p)\nwith cf.ThreadPoolExecutor(8) as e:list(e.map(f,seen))\nPY\npython getr.py > rrlog 2>&1 & echo $!; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('pipeline').read(),'html.parser'); print(s.get_text(' ',strip=True)[-4000:]); print([(a.text,a.get('href')) for a in s.select('a') if 'github' in str(a) or 'count' in str(a).lower()]);\nPY\njq '{analysis_step_version: .analysis_step_version.analysis_step.description,notes,description,derived_from,documents}' file.json; cat rrlog; pwd; cat donor.json|jq .submitter_comment; cat /etc/R/Renviron 2>/dev/null; ls -lh rr/usr/lib/R 2>/dev/null",
+   "returncode": 2,
+   "output_chars": 4473,
+   "output_preview": "73892\ns. For effective processing, the average insert size must be no more than 30 bases. Updated May 2017 Menu Pipeline overview Input files Output files References Pipeline processing restrictions Data quality standards Pipeline Overview The ENCODE miRNA-seq pipeline can be used for libraries generated from miRNAs, size-selected from total RNA to be 30 bp or smaller. . The microRNA-seq pipeline was developed by Ali Mortazavi's group at UC Irvine. Pipeline Schematic View the current instance of this pipeline Inputs: File format Information contained in file File description Notes fastq reads "
+  },
+  {
+   "step": 9,
+   "t_s": 113.4,
+   "tool": "bash",
+   "intent": "I’ll match each donor to the submitted Rush diagnosis and trace the counts to the GENCODE annotation used by ENCODE.",
+   "command": "cat rrlog|tail; du -sh rr; python - <<'PY'\nimport requests,json,pandas as pd\np={'type':'HumanDonor','accession':pd.read_csv('samples.tsv',sep='\\t').donor.tolist(),'field':['accession','submitter_comment'],'format':'json','limit':'all'};j=requests.get('https://www.encodeproject.org/search/',params=p).json(); print([(x['accession'],x.get('submitter_comment')) for x in j['@graph']]);json.dump(j,open('clinical.json','w'))\nj=requests.get('https://www.encodeproject.org/search/',params={'type':'File','accession':['ENCFF470CZH','ENCFF123QLG','ENCFF521IRT'],'field':['accession','output_type','href','file_type'],'format':'json'}).json();print(j['@graph']);\nfor x in j['@graph']:\n if '.gtf' in x.get('href',''):r=requests.get('https://www.encodeproject.org'+x['href']);open('annot.gtf.gz','wb').write(r.content)\nu='https://www.encodeproject.org/experiments/ENCSR067CHU/?format=json';q=requests.get(u).json();b=q['replicates'][0]['library'];print([(k,v) for k,v in b.items() if k in ['strand_specificity','strand_specific','construction_platform','description']]);\nPY\nls rr/usr/lib/R/etc -l; ls rr/etc/R; tail rrlog",
+   "returncode": 0,
+   "output_chars": 1413,
+   "output_preview": "86 118.353208\n74M\trr\n[('ENCDO427VQK', 'NINCDS PROB AD'), ('ENCDO651VQQ', 'NINCDS PROB AD'), ('ENCDO020MJV', 'NINCDS PROB AD'), ('ENCDO877NVF', 'MCI + no CI'), ('ENCDO201EUI', 'NINCDS PROB AD'), ('ENCDO607HHC', 'NCI'), ('ENCDO093CLS', 'NINCDS PROB AD'), ('ENCDO218FFZ', 'NCI'), ('ENCDO197QVG', 'NINCDS PROB AD'), ('ENCDO394ZHU', 'MCI + no CI'), ('ENCDO081AHA', 'NCI'), ('ENCDO305GYI', 'MCI + no CI'), ('ENCDO223NTQ', 'NINCDS PROB AD'), ('ENCDO006DAA', 'NCI'), ('ENCDO746DTM', 'MCI + no CI'), ('ENCDO258GJF', 'NINCDS PROB AD'), ('ENCDO242JQO', 'NCI'), ('ENCDO250PFZ', 'NCI'), ('ENCDO150EBZ', 'NINCDS PR"
+  },
+  {
+   "step": 10,
+   "t_s": 121.8,
+   "tool": "bash",
+   "intent": "I’ll check for repeat donors and inspect the annotation before deciding which libraries represent independent observations.",
+   "command": "cut -f1-5 samples.tsv |sort -k2; cat rrlog; du -sh rr; ls rr/usr/lib/R/etc -l; zcat annot.gtf.gz|head -c 950; python - <<'PY'\nimport json\nfor e in json.load(open('ex.json'))['@graph']:\n if e['replicates'][0]['library']['biosample']['age']=='90 or above':print(e['accession'],e['description'],e['date_released'])\nPY",
+   "returncode": 0,
+   "output_chars": 4537,
+   "output_preview": "ENCSR507KCT\tENCDO006DAA\tENCBS075IEY\tENCFF876PRP\tNCI\nENCSR988ILZ\tENCDO020MJV\tENCBS801JBH\tENCFF887SYA\tAD\nENCSR258RLB\tENCDO081AHA\tENCBS377PCM\tENCFF752EVY\tNCI\nENCSR630MSF\tENCDO093CLS\tENCBS420NOS\tENCFF440XPM\tAD\nENCSR015QSB\tENCDO150EBZ\tENCBS141EMN\tENCFF533YMS\tAD\nENCSR630RSK\tENCDO197QVG\tENCBS644WSW\tENCFF739LCZ\tAD\nENCSR153PPA\tENCDO201EUI\tENCBS305EMK\tENCFF427WMA\tAD\nENCSR153LFS\tENCDO218FFZ\tENCBS086OWN\tENCFF559LSB\tNCI\nENCSR020RPU\tENCDO223NTQ\tENCBS660AUE\tENCFF559ZUD\tAD\nENCSR757ALD\tENCDO242JQO\tENCBS253LWF\tENCFF017KJY\tNCI\nENCSR379NYN\tENCDO250PFZ\tENCBS742MVD\tENCFF617ZHY\tNCI\nENCSR854EBO\tENCDO250PFZ\tENCBS819UH"
+  },
+  {
+   "step": 11,
+   "t_s": 131.5,
+   "tool": "bash",
+   "intent": "I found two donors represented twice. I’ll compare donor-level and experiment-level fits so the effect of counting those libraries separately is explicit.",
+   "command": "cat > fit.R <<'R'\nsuppressPackageStartupMessages(library(DESeq2)); print(packageVersion('DESeq2')); s=read.delim('samples.tsv'); s=subset(s, group!='MCI'); y=sapply(s$experiment,function(n) read.delim(paste0('counts/',n,'.tsv'),header=FALSE)[,2]); rn=read.delim(paste0('counts/',s$experiment[1],'.tsv'),header=FALSE)[,1]; rownames(y)=rn;y=y[startsWith(rn,'ENSG') & rowSums(y)>0,];print(dim(y));for(mode in c('experiment','donor')){if (mode=='donor'){y=t(rowsum(t(y),s$donor));s=s[match(colnames(y),s$donor),]} ;meta=data.frame(group=factor(s$group,levels=c('NCI','AD')),row.names=colnames(y));d=DESeq(DESeqDataSetFromMatrix(y,meta,~group)); res=as.data.frame(results(d));write.table(res,paste0(mode,'.tsv'),sep='\\t',quote=FALSE);print(subset(res,pvalue<.01 & log2FoldChange>0))}\nR\ncat > r.sh <<'SH'\nexport R_HOME=\"$PWD/rr/usr/lib/R\" R_LIBS_SITE=\"$PWD/rr/usr/lib/R/site-library\" LD_LIBRARY_PATH=\"$PWD/rr/usr/lib/x86_64-linux-gnu:$PWD/rr/usr/lib/R/lib\"; \"$R_HOME/bin/exec/R\" --vanilla --slave -f fit.R\nSH\nls rr/etc/R; for n in Makeconf Renviron.site Rprofile.site ldpaths repositories;do ln -sfn \"$PWD/rr/etc/R/$n\" rr/usr/lib/R/etc/$n; done; ln -sfn Renviron.ucf rr/usr/lib/R/etc/Renviron; bash r.sh > fitlog 2>&1; cat fitlog|tail -70; tail rrlog",
+   "returncode": 0,
+   "output_chars": 250,
+   "output_preview": "Makeconf\nRenviron.site\nRprofile.site\nldpaths\nrepositories\n/work/[id]/rr/usr/lib/R/bin/exec/R: error while loading shared libraries: libblas.so.3: cannot open shared object file: No such file or directory\n86 118.353208\n"
+  },
+  {
+   "step": 12,
+   "t_s": 135.7,
+   "tool": "bash",
+   "intent": "I’ll verify that DESeq2 runs successfully on the raw count matrix before interpreting any hits.",
+   "command": "find rr/usr/lib -name '*blas*' -o -name '*lapack*'; ls rr/usr/lib/R/site-library | wc -l; sed -i 's|linux-gnu:\\$PWD|linux-gnu:$PWD/rr/usr/lib/x86_64-linux-gnu/blas:$PWD/rr/usr/lib/x86_64-linux-gnu/lapack:$PWD|' r.sh; bash r.sh > fitlog 2>&1; tail -80 fitlog",
+   "returncode": 0,
+   "output_chars": 2206,
+   "output_preview": "rr/usr/lib/R/site-library/RcppArmadillo/include/armadillo_bits/def_blas.hpp\nrr/usr/lib/R/site-library/RcppArmadillo/include/armadillo_bits/def_lapack.hpp\nrr/usr/lib/R/site-library/RcppArmadillo/include/armadillo_bits/translate_blas.hpp\nrr/usr/lib/R/site-library/RcppArmadillo/include/armadillo_bits/translate_lapack.hpp\nrr/usr/lib/R/site-library/RcppArmadillo/tinytest/cpp/Rlapack.cpp\nrr/usr/lib/R/site-library/RcppArmadillo/tinytest/test_Rlapack.R\nrr/usr/lib/R/modules/lapack.so\nrr/usr/lib/x86_64-linux-gnu/lapack\nrr/usr/lib/x86_64-linux-gnu/lapack/liblapack.so.3.12.1\nrr/usr/lib/x86_64-linux-gnu/la"
+  },
+  {
+   "step": 13,
+   "t_s": 150.5,
+   "tool": "bash",
+   "intent": "I’ll resolve the significant Ensembl loci to human precursors and inspect the corresponding human and rhesus miRBase records.",
+   "command": "zcat annot.gtf.gz|grep -E 'ENSG00000265520|ENSG00000207562|ENSG00000283540'|grep $'\\tgene\\t'; python - <<'PY'\nimport pandas as pd,glob,re,gzip\nnames=re.findall(r'gene_name \"([^\"]+)\"',''.join(x for x in gzip.open('annot.gtf.gz','rt') if '\\tgene\\t' in x and re.search('ENSG00000265520|ENSG00000207562|ENSG00000283540',x)));print(names)\nfor n in names:\n pat=n.lower().replace('mir','mir-');print([x.strip() for x in open('hairpin.fa') if x.startswith(('>mml','>hsa')) and pat in x.lower()][:25]);\nPY\njq '.analysis_step_version.analysis_step.title' file.json; cat donor.tsv|grep -E 'ENSG00000207562|ENSG00000265520|ENSG00000283540'",
+   "returncode": 0,
+   "output_chars": 1052,
+   "output_preview": "chr8\tENSEMBL\tgene\t17681578\t17681657\t.\t-\t.\tgene_id \"ENSG00000265520.1\"; gene_type \"miRNA\"; gene_name \"MIR548V\"; level 3;\nchr11\tENSEMBL\tgene\t111513439\t111513515\t.\t+\t.\tgene_id \"ENSG00000207562.3\"; gene_type \"miRNA\"; gene_name \"MIR34C\"; level 3;\nchr19\tENSEMBL\tgene\t53682159\t53682245\t.\t+\t.\tgene_id \"ENSG00000283540.1\"; gene_type \"miRNA\"; gene_name \"MIR520F\"; level 3;\n['MIR548V', 'MIR34C', 'MIR520F']\n['>hsa-mir-548v MI0014174 Homo sapiens miR-548v stem-loop']\n['>hsa-mir-34c MI0000743 Homo sapiens miR-34c stem-loop', '>mml-mir-34c MI0007605 Macaca mulatta miR-34c stem-loop']\n['>hsa-mir-520f MI0003146 H"
+  },
+  {
+   "step": 14,
+   "t_s": 160.1,
+   "tool": "bash",
+   "intent": "I’ll compare each candidate against every rhesus hairpin, checking full-length identity as well as whether a shorter local match could change the interpretation.",
+   "command": "cat > align.py <<'PY'\nfrom Bio import SeqIO,Align\nfrom Bio.Align import substitution_matrices\nfa=SeqIO.to_dict(SeqIO.parse('hairpin.fa','fasta')); mml=[x for n,x in fa.items() if n.startswith('mml-')];print(len(mml));ids=['hsa-mir-34c','hsa-mir-520f','hsa-mir-548v'];\nfor n in ids:\n a=Align.PairwiseAligner(mode='global',match_score=2,mismatch_score=-1,open_gap_score=-5,extend_gap_score=-1)\n H=fa[n];out=[]\n for M in mml:\n  z=a.align(H.seq,M.seq)[0];c=z.counts();out.append((c.identities/z.length,c.identities,z.length,M.id,str(z)))\n for line in sorted(out,reverse=True)[:1]:print(n,line)\n d=next(s for s in open('miRNA.dat').read().split('//\\n') if s.startswith('ID   '+n+' '));print('\\n'.join(l for l in d.splitlines() if l.startswith(('AC','FT'))));\n for x in SeqIO.parse('mature.fa','fasta'):\n  if x.id.lower().startswith(n):print(x.id,x.seq,x.seq[1:8]);\nPY\npython align.py; cat fitlog|head -4; python - <<'PY'\nimport requests\nu='https://www.encodeproject.org/search/';p={'type':'Experiment','accession':['ENCSR067CHU','ENCSR211KOS','ENCSR854EBO','ENCSR379NYN'],'field':['accession','replicates.library.biosample.description','replicates.library.strand_specificity','replicates.library.biosample.donor.accession'],'format':'json'};print(requests.get(u,params=p).json()['@graph'])\nPY",
+   "returncode": 0,
+   "output_chars": 4026,
+   "output_preview": "617\nhsa-mir-34c (0.974025974025974, 75, 77, 'mml-mir-34c', 'target            0 AGUCUAGUUACUAGGCAGUGUAGUUAGCUGAUUGCUAAUAGUACCAAUCACUAACCACAC\\n                  0 |||||||||||.||||||||||||||||||||||||.|||||||||||||||||||||||\\nquery             0 AGUCUAGUUACCAGGCAGUGUAGUUAGCUGAUUGCUGAUAGUACCAAUCACUAACCACAC\\n\\ntarget           60 GGCCAGGUAAAAAGAUU 77\\n                 60 ||||||||||||||||| 77\\nquery            60 GGCCAGGUAAAAAGAUU 77\\n')\nAC   MI0000743;\nFT   miRNA           13..35\nFT                   /accession=\"MIMAT0000686\"\nFT                   /product=\"hsa-miR-34c-5p\"\nFT                   /evi"
+  },
+  {
+   "step": 15,
+   "t_s": 168.8,
+   "tool": "bash",
+   "intent": "I’ll package the count files, donor labels, and both DESeq2 fits so the experiment-level result and donor-level check can be reproduced.",
+   "command": "python - <<'PY'\nimport pandas as pd,json,zipfile,glob\ns=pd.read_csv('samples.tsv',sep='\\t');s['submitted_diagnosis']=s.donor.map({x['accession']:x['submitter_comment'] for x in json.load(open('clinical.json'))['@graph']});s.to_csv('samples.tsv',sep='\\t',index=False);print(s.groupby('group').donor.nunique());print(pd.read_csv('experiment.tsv',sep='\\t',index_col=0).loc['ENSG00000207562.3']);\nwith zipfile.ZipFile('Rush_miRNA_analysis.zip','w',zipfile.ZIP_DEFLATED) as z:\n for f in ['samples.tsv','fit.R','donor.tsv','experiment.tsv','align.py','annot.gtf.gz']+glob.glob('counts/*.tsv'):z.write(f)\nPY\nvecura files.stage --path Rush_miRNA_analysis.zip; rm -rf rr deb.xz",
+   "returncode": 0,
+   "output_chars": 437,
+   "output_preview": "group\nAD     10\nMCI     4\nNCI     6\nName: donor, dtype: int64\nbaseMean          724.171761\nlog2FoldChange      1.495807\nlfcSE               0.506356\nstat                2.954062\npvalue              0.003136\npadj                0.760846\nName: ENSG00000207562.3, dtype: float64\n{\n \"name\": \"Rush_miRNA_analysis.zip\",\n \"uri\": \"[internal storage link removed]\"\n}\n"
+  }
+ ],
+ "n_steps": 15,
+ "final_answer": "**Two mature miRNAs, both from hsa-mir-34c, meet the requested criteria when each ENCODE experiment is analyzed separately.** The human precursor matches rhesus **mml-mir-34c** at 75 of 77 nucleotides (97.40% full-length identity). **Neither mature product qualifies when the donor, rather than the experiment, is treated as the independent observation.** [1](https://www.encodeproject.org/search/?type=Experiment&assay_title=microRNA-seq&biosample_ontology.term_name=dorsolateral+prefrontal+cortex&lab.title=Ali+Mortazavi%2C+UCI) [2](https://www.mirbase.org/download/PREVIOUS_RELEASES/22)\n\n| Mature human miRNA ID (miRBase v22.0) | Human seed, nucleotides 2–8 (5′ to 3′) | DESeq2 $p$-value (precursor) |\n|---|---|---:|\n| hsa-miR-34c-5p (MIMAT0000686) | GGCAGUG | 0.00313621 |\n| hsa-miR-34c-3p (MIMAT0004677) | AUCACUA | 0.00313621 |\n\nThe same $p$-value appears twice because ENCODE quantified reads by **precursor gene**, not separately by mature arm. The seed sequences are from the annotated human mature products in miRBase v22.0. [2](https://www.mirbase.org/download/PREVIOUS_RELEASES/22) [3](https://www.encodeproject.org/microrna/microrna-seq/)\n\n**Experiment-level analysis.** Of 22 experiments from donors aged 90 or above released by February 1, 2023, 11 were from donors with probable Alzheimer’s disease, seven from donors with no cognitive impairment, and four from donors with mild cognitive impairment. I excluded the last four before normalization and tested the 1,213 precursors with a nonzero count in at least one included experiment. Three had positive fold changes and nominal DESeq2 Wald $p<0.01$: **MIR34C** ($p=0.00313621$), **MIR520F** ($p=0.00177952$), and **MIR548V** ($p=0.00947037$). Only MIR34C passed the rhesus filter: the best full-length identities for MIR520F and MIR548V among the 617 annotated rhesus hairpins were 93.10% and 72.73%, respectively. [1](https://www.encodeproject.org/search/?type=Experiment&assay_title=microRNA-seq&biosample_ontology.term_name=dorsolateral+prefrontal+cortex&lab.title=Ali+Mortazavi%2C+UCI) [2](https://www.mirbase.org/download/PREVIOUS_RELEASES/22)\n\n**Donor-level interpretation.** One Alzheimer’s donor and one unimpaired donor each contributed two experiments. Summing raw counts within each donor and refitting DESeq2 gave **10 Alzheimer’s versus six unimpaired individuals**. MIR34C remained higher in Alzheimer’s, but its $p$-value rose to **0.0152768**, above the specified cutoff. Thus MIR34C is an experiment-level candidate, not a donor-level biomarker hit at $p<0.01$. [4](https://www.encodeproject.org/human-donors/ENCDO730UYW/) [5](https://www.encodeproject.org/human-donors/ENCDO250PFZ/)\n\n[Download the count files, sample manifest, analysis scripts, and both DESeq2 result tables]([internal storage link removed])\n\n## References\n1. ENCODE — Mortazavi lab dorsolateral prefrontal cortex microRNA-seq experiments — https://www.encodeproject.org/search/?type=Experiment&assay_title=microRNA-seq&biosample_ontology.term_name=dorsolateral+prefrontal+cortex&lab.title=Ali+Mortazavi%2C+UCI\n2. miRBase release 22 — archived precursor sequences, mature sequences, and product annotations — https://www.mirbase.org/download/PREVIOUS_RELEASES/22\n3. ENCODE microRNA-seq pipeline — gene-level count definitions — https://www.encodeproject.org/microrna/microrna-seq/\n4. ENCODE donor ENCDO730UYW — https://www.encodeproject.org/human-donors/ENCDO730UYW/\n5. ENCODE donor ENCDO250PFZ — https://www.encodeproject.org/human-donors/ENCDO250PFZ/",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 51.3,
+  "solved": false
+ }
+}

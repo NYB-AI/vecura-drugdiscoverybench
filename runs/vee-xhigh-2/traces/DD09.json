@@ -1,0 +1,44 @@
+{
+ "task": "DD09",
+ "dataset_task_id": "69b34fde93a696047cbf9c73",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the two PDB entries for the ligand identities, KRAS chain numbering, and the paper that reports the structures.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures,gemmi\nids=['6USX','6UT0']\ndef fetch(i):\n r=requests.get('https://files.rcsb.org/download/'+i+'.cif');r.raise_for_status();open(i+'.cif','wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor() as e: list(e.map(fetch,ids))\nfor i in ids:\n b=gemmi.cif.read(i+'.cif').sole_block();print(i,b.find_value('_struct.title'),b.find_value('_refine.ls_d_res_high'))\n for cat,cols in [('_citation.',['id','title','pdbx_database_id_PubMed','pdbx_database_id_DOI']),('_entity.',['id','type','pdbx_description']),('_struct_conn.',['conn_type_id','ptnr1_auth_asym_id','ptnr1_auth_comp_id','ptnr1_auth_seq_id','ptnr2_auth_asym_id','ptnr2_auth_comp_id','ptnr2_auth_seq_id'])]:\n  print([list(k) for k in b.find(cat,cols)])\n st=gemmi.make_structure_from_block(b);print([(c.name,len(c),[(r.name,str(r.seqid)) for r in c if r.het_flag=='H' and r.name!='HOH']) for c in st[0]])\nPY",
+   "returncode": 0,
+   "output_chars": 3821,
+   "output_preview": "6USX 'Identification of the Clinical Development Candidate MRTX849, a Covalent KRASG12C Inhibitor for the Treatment of Cancer' 2.270\n[['primary', \"'Identification of the Clinical Development CandidateMRTX849, a Covalent KRASG12CInhibitor for the Treatment of Cancer.'\", '32250617', '10.1021/acs.jmedchem.9b02052']]\n[['1', 'polymer', \"'GTPase KRas'\"], ['2', 'non-polymer', '\"GUANOSINE-5\\'-DIPHOSPHATE\"'], ['3', 'non-polymer', \"'MAGNESIUM ION'\"], ['4', 'non-polymer', ';1-{4-[2-{[(2S)-1-methylpyrrolidin-2-yl]methoxy}-7-(naphthalen-1-yl)-5,6,7,8-tetrahydropyrido[3,4-d]pyrimidin-4-yl]piperazin-1-yl}pro"
+  },
+  {
+   "step": 2,
+   "t_s": 13.6,
+   "tool": "bash",
+   "intent": "I’ll compare side-chain positions and hydrophobic contacts across all protein copies in both crystals.",
+   "command": "cat > contacts.py <<'PY'\nimport gemmi, numpy as np\nfrom scipy.spatial.distance import cdist\nfrom Bio.PDB.vectors import calc_dihedral,Vector\nfrom collections import defaultdict\ndef coord(a):return np.array([a.pos.x,a.pos.y,a.pos.z])\ndef dih(r,names):\n d={a.name:a for a in r};return round(np.rad2deg(calc_dihedral(*[Vector(coord(d[x])) for x in names]))) if all(x in d for x in names) else None\nfor i,lig in [('6USX','M1R'),('6UT0','M1X')]:\n s=gemmi.read_structure(i+'.cif');s.merge_chain_parts(); data=defaultdict(list)\n for c in s[0]:\n  l=next(r for r in c if r.name==lig); ligats=[a for a in l if a.element.name in ('C','Cl') and a.altloc in ('\\0','A')];x=[coord(a) for a in ligats]\n  for r in c:\n   ats=[a for a in r if a.element.name in ('C','S') and a.name not in ['C','CA'] and a.altloc in ('\\0','A')];\n   if not ats or r.het_flag!='A':continue\n   ds=cdist(np.array([coord(a) for a in ats]),x); n=(ds<4.5).sum(); m=ds.min();step={'ILE':'CG1','THR':'OG1','SER':'OG','CYS':'SG','VAL':'CG1'}.get(r.name,'CG');data[(r.name,r.seqid.num)].append((n,round(m,2),dih(r,['N','CA','CB',step])))\n print(i,'(n pairs <4.5, min dist, chi1)')\n for r,v in data.items():\n  if min(t[1] for t in v)<6.5:print(r,v)\nPY\npython contacts.py",
+   "returncode": 0,
+   "output_chars": 6190,
+   "output_preview": "6USX (n pairs <4.5, min dist, chi1)\n('VAL', 7) [(np.int64(0), np.float64(6.27), 174), (np.int64(0), np.float64(6.64), -175)]\n('VAL', 9) [(np.int64(1), np.float64(4.29), -62), (np.int64(1), np.float64(4.3), -61)]\n('ALA', 11) [(np.int64(0), np.float64(6.17), None), (np.int64(0), np.float64(6.37), None)]\n('CYS', 12) [(np.int64(8), np.float64(1.65), -70), (np.int64(8), np.float64(1.66), -71)]\n('LYS', 16) [(np.int64(1), np.float64(3.98), -60), (np.int64(2), np.float64(4.22), -55)]\n('PRO', 34) [(np.int64(2), np.float64(3.92), 24), (np.int64(2), np.float64(3.9), 21)]\n('THR', 58) [(np.int64(0), np.flo"
+  },
+  {
+   "step": 3,
+   "t_s": 13.6,
+   "tool": "bash",
+   "intent": "I’ll check the primary publication for the authors’ interpretation of the pocket rearrangement.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -100; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nr=requests.get('https://pubmed.ncbi.nlm.nih.gov/32250617/');s=BeautifulSoup(r.text,'html.parser');print(r.status_code);print(s.select_one('#abstract').get_text(' ',strip=True) if s.select_one('#abstract') else '');print([a.get('href') for a in s.select('a.link-item')]);\nPY",
+   "returncode": 0,
+   "output_chars": 7,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n203\n\n[]"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "THR 58",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

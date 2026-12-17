@@ -1,0 +1,124 @@
+{
+ "task": "DD27",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c600",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look for Roche’s August 28 patent and check how it reports the G12V and G12C viability measurements.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; vecura web.search --query '\"KRAS\" \"2025-08-28\" Hoffmann La Roche macrocyclic KRAS inhibitors G12V G12C patent August 28 2025'",
+   "returncode": 0,
+   "output_chars": 6659,
+   "output_preview": "[platform documentation omitted: kb-patent-chemistry.md]\n \"query\": \"\\\"KRAS\\\" \\\"2025-08-28\\\" Hoffmann La Roche macrocyclic KRAS inhibitors G12V G12C patent August 28 2025\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"US20250268894A1 - MACROCYCLE COMPOUNDS FOR THE TREATMENT OF CANCER\",\n   \"url\": \"https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20250268894\",\n   \"snippet\": \"MACROCYCLE COMPOUNDS FOR THE TREATMENT OF CANCER US 2025/0268894 A1 · Patent application publication (utility) · Published 2025-08-28 * Application: 19/025,165, filed 2025-01-16 * Assignee: Hoffmann-La Roche Inc. (Little Falls, NJ, US) * Invent"
+  },
+  {
+   "step": 2,
+   "t_s": 9.4,
+   "tool": "bash",
+   "intent": "I’ll extract the viability table from US20250268894A1 and check the assay labels and units before ranking compounds.",
+   "command": "curl -sL 'https://patents.google.com/patent/US20250268894A1/en' -o pat.html; python - <<'PY'\nimport lxml.html as h\np=h.parse('pat.html'); print(p.xpath('//title/text()')); tabs=p.xpath('//table'); print(len(tabs));\nfor i,t in enumerate(tabs):\n r=[' '.join(x.text_content().split()) for x in t.xpath('.//tr')];print(i,len(r),'|'.join(r[:5])[:250],r[-1][:200] if r else '')\nprint('Viability paragraphs:');\nfor a in p.xpath('//*[contains(@class,\"description\")]//div[not(div)]'):\n s=' '.join(a.text_content().split());\n if ('viability' in s.lower() or ('G12C' in s and 'G12V' in s and 'IC' in s)) and len(s)<5000:print(a.get('id'),s[:2000])\nPY",
+   "returncode": 0,
+   "output_chars": 9479,
+   "output_preview": "['US20250268894A1 - Macrocycle compounds for the treatment of cancer \\n      - Google Patents']\n36\n0 5 |Composition A|A compound of the present invention can be used in a manner|known per se as the active ingredient for the production of|tablets of the following composition: tablets of the following composition:\n1 2 Per tablet| \n2 7 Active ingredient 200 mg|Microcrystalline cellulose 155 mg|Corn starch 25 mg|Talc 25 mg|Hydroxypropylmethylcellulose 20 mg \n3 5 |Composition B|A compound of the present invention can be used in a manner|known per se as the active ingredient for the production of|ca"
+  },
+  {
+   "step": 3,
+   "t_s": 18.1,
+   "tool": "bash",
+   "intent": "I’ll rank the compounds by the G12C-to-G12V IC₅₀ ratio and match the leading example to its chemical structure.",
+   "command": "python - <<'PY'\nimport lxml.html as h,requests\nfrom decimal import Decimal\np=h.parse('pat.html'); t=p.xpath('//table')[16]; result=[]\nfor r in t.xpath('.//tr'):\n x=[' '.join(c.text_content().split()) for c in r.xpath('./td')];\n if len(x)==4:result.append((Decimal(x[1])/Decimal(x[3]),x))\nprint(sorted(result,reverse=True)[:4]);\nfor el in p.xpath('//*[starts-with(normalize-space(text()), \"Example 15\") or contains(text(),\"as Example 15\")]'):\n if len(el.text_content())>4000:continue\n print(el.tag,el.attrib,el.text_content()[:200]);\n if el.tag!='td':\n  for x in el.xpath('following::*[self::div or self::h2 or self::h3 or self::heading]')[:7]: print(x.get('id'), ' '.join(x.text_content().split())[:1400])\nurl='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20250268894%2C%20Example%2015/property/MolecularFormula,MolecularWeight,TPSA,SMILES,IUPACName/JSON';r=requests.get(url);print(r.status_code,r.text[:4000]);open('pc15.json','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 2755,
+   "output_preview": "[]\nheading {'id': 'h-0066'} Example 15\nh-0067 (2S)-N-[(7S,13S)-21-ethyl-24-fluoro-(20M)-20-[2-[(1S)-1-methoxyethyl]-5-morpholino-3-pyridyl]-17,17-dimethyl-8,14-dioxo-15-oxa-4-thia-9,21,27,28-tetrazapentacyclo[17.5.2.12,5.19,13.022,26]octacosa-1 (25),2,5 (28),19,22 (26),23-hexaen-7-yl]-3-methyl-2-(3-oxo-5,6,8,8a-tetrahydro-1H-imidazo[5,1-c][1,4]oxazin-2-yl) butanamide\np-0347 \nNone \np-0348 The title compound was prepared in analogy to the preparation of Example 1 by using (2S)-3-methyl-2-(3-oxo-5,6,8,8a-tetrahydro-1H-imidazo[5,1-c][1,4]oxazin-2-yl) butanoic acid (compound 15g) and (7S,13S)-7-ami"
+  },
+  {
+   "step": 4,
+   "t_s": 28.3,
+   "tool": "bash",
+   "intent": "The PubChem entry and the patent text disagree on Example 15’s mass. I’ll check the patent’s chemical drawings to resolve which structure the assay refers to.",
+   "command": "python - <<'PY'\nimport lxml.html as h\nfrom decimal import Decimal\np=h.parse('pat.html'); t=p.xpath('//table')[16]; result=[]\nfor r in t.xpath('.//tr'):\n x=[' '.join(c.text_content().split()) for c in r.xpath('./td') if c.text_content().strip()];\n if len(x)==4:result.append((Decimal(x[1])/Decimal(x[3]),x))\n else: print(x)\nprint(sorted(result,reverse=True)[:5]);\nfor id in ('h-0067','p-0347','p-0348','p-0349','p-0350','p-0351','p-0352','p-0353','p-0354','p-0355','p-0356','p-0357','p-0358'):\n el=p.xpath('//*[@id=$i]',i=id)[0];print(h.tostring(el,encoding='unicode')[:2700]);\nprint(p.xpath('//meta[@name=\"citation_pdf_url\"]/@content'))\nPY",
+   "returncode": 0,
+   "output_chars": 8101,
+   "output_preview": "[]\n[(Decimal('18.765625'), ['Example 15', '1.201', '1.375', '0.064']), (Decimal('3'), ['Example 4', '0.003', '0.017', '0.001']), (Decimal('2.5'), ['Example 6', '0.005', '0.020', '0.002']), (Decimal('2'), ['Example 5', '0.002', '0.004', '0.001']), (Decimal('2'), ['Example 11', '0.002', '0.006', '0.001'])]\n<heading id=\"h-0067\">(2S)-N-[(7S,13S)-21-ethyl-24-fluoro-(20M)-20-[2-[(1S)-1-methoxyethyl]-5-morpholino-3-pyridyl]-17,17-dimethyl-8,14-dioxo-15-oxa-4-thia-9,21,27,28-tetrazapentacyclo[17.5.2.1<sup>2,5</sup>.1<sup>9,13</sup>.0<sup>22,26</sup>]octacosa-1 (25),2,5 (28),19,22 (26),23-hexaen-7-yl]-"
+  },
+  {
+   "step": 5,
+   "t_s": 44.1,
+   "tool": "bash",
+   "intent": "I’ll compare the two structures against the patent’s reported mass and check how the sulfur-containing ring is counted in the polar surface area.",
+   "command": "python - <<'PY'\nimport requests,lxml.html as h, json\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors, rdMolDescriptors as d\nfrom concurrent.futures import ThreadPoolExecutor\npu=json.load(open('pc15.json'))['PropertyTable']['Properties'][0]['SMILES']; modified=pu.replace('N(C)C(=O)N8','N8');\nfor s in [pu,modified]:\n m=Chem.MolFromSmiles(s);print(Chem.MolToSmiles(m),d.CalcMolFormula(m),Chem.MolToInchiKey(m),Descriptors.MolWt(m),Descriptors.ExactMolWt(m)+1.0072764666, d.CalcTPSA(m),d.CalcTPSA(m,includeSandP=True))\np=h.parse('pat.html');url=p.xpath('//*[@id=\"EMI-C00072\"]/@src')[0]; defs=[('img.png',url),('refWO.json','https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/WO2024017859%2C%20Example%2015/property/MolecularFormula,MolecularWeight,TPSA,SMILES,IUPACName/JSON'),('wopat.html','https://patents.google.com/patent/WO2024017859A1/en'),('pubcid.json','https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/176873887/property/MolecularFormula,MolecularWeight,TPSA,SMILES,IUPACName/JSON'),('image.MOL',url.replace('.png','.MOL'))];\ndef f(it):\n name,url=it;r=requests.get(url,timeout=25);open(name,'wb').write(r.content);print(name,r.status_code,len(r.content),r.text[:1600] if name.endswith('.json') or name.endswith('.MOL') else '')\nwith ThreadPoolExecutor(5) as ex:list(ex.map(f,defs))\nPY\nfile img.png; ls -l *.html; grep -oE '.{0,50}C48H6.{0,100}' pat.html |cut -c1-200 | head",
+   "returncode": 0,
+   "output_chars": 2090,
+   "output_preview": "CCn1c(-c2cc(N3CCOCC3)cnc2[C@H](C)OC)c2c3cc(c(F)cc31)-c1csc(n1)C[C@H](NC(=O)[C@H](C(C)C)N(C)C(=O)N1CC3COCCN3C1=O)C(=O)N1CCC[C@H](N1)C(=O)OCC(C)(C)C2 C51H67FN10O9S IYDQNUJYRSQBSN-KKJYJGFTSA-N 1015.2229999999997 1015.4869994106001 193.24 221.48\nCCn1c(-c2cc(N3CCOCC3)cnc2[C@H](C)OC)c2c3cc(c(F)cc31)-c1csc(n1)C[C@H](NC(=O)[C@H](C(C)C)N1CC3COCCN3C1=O)C(=O)N1CCC[C@H](N1)C(=O)OCC(C)(C)C2 C49H64FN9O8S UWKKUCFXQFFELR-YGRWUVFGSA-N 958.1709999999998 958.4655356946 172.93 201.17\nimage.MOL 403 417 <?xml version='1.0' encoding='UTF-8'?><Error><Code>AccessDenied</Code><Message>Access denied.</Message><Details>A"
+  },
+  {
+   "step": 6,
+   "t_s": 54.8,
+   "tool": "bash",
+   "intent": "I’ll check the original patent figure for Example 15, where the connectivity can be read independently of the database name.",
+   "command": "python - <<'PY'\nimport lxml.html as h\nfor f in ['pat.html','wopat.html']:\n p=h.parse(f); print(f,p.xpath('//meta[contains(@content,\".pdf\")]/@content')[:5],p.xpath('//a[contains(@href,\".pdf\")]/@href')[:5]);\n if f=='wopat.html':\n  for e in p.xpath('//*[contains(text(),\"(compound 15g)\")]')[:5]: print(e.tag,e.text_content()[:2000]);\nPY\nurl=$(grep -oE 'https://[^\" ]*\\.pdf' pat.html|head -1); curl -sL \"$url\" -o patent.pdf; file patent.pdf; pdftotext -layout patent.pdf patent.txt; grep -n -iE 'Example 15|compound 15g' patent.txt | head -20; cat /vecura/docs/apis/kb-pubchem.md | head -70",
+   "returncode": 0,
+   "output_chars": 2002,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 7,
+   "t_s": 70.3,
+   "tool": "bash",
+   "intent": "I’ll compare the US application with its international publication to see whether both describe the same side chain for Example 15.",
+   "command": "python - <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests, lxml.html as h\np=h.parse('wopat.html'); rows=[(e.get('id'), ' '.join(e.text_content().split())) for e in p.xpath('//div[contains(@class,\"description-line\")]') if e.get('id')]; inds=[i for i,(n,s) in enumerate(rows) if 'Example 15' in s and len(s)<1100];print(inds); \nfor i in inds[:5]:print([(n,s[:400]) for n,s in rows[max(0,i-2):i+5]])\ndefs=[('patent.pdf','https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20250268894'),('wo.pdf',p.xpath('//meta[contains(@content,\".pdf\")]/@content')[0]),('ep.html','https://patents.google.com/patent/EP4558507A1/en'),('pubprops.json','https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/UWKKUCFXQFFELR-YGRWUVFGSA-N/property/MolecularFormula,MolecularWeight,TPSA,SMILES,IUPACName/JSON')];\ndef f(it):\n name,url=it;r=requests.get(url,timeout=55);open(name,'wb').write(r.content);print(name,r.status_code,len(r.content),r.text[:1200] if name.endswith('.json') else '')\nwith ThreadPoolExecutor(4) as ex:list(ex.map(f,defs))\nPY\nfile patent.pdf wo.pdf; for f in wo patent; do pdftotext -layout $f.pdf $f.txt 2>/dev/null && grep -n -iE 'example 15|compound 15g' $f.txt | head -12; done",
+   "returncode": 1,
+   "output_chars": 364,
+   "output_preview": "[]\npatent.pdf 403 118 \npubprops.json 404 161 {\n  \"Fault\": {\n    \"Code\": \"PUGREST.NotFound\",\n    \"Message\": \"No CID found\",\n    \"Details\": [\n      \"No CID found that matches the given InChI key\"\n    ]\n  }\n}\n\nep.html 200 451229 \nwo.pdf 200 4590848 \npatent.pdf: HTML document, ASCII text, with CRLF line terminators\nwo.pdf:     PDF document, version 1.4, 110 page(s)\n"
+  },
+  {
+   "step": 8,
+   "t_s": 87.0,
+   "tool": "bash",
+   "intent": "I’ll locate Example 15 in the international patent drawings and compare it with the synthesis and mass measurement.",
+   "command": "python - <<'PY'\nimport re,fitz,lxml.html as h\nfor f in ['ep.html','wopat.html']:\n tree=h.parse(f)\n for el in tree.xpath('//*[text()[contains(.,\"958.5\")]]')[:5]:print(f,el.tag,el.attrib,str(el.text)[:1200])\n for el in tree.xpath('//*[text()[contains(.,\"Example 15\") or contains(.,\"Example  15\")]]')[-10:]:print(f,el.tag,el.attrib,str(el.text)[:280]);\nD=fitz.open('wo.pdf');\nfor i in [1,40,60,65,70,75,80,85,90,95]:\n p=D[i];print(i,len(p.get_text()),len(p.get_images()))\nPY\nwc -c wo.txt; grep -ioE '.{0,130}958\\s?\\.\\s?5.{0,130}' wopat.html | head |cut -c1-500; pdfinfo wo.pdf |head -20; nproc",
+   "returncode": 0,
+   "output_chars": 1371,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.\n  warnings.warn(\nep.html div {'id': 'p0373', 'num': '0373', 'class': 'description-paragraph'}  \nep.html div {'id': 'p0372', 'num': '0372', 'class': 'description-paragraph'}  \nep.html div {'id': 'p0373', 'num': '0373', 'class': 'description-paragraph'}  \nwopat.html div {'id': 'p0373', 'num': '0373', 'class': 'description-paragraph'}  \nwopat.html div {'id': 'p0372', 'num': '0372', 'class': 'description-paragraph'}  \nwopat.html div {"
+  },
+  {
+   "step": 9,
+   "t_s": 96.6,
+   "tool": "bash",
+   "intent": "I’ll inspect the figure alongside Example 15’s name to determine whether the drawing includes the extra group in PubChem.",
+   "command": "python - <<'PY'\nimport lxml.html as h\nfor f in ['ep.html','wopat.html']:\n p=h.parse(f)\n for id in ('p0372','p0373'):\n  e=p.xpath('//*[@id=$i]',i=id)[0];print(f,h.tostring(e,encoding='unicode')[:4200]);\nPY\nwhich chafa viu jp2 pdfimages || true; grep -n 'chemical-structure' pat.html |cut -c1-220|head -12",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "ep.html <div id=\"p0372\" num=\"0372\" class=\"description-paragraph\"> <span class=\"patent-image-not-available\"></span>\n The title compound was prepared in analogy to the preparation of Example 1 by using 3- (Trifluoromethyl)azetidine and (7S,13S)-7-amino-21-ethyl-24-fluoro-(20M)-20-[2-[(1S)-1- methoxyethyl]-5-morpholino-3-pyridyl]-17,17-dimethyl-15-oxa-4-thia-9,21,27,28- 2,5 9,13 22,26 tetrazapentacyclo-[17.5.2.1 .1 .0 ]octacosa-1(25),2,5(28),19,22(26),23-hexaene-8,14- dione (Intermediate G) instead of N,N-dimethylazetidin-3-amine dihydrochloride (compound 1D) and (7S,13S)-7-amino-24-fluoro-(20M)-"
+  },
+  {
+   "step": 10,
+   "t_s": 107.7,
+   "tool": "bash",
+   "intent": "I’ll verify the side-chain connectivity in the figure before choosing which molecular weight and TPSA to report.",
+   "command": "curl -sL https://patentimages.storage.googleapis.com/8b/f4/dd/8220953b01de78/imgf000084_0001.png -o wo15.png; file wo15.png; which osra; apt-cache policy osra; python - <<'PY'\nfrom PIL import Image\nim=Image.open('wo15.png').convert('L');print(im.size)\n# render compact monochrome chemical figure\nim.thumbnail((256,160)); im=im.point(lambda x:255 if x<210 else 0);w,h=im.size\nfor y in range(0,h,4):\n print(''.join(chr(0x2800+sum((1<<bit) for bit,xx,yy in [(0,0,0),(1,0,1),(2,0,2),(3,1,0),(4,1,1),(5,1,2),(6,0,3),(7,1,3)] if x+xx<w and y+yy<h and im.getpixel((x+xx,y+yy)))) for x in range(0,w,2)))\nPY",
+   "returncode": 0,
+   "output_chars": 4480,
+   "output_preview": "wo15.png: PNG image data, 946 x 697, 8-bit grayscale, non-interlaced\n(946, 697)\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣤⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢾⡁⢸⡇⠶⠶⠖⠒⠒⢦⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢨⠟⠉⠀⠀⠀⠀⠀⠀⠈⢳⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⠏⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠹⣆⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⡏⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀"
+  },
+  {
+   "step": 11,
+   "t_s": 134.3,
+   "tool": "bash",
+   "intent": "The drawing agrees with the measured mass. I’ll make a final check using the sulfur-inclusive TPSA convention, since the molecule contains a thiazole ring.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,rdMolDescriptors as d\nimport json,subprocess\ns=json.load(open('pc15.json'))['PropertyTable']['Properties'][0]['SMILES'].replace('N(C)C(=O)N8','N8');m=Chem.MolFromSmiles(s)\nprint('Neutral parent: ',d.CalcMolFormula(m));print('neutral avg MW (rounded) =',format(Descriptors.MolWt(m),'.1f'));print('sulfur-inclusive TPSA (rounded) =',format(d.CalcTPSA(m,includeSandP=True),'.0f'));print('N/O-only TPSA (rounded) =',format(d.CalcTPSA(m),'.0f')); print('Open Babel MW, TPSA:');r=subprocess.run(['obabel','-ismi','-osmi','--append','MW TPSA'],input=s,text=True,capture_output=True);print(r.stdout)\nPY",
+   "returncode": 0,
+   "output_chars": 308,
+   "output_preview": "Neutral parent:  C49H64FN9O8S\nneutral avg MW (rounded) = 958.2\nsulfur-inclusive TPSA (rounded) = 201\nN/O-only TPSA (rounded) = 173\nOpen Babel MW, TPSA:\nCCn1c2cc(c3-c4nc(C[C@@H](C(=O)N5CCC[C@@H](C(=O)OCC(Cc(c2c3)c1c1c(ncc(c1)N1CCOCC1)[C@H](C)OC)(C)C)N5)NC(=O)[C@H](C(C)C)N1CC2COCCN2C1=O)sc4)F\t958.151 201.17\n\n"
+  }
+ ],
+ "n_steps": 11,
+ "final_answer": "`MW = 958.2 g/mol`, `TPSA = 201 Å²`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

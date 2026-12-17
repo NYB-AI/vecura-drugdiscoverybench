@@ -1,0 +1,44 @@
+{
+ "task": "DD18",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f1",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll compare the mouse and human RB1 sequences to locate the corresponding serine and its tryptic peptide.",
+   "command": "cat /vecura/docs/apis/kb-uniprot.md | head -75; python - <<'PY'\nimport requests\nu='https://rest.uniprot.org/uniprotkb/search'\np={'query':'(gene_exact:Rb1) AND (organism_id:9606 OR organism_id:10090) AND (reviewed:true)','fields':'accession,id,gene_names,sequence','format':'tsv'}\nr=requests.get(u,params=p);print(r.status_code); print(r.text[:3600]);open('rb1.tsv','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 1936,
+   "output_preview": "[platform documentation omitted: kb-uniprot.md]\n200\nEntry\tEntry Name\tGene Names\tSequence\nP06400\tRB_HUMAN\tRB1\tMPPKTPRKTAATAAAAAAEPPAPPPPPPPEEDPEQDSGPEDLPLVRLEFEETEEPDFTALCQKLKIPDHVRERAWLTWEKVSSVDGVLGGYIQKKKELWGICIFIAAVDLDEMSFTFTELQKNIEISVHKFFNLLKEIDTSTKVDNAMSRLLKKYDVLFALFSKLERTCELIYLTQPSSSISTEINSALVLKVSWITFLLAKGEVLQMEDDLVISFQLMLCVLDYFIKLSPPMLLKEPYKTAVIPINGSPRTPRRGQNRSARIAKQLENDTRIIEVLCKEHECNIDEVKNVYFKNFIPFMNSLGLVTSNGLPEVENLSKRYEEIYLKNKDLDARLFLDHDKTLQTDSIDSFETQRTPRKSNLDEEVNVIPPHTPVRTVMNTIQQLMMILNSASDQPSENLISYFNNCTVNPKESILKRVKDIGYIFKEKFAKAVGQGCVEIGSQRYKLGVRLYYRVMESMLKSEEERLSIQNFSKLLNDNIFHMSLLACALEVVMATYSRSTSQNLDSGTDLSFPWILNVLNLKAFDFYKVIESFIKAE"
+  },
+  {
+   "step": 2,
+   "t_s": 12.7,
+   "tool": "bash",
+   "intent": "I’ll check the published CK2 site assignment and whether the human peptide contains other residues that could give the same precursor mass.",
+   "command": "vecura help lit; python - <<'PY'\nimport csv,re\nfrom Bio.Align import PairwiseAligner,substitution_matrices\nx,y=list(csv.DictReader(open('rb1.tsv'),delimiter='\\t')); h,m=x['Sequence'],y['Sequence']; a=PairwiseAligner(substitution_matrix=substitution_matrices.load('BLOSUM62'),open_gap_score=-10,extend_gap_score=-0.5).align(m,h)[0]; from numpy import where\ncol=where(a.indices[0]==187)[0][0]; p=a.indices[1,col]+1;print('Human equivalent',p);print(a[:,col-23:col+21]);\nfor z in re.finditer(r'.+?(?:[KR](?!P)|$)',h):\n if z.start()<p<=z.end():\n  print('peptide',z.start()+1,z.end(),z.group()); print(list(enumerate(z.group(),int(z.start()+1))))\nPY\nvecura lit.search --query 'retinoblastoma AND (Ser188 OR Ser-188 OR S188 OR Ser195 OR Ser-195 OR S195) AND (casein kinase OR CK2)'",
+   "returncode": 0,
+   "output_chars": 953,
+   "output_preview": "[platform tool help omitted: lit]\nHuman equivalent 194\ntarget          164 LIYLTQPSSALSTEINSMLVLKISWITFLLAKGEVLQMEDDLVI 208\n                  0 |||||||||..||||||.||||.|||||||||||||||||||||  44\nquery           170 LIYLTQPSSSISTEINSALVLKVSWITFLLAKGEVLQMEDDLVI 214\n\npeptide 193 202 VSWITFLLAK\n[(193, 'V'), (194, 'S'), (195, 'W'), (196, 'I'), (197, 'T'), (198, 'F'), (199, 'L'), (200, 'L'), (201, 'A'), (202, 'K')]\n{\n \"query\": \"retinoblastoma AND (Ser188 OR Ser-188 OR S188 OR Ser195 OR Ser-195 OR S195) AND (casein kinase OR CK2)\",\n \"papers\": [],\n \"source\": \"https://pubmed.ncbi.nlm.nih.gov\",\n \"no_hits\": \"0 hits — these indexes AND ever"
+  },
+  {
+   "step": 3,
+   "t_s": 30.1,
+   "tool": "bash",
+   "intent": "I’ll calculate both charge states from four-decimal residue and elemental masses, using the proton mass for each added charge.",
+   "command": "python - <<'PY'\nfrom collections import Counter\nfrom decimal import Decimal as D\nfrom rdkit import Chem\nfrom Bio.Data.IUPACData import monoisotopic_protein_weights as mw\np='VSWITFLLAK'; table=Chem.GetPeriodicTable(); elem={s:D(f'{table.GetMostCommonIsotopeMass(table.GetAtomicNumber(s)):.4f}') for s in ('C','H','N','O','P')};print('elements',elem); q='0.0001'; H2O=2*elem['H']+elem['O']; phosph=elem['H']+elem['P']+3*elem['O']; pro=D('1.0073');r={s:D(f'{mw[s]-18.010565:.4f}') for s in set(p)};print('residue masses',r);res=sum(r[s] for s in p); print('residue sum',res,'water',H2O,'phosphate addition',phosph); print('monophosphorylated neutral mass', res+H2O+phosph);print('m/z values');\nfor n in (3,2):\n print(n,(res+H2O+phosph+n*pro)/n,((res+H2O+phosph+n*pro)/n).quantize(D(q)))\n# Cross-check alternative conventions\nfor method,neutral,proton in [('rounded whole H2O',res+D('18.0106')+phosph,pro),('full precision',sum(D(str(mw[s]))-D('18.010565') for s in p)+D('18.010565')+D('79.966331'),D('1.0072764666'))]: print(method,neutral,[(n,(neutral+n*proton)/n) for n in (3,2)])\nPY\nvecura lit.search --query 'retinoblastoma CK2 phosphorylation' --size 10",
+   "returncode": 0,
+   "output_chars": 5420,
+   "output_preview": "elements {'C': Decimal('12.0000'), 'H': Decimal('1.0078'), 'N': Decimal('14.0031'), 'O': Decimal('15.9949'), 'P': Decimal('30.9738')}\nresidue masses {'S': Decimal('87.0320'), 'K': Decimal('128.0950'), 'V': Decimal('99.0684'), 'F': Decimal('147.0684'), 'T': Decimal('101.0477'), 'A': Decimal('71.0371'), 'W': Decimal('186.0793'), 'I': Decimal('113.0841'), 'L': Decimal('113.0841')}\nresidue sum 1158.6802 water 18.0105 phosphate addition 79.9663\nmonophosphorylated neutral mass 1256.6570\nm/z values\n3 419.8929666666666666666666667 419.8930\n2 629.3358 629.3358\nrounded whole H2O 1256.6571 [(3, Decimal('"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "**419.8930, 629.3358**\n\nThese are the $[M+3H]^{3+}$ and $[M+2H]^{2+}$ precursor values, respectively, for the singly phosphorylated human RB1 tryptic peptide `VSWITFLLAK`. Mouse Ser188 aligns to human **Ser194**, the second residue in this peptide. [1](https://www.uniprot.org/uniprotkb/P13405) [2](https://www.uniprot.org/uniprotkb/P06400)\n\n**Neither precursor alone proves phosphorylation at Ser194:** phosphorylation at Thr197 gives the same mass. To confirm Ser194 by LC-MS/MS, look for a phosphate-retaining $b_3$ fragment (`VSW`), which contains Ser194 but not Thr197.\n\n## References\n1. UniProtKB — Mouse retinoblastoma-associated protein (P13405) — https://www.uniprot.org/uniprotkb/P13405\n2. UniProtKB — Human retinoblastoma-associated protein (P06400) — https://www.uniprot.org/uniprotkb/P06400",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

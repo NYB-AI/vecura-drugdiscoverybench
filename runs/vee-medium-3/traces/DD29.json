@@ -1,0 +1,164 @@
+{
+ "task": "DD29",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c606",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll identify the January 2 application and check how it reports both assays.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md | head -100; vecura web.search --query 'site:patents.google.com KRAS inhibitors \"2025-01-02\" Boehringer Ingelheim RCV HLM FCS' > search; head -c 4200 search",
+   "returncode": 0,
+   "output_chars": 4196,
+   "output_preview": "[platform documentation omitted: kb-patent-chemistry.md]\n \"query\": \"site:patents.google.com KRAS inhibitors \\\"2025-01-02\\\" Boehringer Ingelheim RCV HLM FCS\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"WO2025006720A1 - Kras modulating compounds - Google Patents\",\n   \"url\": \"https://patents.google.com/patent/WO2025006720A1/en\",\n   \"snippet\": \"Kras modulating compounds Abstract Provided herein are compounds, and pharmaceutically acceptable salts thereof, useful as KRAS inhibitors, methods of making and using the same (singly or in combination with additional agents), and pharmaceutical compositions thereof. Classifications A61P3"
+  },
+  {
+   "step": 2,
+   "t_s": 8.0,
+   "tool": "bash",
+   "intent": "I’ll narrow the patent search by applicant and exact US publication date.",
+   "command": "python - <<'PY'\nimport requests\np={'assignee':'Boehringer Ingelheim RCV','country':'US','after':'publication:20250101','before':'publication:20250103'}\nr=requests.get('https://patents.google.com/xhr/query',params={'url':requests.compat.urlencode(p),'exp':''}); print(r.status_code,r.text[:5500])\nPY\nvecura web.search --query 'KRAS \"Jan 2, 2025\" Boehringer spirocyclic US202500 Justia KRAS inhibitors' > s2; jq -r '.results[]|.title+\" \"+.url' s2",
+   "returncode": 0,
+   "output_chars": 2358,
+   "output_preview": "500 \n<!DOCTYPE html>\n<html lang=en>\n  <meta charset=utf-8>\n  <meta name=viewport content=\"initial-scale=1, minimum-scale=1, width=device-width\">\n  <title>Error 500 (Internal Server Error)!!1</title>\n  <style>\n    *{margin:0;padding:0}html,code{font:15px/22px arial,sans-serif}html{background:#fff;color:#222;padding:15px}body{margin:7% auto 0;max-width:390px;min-height:180px;padding:30px 0 15px}* > body{background:url(//www.google.com/images/errors/robot.png) 100% 5px no-repeat;padding-right:205px}p{margin:11px 0 22px;overflow:hidden}ins{color:#777;text-decoration:none}a img{border:0}@media scre"
+  },
+  {
+   "step": 3,
+   "t_s": 15.2,
+   "tool": "bash",
+   "intent": "I’ll check the inventor’s publication list for applications published that day.",
+   "command": "curl -Ls https://patents.justia.com/inventor/juergen-ramharter -o just; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('just').read(),'html.parser'); t=s.get_text(' ',strip=True); k=t.find('January 2, 2025');print(t[k-1300:k+300]); print(t[:1200])\nPY\nvecura web.search --query '\"January 2, 2025\" \"KRAS\" patent Boehringer \"thiophenes\" US 202500' > s3; jq -r '.results[]|.title+\" \"+.url' s3",
+   "returncode": 0,
+   "output_chars": 1004,
+   "output_preview": "Just a moment... Enable JavaScript and cookies to continue\nJust a moment... Enable JavaScript and cookies to continue\nUS20250002504A1 - ANNULATED 2-AMINO-3-CYANO THIOPHENES AND DERIVATIVES FOR THE TREATMENT OF CANCER https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20250002504\nUS20250002485A1 - ANNULATED 2-AMINO-3-CYANO THIOPHENES AND DERIVATIVES FOR THE TREATMENT OF CANCER https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20250002485\nUS20250019385A1 - SPIROCYCLIC ANNULATED 2-AMINO-3-CYANO THIOPHENES AND DERIVATIVES FOR THE TREATMENT OF CANCER https://image-ppubs"
+  },
+  {
+   "step": 4,
+   "t_s": 22.9,
+   "tool": "bash",
+   "intent": "Two applications match the date and title; I’ll compare their assay tables and assignee records.",
+   "command": "for n in 2504 2485; do curl -Ls https://patents.google.com/patent/US2025000${n}A1/en > $n.html & done; wait; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nfor n in [2504,2485]:\n s=B(open(f'{n}.html').read(),'lxml'); print(n,[(k,[x['content'] for x in s.select('meta[scheme=\"'+k+'\"]')][:5]) for k in ['assignee','assigneeCurrent']]); print([(len(t.select('tr')),t.get_text(' ',strip=True)[:220]) for t in s.select('table')][-30:]); text=s.get_text(' ',strip=True); print(text.count('FCS'),text.count('HLM')); print(text[:900]);\nPY",
+   "returncode": 0,
+   "output_chars": 616,
+   "output_preview": "2504 [('assignee', []), ('assigneeCurrent', [])]\n[(1, 'G o o g l e Sorry...')]\n0 0\nSorry... G o o g l e Sorry... We're sorry... ... but your computer or network may be sending automated queries. To protect our users, we can't process your request right now. See Google Help for more information. Google Home\n2485 [('assignee', []), ('assigneeCurrent', [])]\n[(1, 'G o o g l e Sorry...')]\n0 0\nSorry... G o o g l e Sorry... We're sorry... ... but your computer or network may be sending automated queries. To protect our users, we can't process your request right now. See Google Help for more informati"
+  },
+  {
+   "step": 5,
+   "t_s": 28.8,
+   "tool": "bash",
+   "intent": "I’ll read the published US documents directly to verify which one reports both measurements.",
+   "command": "for n in 2504 2485; do (curl -Ls https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/2025000$n > $n.pdf; file $n.pdf; pdftotext -layout $n.pdf $n.txt; grep -inE 'liver blood flow|using FCS|fraction unbound|Ingelheim RCV|Predicted clearance' $n.txt | tail -30) & done; wait",
+   "returncode": 0,
+   "output_chars": 2154,
+   "output_preview": "2504.pdf: HTML document, ASCII text, with CRLF line terminators\nSyntax Warning: May not be a PDF file (continuing anyway)\nSyntax Error (2): Illegal character <68> in hex string\nSyntax Error (3): Illegal character <74> in hex string\nSyntax Error (4): Illegal character <6d> in hex string\nSyntax Error (5): Illegal character <6c> in hex string\nSyntax Error (10): Illegal character <68> in hex string\nSyntax Error (16): Illegal character <74> in hex string\nSyntax Error (17): Illegal character <69> in hex string\nSyntax Error (18): Illegal character <74> in hex string\nSyntax Error (19): Illegal charact"
+  },
+  {
+   "step": 6,
+   "t_s": 34.2,
+   "tool": "bash",
+   "intent": "I’ll retrieve alternate public copies of the two applications to extract the assay rows.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls=[(f'{n}_{i}',u) for n in ['2504','2485'] for i,u in enumerate([f'https://patents.google.com/patent/US2025000{n}A1',f'https://patents.google.com/patent/US2025000{n}/en',f'https://patents.justia.com/patent/2025000{n}',f'https://www.freepatentsonline.com/y2025/000{n}.html',f'https://patentimages.storage.googleapis.com/US2025000{n}A1.pdf'])];\ndef go(z):\n k,u=z;r=requests.get(u,timeout=25);print(k,r.status_code,len(r.content));open(k,'wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor(10) as e:list(e.map(go,urls))\nPY",
+   "returncode": 0,
+   "output_chars": 166,
+   "output_preview": "2504_2 403 5473\n2504_3 403 93\n2504_4 403 385\n2504_1 200 2761985\n2504_0 200 2761985\n2485_3 403 93\n2485_2 403 5473\n2485_4 403 385\n2485_1 200 1616452\n2485_0 200 1616452\n"
+  },
+  {
+   "step": 7,
+   "t_s": 41.1,
+   "tool": "bash",
+   "intent": "I’ll inspect the structure of each assay table and verify which measurements can be paired by example number.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nfor n in [2504,2485]:\n s=B(open(f'{n}_1').read(),'lxml');print(n,[(len(t.select('tr')),t.get_text(' ',strip=True)[:280]) for t in s.select('table')][-18:]); print([(t.name,t.get('num'),t.get_text(' ',strip=True)[:230]) for t in s.find_all(string=lambda x:x and ('FCS' in x or 'liver blood flow' in x))[-16:] for t in [t.parent]]);print([(x.name,x.get_text(strip=True)) for x in s.select('[itemprop=assigneeOriginal]')][:4])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "2504 [(2, 'B)'), (11, 'Tablets per tablet active substance according to formula (I) 80 mg lactose 55 mg corn starch 190 mg microcrystalline cellulose 35 mg polyvinylpyrrolidone 15 mg sodiumcarboxymethyl starch 23 mg magnesium stearate 2 mg 400 mg'), (2, 'C)'), (8, 'Tablets per tablet active substance according to formula (I) 25 mg lactose 50 mg microcrystalline cellulose 24 mg magnesium stearate 1 mg 100 mg'), (2, 'D)'), (6, 'Ampoule solution active substance according to formulae (I) 50 mg sodium chloride 50 mg water for inj. 5 mL'), (2, 'Application Number Priority Date Filing Date Title US1"
+  },
+  {
+   "step": 8,
+   "t_s": 48.8,
+   "tool": "bash",
+   "intent": "I’ll locate the clearance and FCS binding columns and check their units before ranking compounds.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nfor n in [2485,2504]:\n s=B(open(f'{n}_1').read(),'lxml'); print(n,[x.get_text(strip=True) for x in s.select('dd[itemprop=assigneeOriginal]')]);\n for i,t in enumerate(s.select('table')):\n  txt=t.get_text(' ',strip=True); \n  if any(k in txt for k in ['HLM','FCS','blood flow','Fraction unbound']): print(i,len(t.select('tr')),txt[:400])\n for x in s.select('div.description-paragraph'):\n  t=x.get_text(' ',strip=True);\n  if 'blood flow' in t:print(x.get('num'),t[:450])\nPY",
+   "returncode": 0,
+   "output_chars": 397,
+   "output_preview": "2485 ['Boehringer Ingelheim International GmbH', 'Vanderbilt University']\n71 8 TABLE 36 PPB IC 50 Ba/F3 IC 50 Ba/F3 10% PPB PPB KRASG12C KRASG12C FCS mouse human (corrected) # [nM] f u [%] f u [%] f u [%] [nM]\n2504 ['Boehringer Ingelheim RCV GmbH and Co KG', 'Boehringer Ingelheim International GmbH', 'Vanderbilt University']\n186 6 TABLE 78 HLM QH Ex # [%]\n188 6 TABLE 79 PPB 10% FCS Ex # (% fu)\n"
+  },
+  {
+   "step": 9,
+   "t_s": 54.5,
+   "tool": "bash",
+   "intent": "I’ll extract the full rows under Tables 78 and 79, including blanks and inequality signs.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('2504_1').read(),'lxml');\nfor i,t in enumerate(s.select('table')[183:191],183):print(i,len(t.select('tr')),str(t)[:560],t.get_text(' ',strip=True)[:500], t.get_text(' ',strip=True)[-150:]);\nPY",
+   "returncode": 0,
+   "output_chars": 7596,
+   "output_preview": "183 241 <table align=\"left\" class=\"description-table\" cols=\"7\" colsep=\"0\" rowsep=\"0\" width=\"100%\">\n<tbody><tr class=\"description-tr\">\n<td class=\"description-td\">I-1</td>\n<td class=\"description-td\">4119</td>\n<td class=\"description-td\"> </td>\n<td class=\"description-td\">577</td>\n<td class=\"description-td\">5899</td>\n<td class=\"description-td\"> </td>\n<td class=\"description-td\">2876</td>\n</tr>\n<tr class=\"description-tr\">\n<td class=\"description-td\">I-3</td>\n<td class=\"description-td\">3373</td>\n<td class=\"description-td\"> </td>\n<td class=\"description-td\">1322</td>\n<td c I-1 4119 577 5899 2876 I-3 3373"
+  },
+  {
+   "step": 10,
+   "t_s": 62.3,
+   "tool": "bash",
+   "intent": "I’ll rank only examples with exact values in both tables, retain cutoff ties, and locate the matching structure.",
+   "command": "cat > rank.py <<'PY'\nfrom bs4 import BeautifulSoup as B\nimport pandas as pd,math,re\ns=B(open('2504_1').read(),'lxml');tabs=s.select('table');\ndef vals(i):\n rows=[r.get_text(' ',strip=True).split() for r in tabs[i].select('tr')]; return {k:float(v) for k,v in rows if re.fullmatch(r'\\d+(\\.\\d+)?',v)}\nd=pd.DataFrame({'HLM':vals(187),'FCS':vals(189)}).dropna(); n=math.ceil(.05*len(d));hi=d.HLM.nlargest(n,keep='all'); lo=d.FCS.nsmallest(n,keep='all');hit=hi.index.intersection(lo.index)[0];print(len(d),n,len(hi),len(lo),hi.min(),lo.max(),d.loc[hi.index.intersection(lo.index)]);print(d.quantile([.05,.95]));\nfor i,t in enumerate(tabs[:181]):\n for r in t.select('tr'):\n  if any(c.get_text(strip=True)==hit for c in r.select('td')):print(i,r.get_text(' ',strip=True)[:550],str(r)[:600])\nPY\npython rank.py",
+   "returncode": 1,
+   "output_chars": 852,
+   "output_preview": "Traceback (most recent call last):\n  File \"/work/[id]/rank.py\", line 6, in <module>\n    d=pd.DataFrame({'HLM':vals(187),'FCS':vals(189)}).dropna(); n=math.ceil(.05*len(d));hi=d.HLM.nlargest(n,keep='all'); lo=d.FCS.nsmallest(n,keep='all');hit=hi.index.intersection(lo.index)[0];print(len(d),n,len(hi),len(lo),hi.min(),lo.max(),d.loc[hi.index.intersection(lo.index)]);print(d.quantile([.05,.95]));\n                          ^^^^^^^^^\n  File \"/work/[id]/rank.py\", line 5, in vals\n    rows=[r.get_text(' ',strip=True).split() for r in tabs["
+  },
+  {
+   "step": 11,
+   "t_s": 68.1,
+   "tool": "bash",
+   "intent": "I’ll separate empty formatting rows from actual examples and verify the ranked intersection.",
+   "command": "sed -i \"s/return {k:float(v) for k,v in rows/print([r for r in rows if len(r)!=2]);return {k:float(v) for k,v in (r for r in rows if len(r)==2)/\" rank.py; python rank.py",
+   "returncode": 0,
+   "output_chars": 1035,
+   "output_preview": "[[]]\n[[]]\n121 7 7 7 73.0 3.0          HLM  FCS\nII-196  75.0  1.0\n       HLM   FCS\n0.05  27.0   3.0\n0.95  73.0  60.0\n168 II-196 1.53 735 A <tr class=\"description-tr\">\n<td class=\"description-td\">II-196</td>\n<td class=\"description-td\">\n<chemistry id=\"CHEM-US-00627\" num=\"00627\">\n<div class=\"patent-image\"><a href=\"https://patentimages.storage.googleapis.com/6b/82/89/bcb75f27e21492/US20250002504A1-20250102-C00627.png\"><img alt=\"Figure US20250002504A1-20250102-C00627\" class=\"patent-full-image\" file=\"US20250002504A1-20250102-C00627.TIF\" he=\"69.51mm\" height=\"278\" id=\"EMI-C00627\" img-content=\"table\" img"
+  },
+  {
+   "step": 12,
+   "t_s": 75.8,
+   "tool": "bash",
+   "intent": "I’ll verify the nitrogen and oxygen count against the patent drawing and look for an independent structure record.",
+   "command": "curl -Ls https://patentimages.storage.googleapis.com/6b/82/89/bcb75f27e21492/US20250002504A1-20250102-C00627.png -o c.png; file c.png; grep -oE '.{0,100}(II-196|CHEM-US-00627).{0,90}' 2504_1 | tail -20; python - <<'PY'\nimport requests,concurrent.futures\nu=['https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+x+'/property/MolecularFormula,SMILES/JSON' for x in ['US20250002504,%20Example%20II-196','US12060367,%20Example%20II-196']];\ndef f(a):r=requests.get(a);print(r.status_code,r.text[:1800]);\nwith concurrent.futures.ThreadPoolExecutor(2) as e:list(e.map(f,u))\nPY\nfor p in 6 11 12; do tesseract c.png stdout --psm $p 2>/dev/null; done",
+   "returncode": 0,
+   "output_chars": 1392,
+   "output_preview": "c.png: PNG image data, 788 x 821, 8-bit grayscale, non-interlaced\n                <td class=\"description-td\">II-196</td>\n                  <chemistry id=\"CHEM-US-00627\" num=\"00627\">\n                      <attachment idref=\"CHEM-US-00627\" attachment-type=\"cdx\" file=\"US20250002504A1-20250102-C00627.CDX\"> </attachment>\n                      <attachment idref=\"CHEM-US-00627\" attachment-type=\"mol\" file=\"US20250002504A1-20250102-C00627.MOL\"> </attachment>\n                <td class=\"description-td\">II-196</td>\n/td> </tr> <tr class=\"description-tr\"> <td class=\"description-td\"> </td> <td class=\"descrip"
+  },
+  {
+   "step": 13,
+   "t_s": 87.4,
+   "tool": "bash",
+   "intent": "I’ll inspect the atom labels in the deposited structure so the count follows the original Lipinski nitrogen-plus-oxygen convention.",
+   "command": "cat > glyph.py <<'PY'\nimport cv2,numpy as np\nim=cv2.imread('c.png',0); _,a=cv2.threshold(im,160,255,cv2.THRESH_BINARY_INV);n,labels,stats,c=cv2.connectedComponentsWithStats(a);print(stats[(stats[:,4]>40)&(stats[:,2]<45)].tolist());\nfor i,(x,y,w,h,k) in enumerate(stats[1:],1):\n if 12<=h<=42 and 8<=w<=42 and k>50:\n  b=cv2.resize((labels[y:y+h,x:x+w]==i).astype('float32'),(10,10),interpolation=cv2.INTER_AREA);print(i,x,y,w,h,'\\n'+'\\n'.join(''.join('#' if v>.4 else '.' for v in row) for row in b))\nPY\npython glyph.py > glyph; head -230 glyph",
+   "returncode": 0,
+   "output_chars": 187,
+   "output_preview": "Traceback (most recent call last):\n  File \"/work/[id]/glyph.py\", line 1, in <module>\n    import cv2,numpy as np\nModuleNotFoundError: No module named 'cv2'\n"
+  },
+  {
+   "step": 14,
+   "t_s": 92.2,
+   "tool": "bash",
+   "intent": "I’ll isolate the printed element symbols from the bond lines and count the repeated letter shapes.",
+   "command": "cat > gl.py <<'PY'\nfrom PIL import Image\nfrom scipy.ndimage import label,find_objects\nimport numpy as np\nim=np.array(Image.open('c.png')); labs,n=label(im<160,structure=np.ones((3,3)));glyphs={}\nfor i,(ys,xs) in enumerate(find_objects(labs),1):\n a=labs[ys,xs]==i;h,w=a.shape\n if 12<=h<=42 and 8<=w<=42 and a.sum()>50:\n  b=np.array(Image.fromarray(np.uint8(a)*255).resize((10,10),Image.Resampling.BOX))>100; glyphs[i]=b; print(i,xs.start,ys.start,w,h,' '.join(''.join('#' if v else '.' for v in row) for row in b));\nPY\npython gl.py",
+   "returncode": 0,
+   "output_chars": 2916,
+   "output_preview": "10 91 81 31 31 .........# ........#. .......#.. ......#... .....#.... ....#..... ...#...... ..#....... .#........ #.........\n14 74 121 21 19 ###....### ..##....#. ..##....#. ..#.#...#. ..#.#...#. ..#..#..#. ..#..##.#. ..#...#.#. ..#....##. .###....#.\n15 314 126 18 19 ..######.. .##....##. ##......## #........# #........# #........# #........# ##......## .##....##. ..######..\n17 181 155 20 19 ####..#### .##....##. .##....##. .##....##. .##....##. .##....##. .##....##. .##....##. .##....##. ####..####\n18 202 155 21 19 ###....### ..##....#. ..##....#. ..#.#...#. ..#.#...#. ..#..#..#. ..#..##.#. ."
+  },
+  {
+   "step": 15,
+   "t_s": 99.1,
+   "tool": "bash",
+   "intent": "I’ll cross-check the nitrogen and oxygen totals across the full drawing and verify the documented Lipinski definition.",
+   "command": "python - <<'PY'\nfrom PIL import Image\nimport numpy as np\nfrom scipy.signal import fftconvolve\nfrom scipy.ndimage import label\nim=np.array(Image.open('c.png'))<160\nct=[]\nfor el,(x,y,w,h) in {'N':(74,121,21,19),'O':(314,126,18,19)}.items():\n t=im[y:y+h,x:x+w]; scores=fftconvolve(im.astype(float),(2*t.astype(float)-1)[::-1,::-1],mode='valid')/t.sum(); loc,n=label(scores>.88); print(el,n,np.argwhere(scores>.99));ct.append(n)\nprint('Lipinski sum',sum(ct))\nPY\ncurl -Ls https://www.rdkit.org/docs/RDKit_Book.html | grep -iE 'LipinskiHBA|number of.*nitrogen.*oxygen' | cut -c1-350 | head; curl -Ls https://www.rdkit.org/docs/cppapi/namespaceRDKit_1_1Descriptors.html | grep -i -A1 'number of Ns and Os\\|LipinskiHBA' | head -c 1800",
+   "returncode": 0,
+   "output_chars": 1981,
+   "output_preview": "N 10 [[121  74]\n [155 202]\n [267 343]\n [333 333]\n [361 691]\n [445 363]\n [475 474]\n [561 116]\n [610 432]\n [744  45]]\nO 4 [[126 314]\n [393 556]\n [532 720]\n [664 393]]\nLipinski sum 14\n<tr class=\"memitem:a5abd0fb9565b140e425ecfed7397af3c\" id=\"r_a5abd0fb9565b140e425ecfed7397af3c\"><td class=\"memItemLeft\" align=\"right\" valign=\"top\"><a class=\"el\" href=\"export_8h.html#a3fab95f6568fcbbf290dc957752b407c\">RDKIT_DESCRIPTORS_EXPORT</a> unsigned int&#160;</td><td class=\"memItemRight\" valign=\"bottom\"><a class=\"el\" href=\"#a5abd0fb9565b140e425ecfed7397af3c\">calcLipinskiHBA</a> (const <a class=\"el\" href=\"classRD"
+  }
+ ],
+ "n_steps": 15,
+ "final_answer": "**Compound X is Example II-196, with 14 hydrogen-bond acceptors by the strict Lipinski definition.** The patent drawing contains 10 nitrogen atoms and 4 oxygen atoms. The Lipinski acceptor count is the sum of those atoms, without filtering by functional group. [1](https://patentimages.storage.googleapis.com/6b/82/89/bcb75f27e21492/US20250002504A1-20250102-C00627.png) [2](https://www.rdkit.org/docs/cppapi/namespaceRDKit_1_1Descriptors.html#a5abd0fb9565b140e425ecfed7397af3c)\n\nIn US application **US20250002504A1**, published January 2, 2025, **121 examples** had exact numeric values in both Tables 78 and 79 after excluding missing and inequality-qualified results. Applying the cutoffs inclusively retained seven examples in each tail; **II-196 was the only example in both**. [3](https://patents.google.com/patent/US20250002504/en)\n\n| Patent measurement | 5% cutoff, including ties | Example II-196 |\n|---|---:|---:|\n| Predicted HLM clearance, % of liver blood flow (Table 78) | At least 73% | 75% |\n| Fraction unbound in 10% FCS (Table 79) | At most 3% | 1% |\n\n## References\n1. US20250002504A1 — structure drawing for Example II-196 — https://patentimages.storage.googleapis.com/6b/82/89/bcb75f27e21492/US20250002504A1-20250102-C00627.png\n2. RDKit descriptor reference — standard Lipinski HBA definition — https://www.rdkit.org/docs/cppapi/namespaceRDKit_1_1Descriptors.html#a5abd0fb9565b140e425ecfed7397af3c\n3. US20250002504A1, *Annulated 2-amino-3-cyano thiophenes and derivatives for the treatment of cancer*, Tables 78–79 — https://patents.google.com/patent/US20250002504/en",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

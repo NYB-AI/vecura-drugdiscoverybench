@@ -1,0 +1,44 @@
+{
+ "task": "DD09",
+ "dataset_task_id": "69b34fde93a696047cbf9c73",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check both crystal structures to identify the bound inhibitors and compare nearby KRAS side chains using the deposited residue numbers.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nfrom pathlib import Path\nfrom Bio.PDB.MMCIF2Dict import MMCIF2Dict\ndef get(p):\n r=requests.get(f'https://files.rcsb.org/download/{p}.cif'); r.raise_for_status();Path(p+'.cif').write_bytes(r.content);d=MMCIF2Dict(p+'.cif');print(p,d['_struct.title'],d.get('_refine.ls_d_res_high'),list(zip(d['_chem_comp.id'],d['_chem_comp.name'])),list(zip(d['_citation.title'],d['_citation.pdbx_database_id_DOI'])),list(zip(d['_struct_conn.conn_type_id'],d['_struct_conn.ptnr1_auth_asym_id'],d['_struct_conn.ptnr1_auth_comp_id'],d['_struct_conn.ptnr1_auth_seq_id'],d['_struct_conn.ptnr2_auth_asym_id'],d['_struct_conn.ptnr2_auth_comp_id'],d['_struct_conn.ptnr2_auth_seq_id'])))\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(get,['6USX','6UT0']))\nPY",
+   "returncode": 0,
+   "output_chars": 3882,
+   "output_preview": "6USX ['Identification of the Clinical Development Candidate MRTX849, a Covalent KRASG12C Inhibitor for the Treatment of Cancer'] ['2.270'] [('ALA', 'ALANINE'), ('ARG', 'ARGININE'), ('ASN', 'ASPARAGINE'), ('ASP', 'ASPARTIC ACID'), ('CYS', 'CYSTEINE'), ('GDP', \"GUANOSINE-5'-DIPHOSPHATE\"), ('GLN', 'GLUTAMINE'), ('GLU', 'GLUTAMIC ACID'), ('GLY', 'GLYCINE'), ('HIS', 'HISTIDINE'), ('HOH', 'WATER'), ('ILE', 'ISOLEUCINE'), ('LEU', 'LEUCINE'), ('LYS', 'LYSINE'), ('M1R', '1-{4-[2-{[(2S)-1-methylpyrrolidin-2-yl]methoxy}-7-(naphthalen-1-yl)-5,6,7,8-tetrahydropyrido[3,4-d]pyrimidin-4-yl]piperazin-1-yl}prop"
+  },
+  {
+   "step": 2,
+   "t_s": 11.8,
+   "tool": "bash",
+   "intent": "I’ll check which side chain changes orientation while gaining close contacts with compound B, and whether that pattern holds across crystal copies.",
+   "command": "cat > compare.py <<'PY'\nfrom Bio.PDB import MMCIFParser,Superimposer\nfrom scipy.spatial.distance import cdist\nimport numpy as np\nfrom collections import defaultdict\npids=['6USX','6UT0']; structs=[MMCIFParser(QUIET=True).get_structure(p,p+'.cif')[0] for p in pids];\nref=structs[0]['A']; out=defaultdict(list)\nfor st,lig in zip(structs,['M1R','M1X']):\n for ch in st:\n  rr=[r for r in ch if r.id[0]==' ' and r.id in ref and 'CA'in ref[r.id] and 'CA'in r]; si=Superimposer();si.set_atoms([ref[r.id]['CA'] for r in rr],[r['CA'] for r in rr]); rot,tran=si.rotran\n  ligatoms=[a for a in next(r for r in ch if r.resname==lig) if a.element in ['C','CL','F']];lx=[a.coord for a in ligatoms]\n  for r in rr:\n   ats=[a for a in r if a.element in ['C','S'] and a.name not in ['C','CA']];\n   if not ats:continue\n   d=cdist([a.coord for a in ats],lx); rref=ref[r.id];rms=np.mean([np.linalg.norm(a.coord@rot+tran-rref[a.name].coord)**2 for a in ats if a.name in rref])**0.5\n   out[(r.id[1],r.resname)].append((d.min(),np.sum(d<=4.5),rms))\nfor k,v in out.items():\n if len(v)!=6 or min(x[0] for x in v)>5:continue\n print(k,'dist',*[round(x[0],1) for x in v],'pairs',*[x[1] for x in v],'scRMS',*[round(x[2],1) for x in v]);\nPY\npython compare.py; grep -e _citation.pdbx_database_id_PubMed 6USX.cif\ncat /vecura/docs/apis/kb-fulltext.md | head -75",
+   "returncode": 0,
+   "output_chars": 1763,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n(9, 'VAL') dist 4.3 4.3 3.9 3.9 3.7 3.7 pairs 1 1 3 3 3 3 scRMS 0.0 0.2 0.3 0.4 0.5 0.4\n(12, 'CYS') dist 1.7 1.7 1.6 1.7 1.7 1.6 pairs 8 8 9 9 8 8 scRMS 0.0 0.2 0.2 0.2 0.2 0.2\n(16, 'LYS') dist 4.0 4.2 3.8 3.8 4.0 3.8 pairs 1 2 5 5 3 3 scRMS 0.0 0.3 0.3 0.4 0.3 0.3\n(34, 'PRO') dist 3.9 3.9 4.4 4.2 4.3 4.2 pairs 2 2 1 1 1 1 scRMS 0.0 0.4 0.6 0.5 0.6 0.8\n(58, 'THR') dist 4.8 5.3 4.0 4.0 4.1 4.2 pairs 0 0 5 5 4 3 scRMS 0.0 0.2 1.5 1.6 1.5 1.5\n(59, 'ALA') dist 4.4 4.7 4.4 4.7 4.5 4.8 pairs 1 0 1 0 0 0 scRMS 0.0 0.4 0.5 0.1 0.4 0.3\n(62, 'GLU') dist 3.5 3.5 3.4 3.4 3.5 3.3 pairs 13 17 16 17 15 17 sc"
+  },
+  {
+   "step": 3,
+   "t_s": 19.8,
+   "tool": "bash",
+   "intent": "I’ll verify the Thr58 rotamer change directly from its side-chain angle and methyl-to-inhibitor distance in each crystal copy.",
+   "command": "python - <<'PY'\nfrom Bio.PDB import MMCIFParser\nfrom Bio.PDB.vectors import calc_dihedral\nfrom math import degrees\nfor p,l in [('6USX','M1R'),('6UT0','M1X')]:\n for c in MMCIFParser(QUIET=True).get_structure(p,p+'.cif')[0]:\n  r=c[58]; lig=next(x for x in c if x.resname==l); dist,a=min((r['CG2']-x,x.name) for x in lig if x.element=='C'); print(p,c.id,r.resname,r.id[1],round(degrees(calc_dihedral(*[r[a].get_vector() for a in ['N','CA','CB','OG1']])),1),round(dist,2),a)\nPY",
+   "returncode": 0,
+   "output_chars": 169,
+   "output_preview": "6USX A THR 58 63.2 5.66 C7\n6USX B THR 58 67.7 6.12 C7\n6UT0 A THR 58 -56.8 4.0 C40\n6UT0 B THR 58 -53.4 3.96 C40\n6UT0 C THR 58 -50.4 4.11 C40\n6UT0 D THR 58 -51.7 4.16 C40\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "THR58",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

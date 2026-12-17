@@ -1,0 +1,64 @@
+{
+ "task": "DD59",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9368",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor was crystallized in 7RT3 and whether the deposited ligand represents the whole molecule.",
+   "command": "curl -fsSL https://files.rcsb.org/download/7RT3.cif -o 7RT3.cif && python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7RT3.cif').sole_block()\nfor t in ['_struct.title','_pdbx_database_status.recvd_initial_deposition_date','_citation.title','_citation.pdbx_database_id_PubMed','_citation.pdbx_database_id_DOI']:\n print(t, list(b.find_values(t)))\nfor row in b.find('_chem_comp.', ['id','type','name']):print(list(row))\nprint('connections:',list(b.find_values('_struct_conn.conn_type_id')))\nPY\ngrep -in 'covale' 7RT3.cif | cut -c 1-220 | head -25",
+   "returncode": 0,
+   "output_chars": 132,
+   "output_preview": "Traceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\nValueError: 7RT3.cif:1:0(0): expected block header (data_)\n"
+  },
+  {
+   "step": 2,
+   "t_s": 9.4,
+   "tool": "bash",
+   "intent": "I’ll cross-check the structure record and its ligand identifiers against the PDB entry.",
+   "command": "wc -c 7RT3.cif; head -c 1500 7RT3.cif; echo; python - <<'PY'\nimport requests,concurrent.futures as cf\nu=['https://data.rcsb.org/rest/v1/core/entry/7RT3','https://www.ebi.ac.uk/pdbe/entry-files/download/7rt3.cif','https://www.ebi.ac.uk/pdbe/api/pdb/entry/summary/7rt3','https://files.rcsb.org/view/7RT3.cif','https://www.ebi.ac.uk/pdbe/api/pdb/entry/ligand_monomers/7rt3']\ndef f(p):\n i,url=p\n try:\n  r=requests.get(url,timeout=30);open('resp'+str(i),'wb').write(r.content);print(i,r.status_code,len(r.content),r.text[:1100]);\n except Exception as e:print(type(e),i)\nwith cf.ThreadPoolExecutor() as ex:list(ex.map(f,enumerate(u)))\nPY",
+   "returncode": 0,
+   "output_chars": 6780,
+   "output_preview": "102207 7RT3.cif\n\u001f�\b\br��e\u0002�7rt3.cif\\x00ܽ�r#9�(����X+N�;��I^�v���e�,�r�n�]��\u0013s\u0014��ek�,y$�.�c��\u0006xK�I�R^3\u000f�T��\u0016\t�$\\x00� \t$g��d\\�ܱ��L\u000e��r��1�ϒ$��D$N^f��x�Z~Y��\u0006��t;^N��D�{z�ο��g��1+\f��^o��%�g\u0003V\u0016a��j:�J��������_\u0004�\u0001�\u001e��\u000fA Ȟ����/��t>��_8Tw�Z=�\u000f�3h��dS����\t�\ngLW���B����tZoD\u000b�@�W�����;�2�\u000f2�)�+�[��t@)I�\u0002��\u001b������h�c\u0002P4+��&o\u0013���C��Z(J�l\\�_�X���|�]�\u0004W��|9Y$�P�\u0014\u0014�\u0016�>��x�w�?M�{�6ɻ�����&\u0001�\u0004� ���v�2ݾ���\t��8LH�&4����#J�\u0003\u001a�!\bC�Rv�V�\u0001\u000b�P�aG$=\"er��0\fa����^\u0010����N拍a�����1\t\u0016�.����@��i<�W_��zm�u]?�6s��\u000edU����|9�Ρ\u0001�zQC��U�Y����Ϫ�kU߅#���=vt�����yGW�0-Yt\u0001��5\u0012Z|�F����T\r&��/��^�0s(�9MX\f>��\u0016�Z\f��fX`a����|Y?AM\u0013�퇨�!��R6/OO��"
+  },
+  {
+   "step": 3,
+   "t_s": 19.3,
+   "tool": "bash",
+   "intent": "I’ll inspect the chemical structure of compound 24 to distinguish independent stereocenters from those constrained by its rings.",
+   "command": "cp resp3 7RT3.cif; grep -in 'covale' 7RT3.cif | head; python - <<'PY'\nimport requests\nr=requests.get('https://data.rcsb.org/rest/v1/core/chemcomp/7NZ');r.raise_for_status();open('lig.json','w').write(r.text);j=r.json();print(j.get('rcsb_chem_comp_descriptor'));print(j.get('pdbx_chem_comp_descriptor'))\nPY\ncat /vecura/docs/apis/kb-fulltext.md | head -80; python - <<'PY'\nimport json\nj=json.load(open('resp0'));print(j['citation'][0]); print(j.get('struct'))\nPY",
+   "returncode": 0,
+   "output_chars": 3252,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n119:_citation.title                     'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.' \n{'InChI': 'InChI=1S/C31H32F2N6O2/c32-19-12-31(8-3-9-39(31)14-19)17-41-30-36-28-25(29(37-30)38-15-20-6-7-21(16-38)35-20)13-34-27(26(28)33)24-11-22(40)10-18-4-1-2-5-23(18)24/h1-2,4-5,10-11,13,19-21,35,40H,3,6-9,12,14-17H2/t19-,20-,21+,31+/m0/s1', 'InChIKey': 'LRWPFUDCDOHRDC-CNCWQBBASA-N', 'SMILES': 'c1ccc2c(c1)cc(cc2c3c(c4c(cn3)c(nc(n4)OCC56CCCN5CC(C6)F)N7CC8CCC(C7)N8)F)O', 'SMILES_stereo': 'c1ccc2c(c1)cc(cc2c3c(c4c(cn3)c(nc(n4)OC[C@]56CCCN5C[C@H](C6)F)N7C[C@H]8CC[C@@H"
+  },
+  {
+   "step": 4,
+   "t_s": 29.1,
+   "tool": "bash",
+   "intent": "I’ll enumerate the stereochemical assignments and check which ones are compatible with the bicyclic ring geometry.",
+   "command": "cat > enum.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers,StereoEnumerationOptions\nimport json\ns=json.load(open('lig.json'))['rcsb_chem_comp_descriptor']['SMILES']; m=Chem.MolFromSmiles(s)\nprint([(i.type,i.centeredOn,str(i.specified)) for i in Chem.FindPotentialStereo(m)])\nfor a in m.GetAtoms():\n if a.GetIdx()>15: print(a.GetIdx(),a.GetSymbol(),[n.GetIdx() for n in a.GetNeighbors()])\nfor embed in (False,True):\n x=list(EnumerateStereoisomers(m, options=StereoEnumerationOptions(onlyUnassigned=False,tryEmbedding=embed,unique=True,maxIsomers=1024)))\n print('Embed',embed,'count',len(x))\n for mol in x:print(Chem.MolToSmiles(mol),Chem.FindMolChiralCenters(mol,force=True,includeUnassigned=True,useLegacyImplementation=False))\nPY\npython enum.py\ncurl -fsSL https://data.rcsb.org/rest/v1/core/pubmed/7RT3 -o paper.json && python - <<'PY'\nimport json\nprint(json.load(open('paper.json')).get('rcsb_pubmed_abstract_text'))\nPY",
+   "returncode": 1,
+   "output_chars": 2658,
+   "output_preview": "Traceback (most recent call last):\n  File \"/work/[id]/enum.py\", line 1, in <module>\n    from rdkit import Chem\n  File \"/usr/local/lib/python3.12/site-packages/rdkit/__init__.py\", line 1, in <module>\n    import logging\n  File \"/usr/local/lib/python3.12/logging/__init__.py\", line 26, in <module>\n    import sys, os, time, io, re, traceback, warnings, weakref, collections.abc\n  File \"/usr/local/lib/python3.12/re/__init__.py\", line 124, in <module>\n    import enum\n  File \"/work/[id]/enum.py\", line 1, in <module>\n    from rdkit import C"
+  },
+  {
+   "step": 5,
+   "t_s": 34.1,
+   "tool": "bash",
+   "intent": "I’ll verify the count after removing symmetry duplicates and assignments that the ring bridges cannot adopt.",
+   "command": "mv enum.py check_stereos.py; python check_stereos.py; jq '.rcsb_pubmed_abstract_text' paper.json",
+   "returncode": 5,
+   "output_chars": 2844,
+   "output_preview": "[(rdkit.Chem.rdchem.StereoType.Atom_Tetrahedral, 22, 'Unspecified'), (rdkit.Chem.rdchem.StereoType.Atom_Tetrahedral, 28, 'Unspecified'), (rdkit.Chem.rdchem.StereoType.Atom_Tetrahedral, 33, 'Unspecified'), (rdkit.Chem.rdchem.StereoType.Atom_Tetrahedral, 36, 'Unspecified')]\n16 C [13, 17, 31]\n17 N [16, 18]\n18 C [17, 19, 20]\n19 N [18, 12]\n20 O [18, 21]\n21 C [20, 22]\n22 C [21, 23, 26, 29]\n23 C [22, 24]\n24 C [23, 25]\n25 C [24, 26]\n26 N [25, 27, 22]\n27 C [26, 28]\n28 C [27, 29, 30]\n29 C [28, 22]\n30 F [28]\n31 N [16, 32, 37]\n32 C [31, 33]\n33 C [32, 34, 38]\n34 C [33, 35]\n35 C [34, 36]\n36 C [35, 37, 38]\n3"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "4",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

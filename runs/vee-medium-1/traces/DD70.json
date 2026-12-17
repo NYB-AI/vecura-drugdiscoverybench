@@ -1,0 +1,84 @@
+{
+ "task": "DD70",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01ab",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the human plasma free fractions and rat IV half-lives in the attached paper.",
+   "command": "pdftotext -layout uploads/*.pdf paper.txt; grep -inE 'free fraction|unbound|plasma protein|half-life|PPB|rat IV' paper.txt",
+   "returncode": 0,
+   "output_chars": 2904,
+   "output_preview": "28:                                                                                                          designed to provide a predicted human half-life (t1/2) appropriate for once a day (qd) dosing, to reach steady state within two weeks,\n92:oHCM patients.10 The long human half-life (t1/2) of                          cardiac myocyte is shown in Figure 2A. A signiﬁcant reduction\n250:plasma protein free fraction (2 and 4%, respectively) with only             value greater than 39 μM. Furthermore, the evaluation of\n259:signiﬁcantly improved along with greater free fraction in rat            "
+  },
+  {
+   "step": 2,
+   "t_s": 6.7,
+   "tool": "bash",
+   "intent": "I’ll compare the relevant table rows and locate the structure assigned to the winning compound.",
+   "command": "sed -n '261,345p' paper.txt; pdfinfo uploads/*.pdf |grep Pages; grep -inE 'Scheme|synthesis of|10.1021' paper.txt|head -45",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "   To assess the stereochemical preference for biological                   improvement in microsomal turnover and increases in rat free\nactivity, 1-methyl-N-(5-(5-methyl-1,2,4-oxadiazol-3-yl)-2,3-di-             fraction, the SAR exploration again focused toward improving\nhydro-1H-inden-1-yl)-1H-pyrazole-4-carboxamide was separa-                  cardiac myoﬁbril potency by examining the SAR around the\nted using chiral chromatography into its R and S enantiomers                methyl substituent of the oxadiazole ring of 17 (Table 5). In\n(17 and 18, Table 4). Stereochemical assignments were  "
+  },
+  {
+   "step": 3,
+   "t_s": 14.7,
+   "tool": "bash",
+   "intent": "I’ll read the image-based rows in Table 6, where the rat IV tie-breaker is reported.",
+   "command": "pdftoppm -f 6 -l 6 -scale-to 3200 -png -singlefile uploads/*.pdf pg >/dev/null; tesseract pg.png stdout 2>/dev/null|head -100; sed -n '355,382p;580,598p' paper.txt",
+   "returncode": 0,
+   "output_chars": 6386,
+   "output_preview": "Drug Annotation\n\nJournal of Medicinal Chemistry pubs.acs.org/jmc\n\nTable 6. Final Optimization\n\noO\nHN\n“py Re\nR Ny |\nA\n# z z ICso Rat Cl’ Rat tin Rat F CLint (r)4 CLin (h)4 PPB(r)’ PPB (h)¢\n: (uM) (mL/min/kg) (h) (%) (mL/min/kg) (mL/min/kg)  (%free)  (% free)\n—N\naficamten Et | [oy 14 2 3.0 55-79 <21 <ll 18 9.5\n‘ng\n29 Et of OL 21 4.1 13 <21 <ll 4.6 18\nag\n30 Et Jon 0.9 20 6.3 53-60 <21 <ll rs 29\nno SN\no7\"\n31 Et sk‘ 08 40 14.7 ) >124 <ll S.1 10\n32 Et eer 11 63 14 10 66 <ll 20 20\n33 ef to 12 13 3.5 32 23 <ll 2.1 8.4\nas\n2 ~N\n34 Et EA 12 44 66 16 - <ll - 31\nN7>N\n35 Bt J 18 20 5.9 26 24 <ll 4.6 9.2\noN\n"
+  },
+  {
+   "step": 4,
+   "t_s": 26.0,
+   "tool": "bash",
+   "intent": "I’ll verify the decimal points in the free-fraction column and check the compound’s chemical name against the supporting information.",
+   "command": "pdfimages -f 6 -l 6 -list uploads/*.pdf; pdfimages -f 6 -l 6 -png uploads/*.pdf tbl; ls -lh tbl*; python - <<'PY'\nimport requests\nj=requests.get('https://api.figshare.com/v2/articles',params={'resource_doi':'10.1021/acs.jmedchem.1c01290'}).json(); print([(x['id'],x['title']) for x in j][:5]);\nfor x in j[:3]:\n fs=requests.get(x['url']).json()['files']; print([(f['name'],f['downloadUrl']) for f in fs]);\n for f in fs:\n  if '001' in f['name']:open('si.pdf','wb').write(requests.get(f['downloadUrl']).content)\nPY\npdftotext -layout si.pdf si.txt; grep -nE '\\((29|30|32|34|38)\\)' si.txt | tail -30",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "page   num  type   width height color comp bpc  enc interp  object ID x-ppi y-ppi size ratio\n--------------------------------------------------------------------------------------------\n   6     0 image      72    96  rgb     3   8  image  no       631  0   589   595  150B 0.7%\n   6     1 image      88     3  rgb     3   8  image  no       464  0   591   545   20B 2.5%\n   6     2 image      88    96  rgb     3   8  image  no       477  0   591   595  219B 0.9%\n   6     3 image       3    60  rgb     3   8  image  no       462  0   507   597   18B 3.3%\n   6     4 image      45    60  rgb     3 "
+  },
+  {
+   "step": 5,
+   "t_s": 38.9,
+   "tool": "bash",
+   "intent": "I’ll check the legibility of the leading values and retrieve the authors’ structure assignments.",
+   "command": "python - <<'PY'\nimport requests\nfor i in [16734771,16734774,16734777,16734780]:\n f=requests.get(f'https://api.figshare.com/v2/articles/{i}').json()['files'][0];print(f['name'],f['downloadUrl'] if 'downloadUrl'in f else f['download_url']);\n if '001' in f['name']:open('si.pdf','wb').write(requests.get(f['download_url']).content)\nPY\npdftotext -layout si.pdf si.txt; grep -nE '\\((29|30|32|34|38)\\)' si.txt |tail -20; tesseract pg.png stdout tsv 2>/dev/null|awk -F '\\t' '$7>1800 && $8>350 && $8<1500 {print $7,$8,$12}'|head -100; identify pg.png",
+   "returncode": 127,
+   "output_chars": 1160,
+   "output_preview": "jm1c01290_si_001.pdf https://ndownloader.figshare.com/files/30975255\njm1c01290_si_002.pdf https://ndownloader.figshare.com/files/30975258\njm1c01290_si_003.csv https://ndownloader.figshare.com/files/30975261\njm1c01290_si_004.pdb https://ndownloader.figshare.com/files/30975264\n2024:carboxamide (29). To a solution of 2-methyloxazole-5-carboxylic acid (69 mg, 0.5 mmol, 1.2\n2085:tetrazole-5-carboxamide (30). To a solution of 2-methyl-2H-1,2,3,4-tetrazole-5-carboxylic acid\n2161:carboxamide (32). To a solution of 1H-pyrazole-4-carboxylic acid (0.40 g, 3.6 mmol, 1.2 equiv)\n2241:carboxamide (34). To a "
+  },
+  {
+   "step": 6,
+   "t_s": 61.1,
+   "tool": "bash",
+   "intent": "I’ll use the authors’ machine-readable compound table to resolve the small decimal points and verify the stereochemical SMILES.",
+   "command": "curl -Ls https://ndownloader.figshare.com/files/30975261 -o compounds.csv; head -c 2300 compounds.csv; echo; python - <<'PY'\nfrom PIL import Image\nim=Image.open('pg.png').convert('L');\nfor y in [778,863,949,1034,1203,1530]:\n print(y); a=im.crop((2002,y-3,2046,y+23));\n for k in range(a.height):print(''.join('#' if a.getpixel((i,k))<150 else ' ' for i in range(a.width)))\nPY",
+   "returncode": 0,
+   "output_chars": 9348,
+   "output_preview": "Compound number / name,SMILES,CDMF IC15 (uM),CDMF IC50 (uM)\r\n1,O=C(N1CCC2=CC(C3=NOC(CC)=N3)=CC=C12)COC4=CC=CC=C4,0.9,2.7\r\n2,O=C(OCC1=CC=CC=C1)N2C3=CC=C(C4=NOC(CC)=N4)C=C3CC2,1.3,> 39.22\r\n3,O=C(C1=CC=CC=C1)N2C3=CC=C(C4=NOC(CC)=N4)C=C3CC2,> 39.22,> 39.22\r\n4,O=C(CC1=CC=CC=C1)N2C3=CC=C(C4=NOC(CC)=N4)C=C3CC2,3.5,19.1\r\n5,O=C(CCC1=CC=CC=C1)N2C3=CC=C(C4=NOC(CC)=N4)C=C3CC2,> 39.22,> 39.22\r\n6,O=C(CSC1=CC=CC=C1)N2C3=CC=C(C4=NOC(CC)=N4)C=C3CC2,> 39.22,> 39.22\r\n7,O=C(NC1=CC=CC=C1)N2C3=CC=C(C4=NOC(CC)=N4)C=C3CC2,> 39.22,> 39.22\r\n8,O=C(NCC1=CC=CC=C1)N2C3=CC=C(C4=NOC(CC)=N4)C=C3CC2,> 39.22,> 39.22\r\n9,CCC1=NC("
+  },
+  {
+   "step": 7,
+   "t_s": 70.1,
+   "tool": "bash",
+   "intent": "I’ll canonicalize compound 34 from the authors’ SMILES and verify that RDKit preserves the reported R stereocenter.",
+   "command": "python - <<'PY'\nimport pandas as pd\nfrom rdkit import Chem\nd=pd.read_csv('compounds.csv');a=d.loc[d.iloc[:,0]=='34','SMILES'].item();m=Chem.MolFromSmiles(a);print(a,Chem.MolToSmiles(m),Chem.FindMolChiralCenters(m));\nPY\nsed -n '2239,2242p' si.txt",
+   "returncode": 0,
+   "output_chars": 378,
+   "output_preview": "CCC1=NC(C(C=C2)=CC(CC3)=C2[C@@H]3NC(C4=CC=NN=C4)=O)=NO1 CCc1nc(-c2ccc3c(c2)CC[C@H]3NC(=O)c2ccnnc2)no1 [(13, 'R')]\n\n(R)-N-(5-(5-Ethyl-1,2,4-oxadiazol-3-yl)-2,3-dihydro-1H-inden-1-yl)pyridazine-4-\ncarboxamide (34). To a solution of pyridazine-4-carboxylic acid (19 mg, 0.2 mmol, 1.3 equiv)\nin DMF (2 mL) was added HBTU (59 mg, 0.16 mmol, 1.3 equiv), followed by DIEA (42 µL, 0.24\n"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "**Compound 34** had the highest reported free fraction in human plasma (**31% unbound**; Table 6, p. 14147). No rat IV half-life tie-breaker was needed. [1](https://doi.org/10.1021/acs.jmedchem.1c01290)\n\nRDKit canonical SMILES: `CCc1nc(-c2ccc3c(c2)CC[C@H]3NC(=O)c2ccnnc2)no1` [2](https://acs.figshare.com/articles/dataset/16734777)\n\n## References\n1. Chuang et al., *Discovery of Aficamten (CK-274)* — https://doi.org/10.1021/acs.jmedchem.1c01290\n2. Chuang et al., supporting compound SMILES dataset, entry 34 — https://acs.figshare.com/articles/dataset/16734777",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

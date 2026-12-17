@@ -1,0 +1,97 @@
+{
+ "task": "DD69",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0192",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the June 6 publication itself for the CVF-Bb assay values and the example structures.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md | head -100; curl -Ls https://patents.google.com/patent/US20240182503A1/en -o pat.html; ls -lh pat.html; grep -oiE 'https[^\" ]+\\.pdf' pat.html | head",
+   "returncode": 0,
+   "output_chars": 2332,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 5.1,
+   "tool": "bash",
+   "intent": "I’ll retrieve the original publication PDF and check whether its assay table is readable as text.",
+   "command": "head -c 1500 pat.html; curl -Ls https://patents.google.com/patent/US20240182503A1 -o alt; wc -c alt; grep -oiE 'https[^\" ]+\\.pdf' alt |head; curl -Ls https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20240182503 -o orig.pdf; file orig.pdf; ls -lh orig.pdf",
+   "returncode": 0,
+   "output_chars": 1227,
+   "output_preview": "<html><head><meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\"/><title>Sorry...</title><style> body { font-family: verdana, arial, sans-serif; background-color: #fff; color: #000; }</style></head><body><div><table><tr><td><b><font face=sans-serif size=10><font color=#4285f4>G</font><font color=#ea4335>o</font><font color=#fbbc05>o</font><font color=#4285f4>g</font><font color=#34a853>l</font><font color=#ea4335>e</font></font></b></td><td style=\"text-align: left; vertical-align: bottom; padding-bottom: 15px; width: 50%\"><div style=\"border-bottom: 1px solid #dfdfdf;\">Sorry...</d"
+  },
+  {
+   "step": 3,
+   "t_s": 14.3,
+   "tool": "bash",
+   "intent": "I’ll check alternate public copies of the same US A1 publication, without using any patent-family equivalents.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls=['https://patents.justia.com/patent/20240182503','https://www.freepatentsonline.com/20240182503.pdf','https://patentscope.wipo.int/search/en/WO20240182503','https://www.freepatentsonline.com/y2024/0182503.html','https://ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20240182503','https://patentcenter.uspto.gov/retrieval/public/v2/applications/20240182503/download','https://data.epo.org/publication-server/rest/v1.2/publication-dates/20240606/patents/US20240182503NWA1/document.html','https://patents.google.com/patent/US20240182503A1/en?oq=US20240182503']\ndef f(i):\n try:\n  r=requests.get(urls[i],timeout=20); print(i,r.status_code,len(r.content),r.content[:60]);open('s'+str(i),'wb').write(r.content)\n except Exception as e: print(e)\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,[0,1,3,4,5,6,7]))\nPY",
+   "returncode": 0,
+   "output_chars": 491,
+   "output_preview": "0 403 5473 b'<!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment'\n1 403 93 b'<html><body><h1>403 Forbidden</h1>\\nRequest forbidden by admi'\n5 403 17430 b'<!doctype html>\\n<html lang=\"en\" data-beasties-container>\\n\\n<h'\n7 200 929830 b'<!DOCTYPE html>\\n<html lang=\"en\">\\n  <head>\\n    <title>US20240'\n6 500 114 b'{\"code\":9000,\"message\":\"Unhandled internal server error.\",\"d'\n3 403 93 b'<html><body><h1>403 Forbidden</h1>\\nRequest forbidden by admi'\n4 404 22 b'Fixed response content'\n"
+  },
+  {
+   "step": 4,
+   "t_s": 20.0,
+   "tool": "bash",
+   "intent": "I’ll locate the CVF-Bb columns and separate exact measurements from bounds, blanks and comparative examples.",
+   "command": "grep -oiE 'https[^\" ]+\\.pdf' s7 |head; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('s7').read(),'lxml');print(s.title.text);t=s.find_all(['table','table-external']); print(len(t));\nfor i,x in enumerate(t): print(i,' '.join(x.stripped_strings)[:250]);\nopen('body','w').write(s.get_text(' ',strip=True))\nPY",
+   "args": {
+    "}": ""
+   },
+   "returncode": 0,
+   "output_chars": 3696,
+   "output_preview": "https://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf\nhttps://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf\nUS20240182503A1 - Macrocycle complement factor b inhibitors \n        - Google Patents\n17\n0 Ex. No. Chemical structure Chemical name\n1 14 ((1 2 S,1 4 S)-1 1 -((5-methoxy-7-methyl-1H-indol- 4-yl)methyl)-3,10-dioxa-1(2,4)-piperidina- 2(1,2)-benzenacyclodecaphane-2 4 - yl)phosphonic acid 15 ((1 2 S,1 4 S)-1 1 -((5-methoxy-7-methyl-1H-indol- 4-yl)methyl)-3,10-dioxa-1(2,4)-piperidina- 2(\n2 TABLE 1 Compound IC 50 (μM) RT min (M"
+  },
+  {
+   "step": 5,
+   "t_s": 24.7,
+   "tool": "bash",
+   "intent": "I’ll rank the exact values in Table 1 and cross-check the lowest entries against their chemical names.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('s7').read(),'lxml'); t=s.find_all(['table','table-external']); print(t[3].get_text(' ',strip=True)); print(t[1].get_text('',strip=True)[:7000]);\nPY",
+   "returncode": 0,
+   "output_chars": 6340,
+   "output_preview": "Compar. Ex. 1 0.135 0.73 480 Compar. Ex. 2 0.395 1.15 571 Ex. 3 0.263 1.37 453 Ex. 4 3.55 1.23 453 Ex. 5 0.262 1.64 493 Ex. 6 0.313 1.24 524 Ex. 7 0.384 1.86 507 Ex. 8 0.397 1.44 479 Ex. 9 0.342 1.41 477 Ex. 10 0.384 1.72 505 Ex. 11 1.2 1.58 491 Ex. 12 0.28 0.97 518 Ex. 13 1.11 1.00 532 Ex. 30 4.91 2.20 535 Ex. 31 2.87 2.34 549 Ex. 32 >10 2.45 563 Ex. 33 0.096 1.75 570 Ex. 34 >10 2.16 505 Ex. 25 >10 1.83 477 Ex. 35 >10 1.96 491 Ex. 36 0.241 1.69 489 Ex. 37 0.263 1.65 489 Ex. 38 0.16 1.86 503 Ex. 39 0.251 1.82 491 Ex. 40 0.309 1.46 556 Ex. 41 0.129 1.94 505 Ex. 42 1.06 1.42 477 Ex. 43 0.122 1.2"
+  },
+  {
+   "step": 6,
+   "t_s": 29.3,
+   "tool": "bash",
+   "intent": "I’ll verify Example 48’s substituents and stereochemistry against the published structure and mass before canonicalizing it.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('s7').read(),'lxml');t=s.find_all(['table','table-external'])[1]; st=t.get_text(' ',strip=True); i=st.index('48 (');print(st[i:i+600]); j=open('body').read();import re\nfor m in list(re.finditer(r'Example 48\\b',j))[-5:]: print(j[m.start()-30:m.start()+500]);\nPY\ncurl -Ls 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20240182503%2C%20Example%2048/property/MolecularFormula,SMILES/JSON' |head -c 1000",
+   "returncode": 0,
+   "output_chars": 348,
+   "output_preview": "Traceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\nValueError: substring not found\n{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 164586120,\n        \"MolecularFormula\": \"C33H36N2O5\",\n        \"SMILES\": \"CC1=CC(=C(C2=C1NC=C2)CN3CC[C@H]4C[C@H]3C5=C6C=C(C=CC6=C(C=C5)C(=O)O)OCCC/C=C/CO4)OC\"\n      }\n    ]\n  }\n}\n"
+  },
+  {
+   "step": 7,
+   "t_s": 34.9,
+   "tool": "bash",
+   "intent": "I’ll check the ring closure and alkene geometry for Example 48, then generate the stereochemistry-preserving RDKit SMILES.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nimport re\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors\ns=B(open('s7').read(),'lxml');st=s.find_all(['table','table-external'])[1].get_text(' ',strip=True); i=st.index('48 ');print(st[i:i+700]); t=s.find_all(['table','table-external'])[3].get_text(' ',strip=True); print(sorted((float(v),n) for n,v in re.findall(r'(?<!Compar\\. )Ex\\. (\\d+) ([\\d.]+) ',t))[:4]);m=Chem.MolFromSmiles('CC1=CC(=C(C2=C1NC=C2)CN3CC[C@H]4C[C@H]3C5=C6C=C(C=CC6=C(C=C5)C(=O)O)OCCC/C=C/CO4)OC');print(Chem.MolToSmiles(m),Descriptors.ExactMolWt(m),Chem.FindMolChiralCenters(m))\nPY",
+   "returncode": 1,
+   "output_chars": 105,
+   "output_preview": "Traceback (most recent call last):\n  File \"<stdin>\", line 5, in <module>\nValueError: substring not found\n"
+  },
+  {
+   "step": 8,
+   "t_s": 40.2,
+   "tool": "bash",
+   "intent": "I’ll compare the leading assay entries and check the molecular mass of the canonicalized Example 48 structure.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nimport re\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors\ns=B(open('s7').read(),'lxml'); st=s.find_all(['table','table-external'])[1].get_text(' ',strip=True); print(st[7800:9000]); t=s.find_all(['table','table-external'])[3].get_text(' ',strip=True); print(sorted((float(v),n) for n,v in re.findall(r'(?<!Compar\\. )Ex\\. (\\d+) ([\\d.]+) ',t))[:4]);m=Chem.MolFromSmiles('CC1=CC(=C(C2=C1NC=C2)CN3CC[C@H]4C[C@H]3C5=C6C=C(C=CC6=C(C=C5)C(=O)O)OCCC/C=C/CO4)OC');print(Chem.MolToSmiles(m),Descriptors.ExactMolWt(m),Chem.FindMolChiralCenters(m));\nPY",
+   "returncode": 0,
+   "output_chars": 181,
+   "output_preview": "\n[(0.0837, '48'), (0.0856, '77'), (0.096, '33'), (0.122, '43')]\nCOc1cc(C)c2[nH]ccc2c1CN1CC[C@H]2C[C@H]1c1ccc(C(=O)O)c3ccc(cc13)OCCC/C=C/CO2 540.2624222519999 [(14, 'S'), (16, 'S')]\n"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "`COc1cc(C)c2[nH]ccc2c1CN1CC[C@H]2C[C@H]1c1ccc(C(=O)O)c3ccc(cc13)OCCC/C=C/CO2`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

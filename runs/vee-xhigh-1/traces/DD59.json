@@ -1,0 +1,74 @@
+{
+ "task": "DD59",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9368",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor was crystallized in 7RT3 and whether the deposited ligand is the intact compound.",
+   "command": "pwd; python - <<'PY'\nimport requests,gemmi\nu='https://files.rcsb.org/download/7RT3.cif'\nr=requests.get(u); print(r.status_code,len(r.content)); open('7rt3.cif','wb').write(r.content); b=gemmi.cif.read('7rt3.cif').sole_block()\nfor cat in ['_struct.','_citation.','_pdbx_entity_nonpoly.','_chem_comp.','_struct_conn.']:\n d=b.get_mmcif_category(cat); print(cat); print(str(d)[:8000])\nPY",
+   "returncode": 0,
+   "output_chars": 5966,
+   "output_preview": "/work/[id]\n200 417878\n_struct.\n{'entry_id': ['7RT3'], 'title': ['Crystal Structure of KRAS G12D with compound 24 (4-(4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-8-fluoro-2-{[(2S,4S,7aR)-2-fluorotetrahydro-1H-pyrrolizin-7a(5H)-yl]methoxy}pyrido[4,3-d]pyrimidin-7-yl)naphthalen-2-ol) bound'], 'pdbx_model_details': [None], 'pdbx_formula_weight': [None], 'pdbx_formula_weight_method': [None], 'pdbx_model_type_details': [None], 'pdbx_CASP_flag': ['N']}\n_citation.\n{'abstract': [None], 'abstract_id_CAS': [None], 'book_id_ISBN': [None], 'book_publisher': [None], 'book_p"
+  },
+  {
+   "step": 2,
+   "t_s": 11.1,
+   "tool": "bash",
+   "intent": "I’ll compare the ligand’s stereochemical record with the publication and check which ring configurations can vary independently.",
+   "command": "python - <<'PY'\nimport requests,gemmi\nfrom bs4 import BeautifulSoup\nu='https://files.rcsb.org/ligands/download/7NZ.cif'; r=requests.get(u); print(r.status_code);open('7nz.cif','wb').write(r.content); b=gemmi.cif.read('7nz.cif').sole_block(); print(b.get_mmcif_category('_pdbx_chem_comp_descriptor.')); print(b.get_mmcif_category('_pdbx_chem_comp_identifier.')); d=b.get_mmcif_category('_chem_comp_atom.');print([(a,e,s) for a,e,s in zip(d['atom_id'],d['type_symbol'],d['pdbx_stereo_config']) if s!='N']);\nu='https://pubmed.ncbi.nlm.nih.gov/34889605/'; r=requests.get(u);s=BeautifulSoup(r.content,'html.parser');print('paper',r.status_code,s.select_one('#abstract').get_text(' ',strip=True) if s.select_one('#abstract') is not None else s.get_text(strip=True)[:200]);\nPY",
+   "returncode": 0,
+   "output_chars": 1825,
+   "output_preview": "200\n{'comp_id': ['7NZ', '7NZ', '7NZ', '7NZ', '7NZ', '7NZ', '7NZ'], 'type': ['SMILES', 'InChI', 'InChIKey', 'SMILES_CANONICAL', 'SMILES', 'SMILES_CANONICAL', 'SMILES'], 'program': ['ACDLabs', 'InChI', 'InChI', 'CACTVS', 'CACTVS', 'OpenEye OEToolkits', 'OpenEye OEToolkits'], 'program_version': ['12.01', '1.03', '1.03', '3.385', '3.385', '2.0.7', '2.0.7'], 'descriptor': ['FC1CC2(CCCN2C1)COc1nc2c(F)c(ncc2c(n1)N1CC2CCC(N2)C1)c1cc(O)cc2ccccc21', 'InChI=1S/C31H32F2N6O2/c32-19-12-31(8-3-9-39(31)14-19)17-41-30-36-28-25(29(37-30)38-15-20-6-7-21(16-38)35-20)13-34-27(26(28)33)24-11-22(40)10-18-4-1-2-5-23("
+  },
+  {
+   "step": 3,
+   "t_s": 19.5,
+   "tool": "bash",
+   "intent": "I’ll enumerate the configurations and test the candidate stereoisomers against the geometry of the two ring systems.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import AllChem\nfrom rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions\nimport gemmi\nm=Chem.MolFromSmiles(gemmi.cif.read('7nz.cif').sole_block().get_mmcif_category('_pdbx_chem_comp_descriptor.')['descriptor'][3]); print(Chem.MolToSmiles(m));print([(str(i.type),i.centeredOn,str(i.specified)) for i in Chem.FindPotentialStereo(m)]);print(m.GetRingInfo().AtomRings()); print([(a.GetIdx(),a.GetSymbol(),[v.GetIdx() for v in a.GetNeighbors()]) for a in m.GetAtoms() if a.GetSymbol()=='N' or a.GetChiralTag()!=Chem.ChiralType.CHI_UNSPECIFIED]);\nfor embed in (False,True):\n opts=StereoEnumerationOptions(onlyUnassigned=False,tryEmbedding=embed,unique=True,maxIsomers=512);molset=list(EnumerateStereoisomers(m,options=opts));print('embed',embed,'n',len(molset));\n for mm in molset[:25]:print(Chem.MolToSmiles(mm))\nPY\nvecura help lit",
+   "returncode": 0,
+   "output_chars": 2075,
+   "output_preview": "[platform tool help omitted: lit]\nOc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)N5)nc(OC[C@]45CCCN4C[C@@H](F)C5)nc3c2F)c2ccccc2c1\n[('Atom_Tetrahedral', 20, 'Specified'), ('Atom_Tetrahedral', 26, 'Specified'), ('Atom_Tetrahedral', 35, 'Specified'), ('Atom_Tetrahedral', 38, 'Specified')]\n((20, 21, 22, 23, 24), (20, 24, 25, 26, 28), (35, 36, 37, 38, 40), (33, 34, 35, 40, 38, 39), (11, 12, 13, 14, 30, 31), (14, 15, 16, 17, 29, 30), (1, 2, 3, 8, 9, 10), (3, 4, 5, 6, 7, 8))\n[(12, 'N', [11, 13]), (16, 'N', [15, 17]), (20, 'C', [19, 21, 24, 28]), (24, 'N', [23, 25, 20]), (26, 'C', [25, 27, 28]), (29, 'N', [17, 30]), (33, 'N', [15, 34, 39]), (35"
+  },
+  {
+   "step": 4,
+   "t_s": 189.1,
+   "tool": "bash",
+   "intent": "I’ll check the authors’ description of compound 24 to distinguish it from the later analog MRTX1133 and verify how they treated bond rotation.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup\nurls={'abs':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=34889605&retmode=xml','art':'https://pubs.acs.org/doi/10.1021/acs.jmedchem.1c01688','si':'https://acs.figshare.com/articles/journal_contribution/Supplementary_material_for_Identification_of_MRTX1133_a_Noncovalent_Potent_and_Selective_KRAS_G12D_Inhibitor_/17127095','fig':'https://api.figshare.com/v2/articles?resource_doi=10.1021/acs.jmedchem.1c01688'}\ndef run(k):\n u=urls[k];\n try:\n  r=requests.get(u,timeout=15); print(k,r.status_code,len(r.content));\n  if r.ok and k!='si':\n   if k=='fig': print(str([(d['title'],d['id']) for d in r.json()])[:1000]); return\n   s=BeautifulSoup(r.content,'xml' if k=='abs' else 'html.parser');t=s.get_text(' ',strip=True);open(k+'.txt','w').write(t);print(k, (s.find('AbstractText').get_text() if k=='abs' and s.find('AbstractText') else t[:400]));\n except Exception as e:print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor() as ex: list(ex.map(run,['abs','art','fig']))\nPY",
+   "returncode": 0,
+   "output_chars": 921,
+   "output_preview": "art 403 5154\nabs 200 12470\nabs KRASG12D, the most common oncogenic KRAS mutation, is a promising target for the treatment of solid tumors. However, when compared to KRASG12C, selective inhibition of KRASG12D presents a significant challenge due to the requirement of inhibitors to bind KRASG12D with high enough affinity to obviate the need for covalent interactions with the mutant KRAS protein. Here, we report the discovery and characterization of the first noncovalent, potent, and selective KRASG12D inhibitor, MRTX1133, which was discovered through an extensive structure-based activity improve"
+  },
+  {
+   "step": 5,
+   "t_s": 199.2,
+   "tool": "bash",
+   "intent": "I’ll verify the compound assignment in the paper’s supporting information.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures,fitz,re\nids=[17159271,17159268]\ndef f(i):\n d=requests.get('https://api.figshare.com/v2/articles/'+str(i),timeout=12).json();print(i,[(a['name'],a['size']) for a in d['files']]);\n for a in d['files']:\n  if a['name'].endswith('.pdf') and a['size']<15e6:\n   r=requests.get(a['downloadUrl'],timeout=20); print('pdf',r.status_code,len(r.content));\n   if r.content.startswith(b'%PDF'):\n    t=' '.join(p.get_text() for p in fitz.open(stream=r.content,filetype='pdf'));t=' '.join(t.split()); open('support.txt','w').write(t);print(t[:700]); print([t[max(m.start()-220,0):m.end()+220] for m in re.finditer(r'(\\(24\\)|Compound 24|7RT3)',t,re.I)][:5]);\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,ids))\nPY",
+   "returncode": 1,
+   "output_chars": 1165,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.\n  warnings.warn(\n17159268 [('jm1c01688_si_001.pdf', 12692509)]\n17159271 [('jm1c01688_si_002.csv', 4511)]\nTraceback (most recent call last):\n  File \"<stdin>\", line 10, in <module>\n  File \"/usr/local/lib/python3.12/concurrent/futures/_base.py\", line 619, in result_iterator\n    yield _result_or_cancel(fs.pop())\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/concurrent/futures/_base.py\", line 317, in _result_o"
+  },
+  {
+   "step": 6,
+   "t_s": 206.4,
+   "tool": "bash",
+   "intent": "I’ll check the authors’ compound-24 entry against the crystal ligand used for the count.",
+   "command": "python - <<'PY'\nimport requests,pymupdf,re\nu='https://api.figshare.com/v2/articles/17159268';f=requests.get(u,timeout=12).json()['files'][0];print(f); r=requests.get(f['downloadUrl'] if 'downloadUrl' in f else f['download_url'],timeout=25);print(r.status_code,len(r.content));\nif r.content.startswith(b'%PDF'):\n t=' '.join(' '.join(p.get_text().split()) for p in pymupdf.open(stream=r.content,filetype='pdf'));print([t[max(m.start()-240,0):m.end()+250] for m in re.finditer(r'(\\(24\\)|Compound 24|7RT3|atropisomer)',t,re.I)][:14]);\nPY",
+   "returncode": 0,
+   "output_chars": 3827,
+   "output_preview": "{'id': 31725681, 'name': 'jm1c01688_si_001.pdf', 'size': 12692509, 'is_link_only': False, 'download_url': 'https://ndownloader.figshare.com/files/31725681', 'supplied_md5': '6448d98156126a097c7c696d733ab49b', 'computed_md5': '6448d98156126a097c7c696d733ab49b', 'mimetype': 'application/pdf'}\n200 12692509\n['.48, 133.54, 133.51, 126.52, 126.15, 126.00, S40 124.80, 123.29, 120.07, 110.61, 110.59, 70.89, 69.78, 54.80, 54.50, 54.17, 41.16, 34.29, 33.69, 30.75, 27.05, 27.03, 25.47; HRMS (ESI+) calcd for C31H32FN6O3+(M+H+) 555.2514, found 555.2519. Compound 24 N N N F N H N HO O N F N N N F N N Cl O N"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "4",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

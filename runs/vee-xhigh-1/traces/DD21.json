@@ -1,0 +1,64 @@
+{
+ "task": "DD21",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f6",
+ "capability": "sar_affinity",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the 8G44 binding site and its primary paper for evidence that distinguishes the four analogs.",
+   "command": "cat /vecura/docs/apis/kb-cocrystal-analogs.md; cat /vecura/docs/apis/kb-fulltext.md | head -75; python - <<'PY'\nimport requests\nj=requests.get('https://data.rcsb.org/rest/v1/core/entry/8G44').json(); print(j['struct'],j.get('rcsb_primary_citation'), j['rcsb_entry_container_identifiers']); c=requests.get('https://files.rcsb.org/download/8G44.cif');open('8g44.cif','wb').write(c.content)\nPY\ngrep -in 'covale' 8g44.cif | head",
+   "returncode": 0,
+   "output_chars": 1559,
+   "output_preview": "[platform documentation omitted: kb-cocrystal-analogs.md, kb-fulltext.md]\n{'pdbx_CASP_flag': 'N', 'title': 'Structure of HDAC6 zinc-finger ubiquitin binding domain in complex with 3-(3-(2-(benzylamino)-2-oxoethyl)-4-oxo-3,4-dihydroquinazolin-2-yl)propanoic acid'} {'country': 'US', 'id': 'primary', 'journal_abbrev': 'J.Med.Chem.', 'journal_id_ASTM': 'JMCMAR', 'journal_id_CSD': '0151', 'journal_id_ISSN': '0022-2623', 'journal_volume': '66', 'page_first': '10273', 'page_last': '10288', 'pdbx_database_id_DOI': '10.1021/acs.jmedchem.3c00314', 'pdbx_database_id_PubMed': 37499118, 'rcsb_ORCID_identifiers': ['0000-0002-1134-391X', '0000-0001-8110-6218', '0000-0002-8252-6107"
+  },
+  {
+   "step": 2,
+   "t_s": 12.0,
+   "tool": "bash",
+   "intent": "I’ll compare each analog with B in its crystallographic pose, checking which contacts are retained and where the new groups fit.",
+   "command": "cat > analyze.py <<'PY'\nfrom vecura import struct\nfrom rdkit import Chem\nimport json\ns={'A':'O=C1C2=CC=CC=C2N=C(N1CC(NC)=O)CCC(O)=O','B':'O=C1C2=CC=CC=C2N=C(N1CC(NCC3=CC=CC=C3)=O)CCC(O)=O','C':'O=C1C2=CC=CC=C2N=C(N1CC(NCC3=C(OC)C=CC=C3)=O)CCC(O)=O','D':'O=C1C2=CC=CC=C2N=C(CCC(O)=O)N1CC(NCC3=C(C(C)(C)C)C=CC=C3)=O'}\njson.dump(s,open('smiles.json','w'));print({k:Chem.MolToSmiles(Chem.MolFromSmiles(v)) for k,v in s.items()})\nfor n,f,args in [('pocket',struct.pocket,['8G44']),('poses',struct.place,['8G44',s])]:\n j=f(*args);json.dump(j,open(n+'.json','w')); print(n,str(j)[:11000])\nPY\npython analyze.py",
+   "returncode": 0,
+   "output_chars": 7330,
+   "output_preview": "{'A': 'CNC(=O)Cn1c(CCC(=O)O)nc2ccccc2c1=O', 'B': 'O=C(O)CCc1nc2ccccc2c(=O)n1CC(=O)NCc1ccccc1', 'C': 'COc1ccccc1CNC(=O)Cn1c(CCC(=O)O)nc2ccccc2c1=O', 'D': 'CC(C)(C)c1ccccc1CNC(=O)Cn1c(CCC(=O)O)nc2ccccc2c1=O'}\npocket {'pdb_id': '8G44', 'ligand': 'ZU9', 'chain': 'A', 'seq': 1304, 'ligand_heavy_atoms': 27, 'other_bound_components': [], 'chosen_because': 'the largest free molecule in the entry; pass ccd= to pick another. Modified residues and glycan trees are part of the chain and are never candidates', 'contact_cutoff': 4.5, 'ordered_waters_in_contact': 14, 'contacts': [{'chain': 'A', 'residue': 'T"
+  },
+  {
+   "step": 3,
+   "t_s": 12.0,
+   "tool": "bash",
+   "intent": "I’ll retrieve the paper and its supporting data to identify any measured affinities for these exact compounds.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as c\nu={'pmid':'https://data.rcsb.org/rest/v1/core/pubmed/8G44','pmc':'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=37499118&format=json','si':'https://api.figshare.com/v2/articles?resource_doi=10.1021/acs.jmedchem.3c00314','oa':'https://api.openalex.org/works/doi:10.1021/acs.jmedchem.3c00314'}\ndef get(kv):\n k,v=kv;r=requests.get(v);open(k+'.json','wb').write(r.content);print(k,r.status_code,r.text[:3500] if k!='oa' else str(r.json().get('best_oa_location')))\nwith c.ThreadPoolExecutor() as e:list(e.map(get,u.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 8560,
+   "output_preview": "pmid 200 {\"rcsb_id\":\"37499118\",\"rcsb_pubmed_container_identifiers\":{\"pubmed_id\":37499118},\"rcsb_pubmed_central_id\":\"PMC10424181\",\"rcsb_pubmed_doi\":\"10.1021/acs.jmedchem.3c00314\",\"rcsb_pubmed_abstract_text\":\"Histone deacetylase 6 (HDAC6) inhibition is an attractive strategy for treating numerous cancers, and HDAC6 catalytic inhibitors are currently in clinical trials. The HDAC6 zinc-finger ubiquitin-binding domain (UBD) binds free C-terminal diglycine motifs of unanchored ubiquitin polymer chains and protein aggregates, playing an important role in autophagy and aggresome assembly. However, tar"
+  },
+  {
+   "step": 4,
+   "t_s": 23.2,
+   "tool": "bash",
+   "intent": "I’ll check the published structure–activity data for the methyl, benzyl, and ortho-substituted benzyl amides.",
+   "command": "python - <<'PY'\nimport requests,json,concurrent.futures as c\nfrom bs4 import BeautifulSoup\nl=json.load(open('si.json'))\ndef get(x):\n j=requests.get(x['url']).json(); print(j['doi'],[(y['name'],y['id'],y['size']) for y in j['files']]);\n for f in j['files']:\n  if f['name'].endswith(('.csv','.xlsx','.sdf')) and f['size']<1500000:open(f['name'],'wb').write(requests.get(f['downloadUrl']).content)\ndef article():\n u='https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC10424181/unicode';r=requests.get(u);j=r.json()[0]['documents'][0]['passages'];open('paper.txt','w').write('\\n'.join(x.get('text','') for x in j)); print('Passages',len(j));\nwith c.ThreadPoolExecutor() as e:\n t=e.submit(article);list(e.map(get,l));t.result()\nPY\ngrep -inE 'benzyl|ortho|methoxy|secondary pocket|ring substit|aromatic ring' paper.txt | cut -c1-3900 | head -60; ls -lh *.csv *.sdf *.xlsx 2>/dev/null || true",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "10.1021/acs.jmedchem.3c00314.s005 [('jm3c00314_si_005.cif', 41735601, 2119014)]\n10.1021/acs.jmedchem.3c00314.s001 [('jm3c00314_si_001.pdf', 41735589, 1465764)]\n10.1021/acs.jmedchem.3c00314.s008 [('jm3c00314_si_008.csv', 41735610, 1754)]\nPassages 211\n10.1021/acs.jmedchem.3c00314.s003 [('jm3c00314_si_003.cif', 41735595, 2088924)]\n10.1021/acs.jmedchem.3c00314.s007 [('jm3c00314_si_007.cif', 41735607, 2106662)]\n10.1021/acs.jmedchem.3c00314.s006 [('jm3c00314_si_006.cif', 41735604, 98550)]\n10.1021/acs.jmedchem.3c00314.s002 [('jm3c00314_si_002.cif', 41735592, 107260)]\n10.1021/acs.jmedchem.3c00314.s004"
+  },
+  {
+   "step": 5,
+   "t_s": 29.3,
+   "tool": "bash",
+   "intent": "I’ll match the reported measurements to A, B, and C, and check whether the paper also tested D’s ortho-tert-butyl group.",
+   "command": "sed -n '31,48p' paper.txt; python - <<'PY'\nimport requests\nr=requests.get('https://ndownloader.figshare.com/files/41735610');print(r.status_code);print(r.content.decode('utf-8-sig',errors='replace')[:2700]);\nPY",
+   "returncode": 0,
+   "output_chars": 5368,
+   "output_preview": "the structure of ligand 1 is not shown), highlighting\nthe movement of R1155 by an arrow (in black).\nTo identify the optimal substitutions occupying the adjacent pocket and thus improve activity, we systematically explored an array of amides. These amide derivatives 10–22 were synthesized following Scheme 1 by using the corresponding amide derivatives of 7b–n, which were synthesized by simple amide coupling of commercially available amines with bromoacetyl bromide. The structure–activity relationship of these amides is summarized in Table 1. While simple amides such as ethyl (10), cyclopropylme"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "C>B>A>D",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

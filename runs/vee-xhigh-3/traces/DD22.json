@@ -1,0 +1,87 @@
+{
+ "task": "DD22",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f8",
+ "capability": "sar_affinity",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how inhibitor A sits in 7K6M and identify the two positions changed in the analogs.",
+   "command": "cat /vecura/docs/apis/kb-cocrystal-analogs.md; python - <<'PY'\nimport requests\nfrom concurrent.futures import ThreadPoolExecutor\nurls={'7k6m.cif':'https://files.rcsb.org/download/7K6M.cif','7k6m.json':'https://data.rcsb.org/rest/v1/core/entry/7K6M'}\ndef get(x):\n k,u=x; r=requests.get(u,timeout=40); print(k,r.status_code);open(k,'wb').write(r.content)\nwith ThreadPoolExecutor() as e:list(e.map(get,urls.items()))\nPY\npython - <<'PY'\nimport json,gemmi\nx=json.load(open('7k6m.json')); print(x.get('struct',{}),x.get('rcsb_primary_citation',{})); b=gemmi.cif.read_file('7k6m.cif').sole_block(); print(list(b.find_values('_chem_comp.id')));print(str(b.find_value('_refine.ls_d_res_high')));s=gemmi.make_structure_from_block(b);print([(ch.name,[(r.name,str(r.seqid)) for r in ch if r.het_flag=='H' and r.name!='HOH'][:50]) for ch in s[0]])\nPY\ngrep -in 'covale' 7k6m.cif | head",
+   "args": {
+    "timeout": null
+   },
+   "returncode": 0,
+   "output_chars": 1584,
+   "output_preview": "[platform documentation omitted: kb-cocrystal-analogs.md]\n7k6m.cif 200\n7k6m.json 200\n{'pdbx_CASP_flag': 'N', 'title': 'Crystal structure of PI3Kalpha selective Inhibitor PF-06843195'} {'country': 'US', 'id': 'primary', 'journal_abbrev': 'J.Med.Chem.', 'journal_id_ASTM': 'JMCMAR', 'journal_id_CSD': '0151', 'journal_id_ISSN': '0022-2623', 'journal_volume': '64', 'page_first': '644', 'page_last': '661', 'pdbx_database_id_DOI': '10.1021/acs.jmedchem.0c01652', 'pdbx_database_id_PubMed': 33356246, 'rcsb_ORCID_identifiers': ['?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?', '?',"
+  },
+  {
+   "step": 2,
+   "t_s": 9.7,
+   "tool": "bash",
+   "intent": "I’ll verify the ligand’s stereochemistry and check whether the original study measured any of these exact analogs.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -120; python - <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests\nurls={'vxy.cif':'https://files.rcsb.org/ligands/download/VXY.cif','pubmed.xml':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=33356246&retmode=xml','fig.json':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facs.jmedchem.0c01652','doc.json':'https://www.ebi.ac.uk/chembl/api/data/document.json?pubmed_id=33356246','paper.html':'https://pubs.acs.org/doi/full/10.1021/acs.jmedchem.0c01652'}\ndef g(kv):\n k,v=kv\n try:\n  r=requests.get(v,timeout=22);open(k,'wb').write(r.content);print(k,r.status_code,len(r.content));\n except Exception as e:print(e)\nwith ThreadPoolExecutor() as e:list(e.map(g,urls.items()))\nPY\ngrep -A16 _pdbx_chem_comp_descriptor.type vxy.cif | head -20; grep -E 'AbstractText|IdType=\"pmc\"' pubmed.xml |cut -c1-2000; head -c1800 fig.json; head -c1300 doc.json; head -c200 paper.html",
+   "returncode": 0,
+   "output_chars": 6622,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\npubmed.xml 200 17424\nfig.json 200 2291\nvxy.cif 200 12023\npaper.html 403 5174\ndoc.json 200 1942\n_pdbx_chem_comp_descriptor.type\n_pdbx_chem_comp_descriptor.program\n_pdbx_chem_comp_descriptor.program_version\n_pdbx_chem_comp_descriptor.descriptor\nVXY  SMILES            ACDLabs               12.01  \"c1c(cnc(n1)N)c3c(c(nc(N2CCOCC2)n3)NC4(CCN(C(OCC(F)F)=O)C4)CO)F\"  \nVXY  InChI             InChI                 1.03   \"InChI=1S/C20H25F3N8O4/c21-13(22)9-35-19(33)31-2-1-20(10-31,11-32)29-16-14(23)15(12-7-25-17(24)26-8-12)27-18(28-16)30-3-5-34-6-4-30/h7-8,13,32H,1-6,9-11H2,(H2,24,25,26)(H,27,28,29)/t20-/"
+  },
+  {
+   "step": 3,
+   "t_s": 24.5,
+   "tool": "bash",
+   "intent": "I’ll compare all four compounds in the observed binding pose, focusing on contacts lost or crowded by each substitution.",
+   "command": "cat > compare.py <<'PY'\nfrom vecura import struct\nfrom rdkit import Chem\nimport json\ns='Nc1ncc(cn1)c2nc(nc(N[C@@]3(CO)CCN(C3)C(=O)OCC(F)F)c2F)N4CCOCC4'\nsmiles={'A':s,'B':s.replace('c2F','c2'),'C':s.replace('c2F','c2').replace('OCC(F)F','OCC'),'D':s.replace('c2F','c2Br')}\nsmiles={k:Chem.MolToSmiles(Chem.MolFromSmiles(v)) for k,v in smiles.items()};print(smiles,flush=True);json.dump(smiles,open('smiles.json','w'))\np=struct.pocket('7K6M',ccd='VXY',chain='A'); print('Pocket',str(p)[:400]);json.dump(p,open('pocket.json','w'),default=str)\nr=struct.place('7K6M',smiles,ccd='VXY',chain='A'); json.dump(r,open('place.json','w'),default=str);print(json.dumps(r)[:15000])\nPY\npython compare.py",
+   "returncode": 0,
+   "output_chars": 3941,
+   "output_preview": "{'A': 'Nc1ncc(-c2nc(N3CCOCC3)nc(N[C@@]3(CO)CCN(C(=O)OCC(F)F)C3)c2F)cn1', 'B': 'Nc1ncc(-c2cc(N[C@@]3(CO)CCN(C(=O)OCC(F)F)C3)nc(N3CCOCC3)n2)cn1', 'C': 'CCOC(=O)N1CC[C@](CO)(Nc2cc(-c3cnc(N)nc3)nc(N3CCOCC3)n2)C1', 'D': 'Nc1ncc(-c2nc(N3CCOCC3)nc(N[C@@]3(CO)CCN(C(=O)OCC(F)F)C3)c2Br)cn1'}\nPocket {'pdb_id': '7K6M', 'ligand': 'VXY', 'chain': 'A', 'seq': 9001, 'ligand_heavy_atoms': 35, 'other_bound_components': [], 'chosen_because': 'you asked for it', 'contact_cutoff': 4.5, 'ordered_waters_in_contact': 7, 'contacts': [{'chain': 'A', 'residue': 'ASP', 'seq': 810, 'distance': 1.78, 'ligand_atom': 'H37', "
+  },
+  {
+   "step": 4,
+   "t_s": 24.5,
+   "tool": "bash",
+   "intent": "I’ll look for exact structure matches in the authors’ supplementary data and compare any reported PI3Kα measurements.",
+   "command": "python - <<'PY'\nimport json,requests\nfrom concurrent.futures import ThreadPoolExecutor\nfrom rdkit import Chem\nurls={a['doi'][-4:]:a['url'] for a in json.load(open('fig.json'))}; d=json.load(open('doc.json'))['documents'][0]['document_chembl_id'];urls['activities']='https://www.ebi.ac.uk/chembl/api/data/activity.json?document_chembl_id='+d+'&limit=1000';print(d)\ndef g(kv):\n k,v=kv; r=requests.get(v,timeout=45);print(k,r.status_code,len(r.content));open(k+'.json','wb').write(r.content)\n if k.startswith('s00'):\n  f=r.json()['files'][0];print(k,f['name'],f['size']);\n  if f['size']<15000000:\n   a=requests.get(f['downloadUrl'] if 'downloadUrl' in f else f['download_url'],timeout=45); print(f['name'],a.status_code,len(a.content));open(f['name'],'wb').write(a.content)\nwith ThreadPoolExecutor() as e:list(e.map(g,urls.items()))\nPY\nls -lh *.pdf *.csv *.xlsx *.sdf 2>/dev/null; python - <<'PY'\nimport json,collections\nx=json.load(open('activities.json'));print(x['page_meta']);print(collections.Counter((a['target_pref_name'],a['standard_type']) for a in x['activities']).most_common(18));print(list(x['activities'][0]))\nPY",
+   "returncode": 0,
+   "output_chars": 2048,
+   "output_preview": "CHEMBL4706640\ns001 200 11569\ns001 jm0c01652_si_001.pdf 767958\ns002 200 11433\ns002 jm0c01652_si_002.csv 2604\njm0c01652_si_002.csv 200 2604\njm0c01652_si_001.pdf 200 767958\nactivities 200 486499\n-rw-r--r-- 1 10326 10326 750K Dec 10 04:56 jm0c01652_si_001.pdf\n-rw-r--r-- 1 10326 10326 2.6K Dec 10 04:56 jm0c01652_si_002.csv\n{'limit': 1000, 'next': None, 'offset': 0, 'previous': None, 'total_count': 288}\n[(('No relevant target', 'Solubility'), 27), (('ADMET', 'CL'), 25), (('PI3-kinase p110-alpha/p85-alpha', 'Ki'), 24), (('PI3K p110 beta/p85 alpha', 'Ki'), 24), (('PI3-kinase p110-delta/p85-alpha', 'Ki"
+  },
+  {
+   "step": 5,
+   "t_s": 94.1,
+   "tool": "bash",
+   "intent": "I’ll match the compounds by chemical structure and inspect the waters nearest the modeled bromine before settling the order.",
+   "command": "python - <<'PY'\nimport json\nfrom rdkit import Chem\nfrom rdkit import DataStructs\nfrom rdkit.Chem import rdFingerprintGenerator\nfp=rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048).GetFingerprint\nsm={k:Chem.MolFromSmiles(v) for k,v in json.load(open('smiles.json')).items()}; keys={Chem.MolToInchiKey(v):k for k,v in sm.items()}; fps={k:fp(m) for k,m in sm.items()};\nfor a in json.load(open('activities.json'))['activities']:\n if a['standard_type']=='Ki' and a['target_pref_name']=='PI3-kinase p110-alpha/p85-alpha':\n  m=Chem.MolFromSmiles(a['canonical_smiles']); k=Chem.MolToInchiKey(m);print(keys.get(k,'other'),a['molecule_chembl_id'],a['standard_relation'],a['standard_value'],a['standard_units'],a['canonical_smiles']);\nPY\ncat jm0c01652_si_002.csv; python - <<'PY'\nimport gemmi\ns=gemmi.read_structure('7k6m.cif'); c=s[0]['A'];lig=c[9001][0];env=[(r,a) for r in c if r.name!='VXY' for a in r if not a.element.is_hydrogen];\nfor r in [lig,c[9288][0],c[9194][0]]:\n for a in r:\n  if (r.name=='VXY' and a.element.name!='F') or a.element.is_hydrogen: continue\n  print(r.name,str(r.seqid),a.name,'occ',a.occ,'B',a.b_iso, [(t.name,str(t.seqid),u.name,round(d,2)) for d,t,u in sorted([(a.pos.dist(u.pos),t,u) for t,u in env if a.pos.dist(u.pos)<4.65 and r!=t],key=lambda v:v[0])[:20]])\nPY",
+   "returncode": 1,
+   "output_chars": 4843,
+   "output_preview": "other CHEMBL1672331 = 0.64 nM Nc1ncc(-c2ccnc(N3CCOCC3)n2)cn1\nother CHEMBL4742855 = 2.1 nM Nc1ncc(-c2nc(N3CCOCC3)nc3c2CCN3[C@H]2CCNC2)cn1\nother CHEMBL3957956 = 1.1 nM CC(=O)N1CC[C@H](N2CCc3c(-c4cnc(N)nc4)nc(N4CCOCC4)nc32)C1\nother CHEMBL3955322 = 0.58 nM CNC(=O)N1CC[C@H](N2CCc3c(-c4cnc(N)nc4)nc(N4CCOCC4)nc32)C1\nother CHEMBL3924199 = 0.52 nM COC(=O)N1CC[C@H](N2CCc3c(-c4cnc(N)nc4)nc(N4CCOCC4)nc32)C1\nother CHEMBL3930726 = 0.15 nM CS(=O)(=O)N1CC[C@H](N2CCc3c(-c4cnc(N)nc4)nc(N4CCOCC4)nc32)C1\nother CHEMBL3919768 = 0.12 nM CNS(=O)(=O)N1CC[C@H](N2CCc3c(-c4cnc(N)nc4)nc(N4CCOCC4)nc32)C1\nother CHEMBL390113"
+  },
+  {
+   "step": 6,
+   "t_s": 104.9,
+   "tool": "bash",
+   "intent": "I’ll check whether C or D has an independent affinity record and verify the local contacts directly from the crystal coordinates.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nimport requests,json\nv={Chem.MolToInchiKey(Chem.MolFromSmiles(smi)):k for k,smi in json.load(open('smiles.json')).items()};r=requests.get('https://www.ebi.ac.uk/chembl/api/data/molecule.json',params={'molecule_structures__standard_inchi_key__in':','.join(v),'only':'molecule_chembl_id,molecule_structures'},timeout=30);print(r.status_code,[(v.get(a['molecule_structures']['standard_inchi_key']), a['molecule_chembl_id']) for a in r.json().get('molecules',[])])\nPY\npython - <<'PY'\nimport gemmi\ns=gemmi.make_structure_from_block(gemmi.cif.read_file('7k6m.cif').sole_block()); ch=s[0]['A'];res={r.seqid.num:r for r in ch};print([(r.name,str(r.seqid)) for r in ch if r.name=='VXY' or r.seqid.num in (9194,9288)]); env=[(r,a) for r in ch for a in r if not a.element.is_hydrogen];\nfor r in ch:\n if r.name!='VXY' and r.seqid.num not in (9194,9288):continue\n for a in r:\n  if (r.name=='VXY' and a.element.name!='F') or a.element.is_hydrogen:continue\n  print(r.name,str(r.seqid),a.name,'occ',a.occ,'B',round(a.b_iso,1),[(t.name,str(t.seqid),u.name,round(d,2)) for d,t,u in sorted([(a.pos.dist(u.pos),t,u) for t,u in env if a.pos.dist(u.pos)<4.65 and str(r.seqid)!=str(t.seqid)],key=lambda v:v[0])[:20]])\nPY",
+   "returncode": 0,
+   "output_chars": 2124,
+   "output_preview": "200 [('A', 'CHEMBL4756555'), ('B', 'CHEMBL4778025'), ('C', 'CHEMBL5808475')]\n[('VXY', '9001'), ('HOH', '9194'), ('HOH', '9288')]\nVXY 9001 F29 occ 1.0 B 58.3 [('HOH', '9288', 'O', 2.84), ('HOH', '9194', 'O', 3.09), ('SER', '774', 'OG', 3.46), ('SER', '774', 'CB', 3.57), ('HOH', '9141', 'O', 4.05), ('MET', '772', 'CE', 4.28), ('PRO', '778', 'CG', 4.34), ('ILE', '932', 'CD1', 4.61)]\nVXY 9001 F26 occ 1.0 B 74.3 [('SER', '854', 'OG', 3.25), ('VAL', '851', 'O', 3.44), ('TRP', '780', 'CH2', 3.61), ('VAL', '850', 'CG1', 3.77), ('SER', '854', 'O', 3.95), ('TRP', '780', 'CZ3', 3.96), ('VAL', '851', 'C',"
+  },
+  {
+   "step": 7,
+   "t_s": 113.1,
+   "tool": "bash",
+   "intent": "I found an exact database match for C; I’ll check which target and assay its reported value refers to.",
+   "command": "python - <<'PY'\nimport requests\nu='https://www.ebi.ac.uk/chembl/api/data/activity.json'; p={'molecule_chembl_id':'CHEMBL5808475','limit':1000}; x=requests.get(u,params=p,timeout=40).json(); print(x['page_meta']);\nfor a in x['activities']:\n print(a['document_chembl_id'],a['target_pref_name'],a['assay_description'],a['standard_relation'],a['standard_type'],a['standard_value'],a['standard_units'],a['text_value'],a['activity_comment'])\nPY",
+   "returncode": 0,
+   "output_chars": 5649,
+   "output_preview": "{'limit': 1000, 'next': None, 'offset': 0, 'previous': None, 'total_count': 3}\nCHEMBL5726409 PI3-kinase p110-alpha/p85-alpha Biochemical Assay: The biochemical assays of kinase activity of full-length PI3Kα (full-length p110α/p85α) or truncated PI3Kα (p110α/iSH2 p85α) were conducted using a fluorescence polarization format similar to the procedure of Yuan J., et al., (2011) PF-04691502, a Potent and Selective Oral Inhibitor of PI3K and mTOR Kinases with Antitumor Activity, Mol Cancer Ther. 10, 2189-2199. The enzymatic reactions were conducted in 50 μL volumes in 96-well plates. The reactions c"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "A>B>C>D",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

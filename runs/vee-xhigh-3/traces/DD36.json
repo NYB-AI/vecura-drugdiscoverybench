@@ -1,0 +1,104 @@
+{
+ "task": "DD36",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c618",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how the sequencing studies define atypical small cell lung cancer and whether they report mutation counts for that group separately.",
+   "command": "vecura platform.info --topic routing > routing.json; vecura platform.status > plan.json; cat routing.json | head -c 2300; echo; cat plan.json | head -c 1000; echo; vecura help lit; vecura lit.search --query '\"atypical small cell lung cancer\"' > lit1.json; head -c 6200 lit1.json; ls /vecura/docs/apis | grep -Ei 'cbio|cosmic|binding|chembl|pubchem'",
+   "returncode": 0,
+   "output_chars": 9102,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 16.0,
+   "tool": "bash",
+   "intent": "I’ll look for a cohort explicitly labeled atypical SCLC and check which tumor samples it includes before counting mutations.",
+   "command": "cat /vecura/docs/apis/kb-cbioportal.md; cat /vecura/docs/apis/kb-bindingdb.md | head -100; cat /srv/shared/MANIFEST.tsv | head -60; python - <<'PY'\nimport requests\nfor url,fn in [('https://www.cbioportal.org/api/studies?pageSize=5000','studies.json'),('https://api.github.com/repos/cBioPortal/datahub/contents/public','ghstud.json'),('https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC11726074/unicode','possible.json')][:2]:\n try:\n  r=requests.get(url,timeout=30); print(url,r.status_code,len(r.content)); open(fn,'wb').write(r.content); a=r.json(); print([(x.get('studyId'),x.get('name')) for x in a if isinstance(x,dict) and any(t in (x.get('name','')+' '+x.get('studyId','')).lower() for t in ['small cell lung','small-cell lung','sclc','atypical']) and not ('non-small' in x.get('name','').lower() or 'nsclc' in x.get('name','').lower())][:80]);\n except Exception as e: print(e)\nPY",
+   "returncode": 0,
+   "output_chars": 4394,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 28.2,
+   "tool": "bash",
+   "intent": "I found the MSK atypical SCLC cohort. I’ll count mutation records by gene and check the count against the study’s description of the tumors.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf, json\nprint(next(x for x in json.load(open('studies.json')) if x['studyId']=='asclc_msk_2024'))\nu={'mut.txt':'https://media.githubusercontent.com/media/cBioPortal/datahub/master/public/asclc_msk_2024/data_mutations.txt','samp.txt':'https://raw.githubusercontent.com/cBioPortal/datahub/master/public/asclc_msk_2024/data_clinical_sample.txt','paper.xml':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=39185963&retmode=xml','filesg.json':'https://api.github.com/repos/cBioPortal/datahub/contents/public/asclc_msk_2024','commits.json':'https://api.github.com/repos/cBioPortal/datahub/commits?path=public/asclc_msk_2024&until=2026-04-01T00:00:00Z&per_page=1'}\ndef f(x):\n k,v=x;r=requests.get(v,timeout=30);open(k,'wb').write(r.content);print(k,r.status_code,len(r.content),r.text[:220]);\nwith cf.ThreadPoolExecutor() as p:list(p.map(f,u.items()))\nPY\npython - <<'PY'\nfrom lxml import etree\nimport json,pandas as pd\ntry:\n x=pd.read_csv('mut.txt',sep='\\t',comment='#');print(x.Hugo_Symbol.value_counts().head(15),len(x),x.Tumor_Sample_Barcode.nunique())\nexcept Exception as e: print(e)\ntry:\n s=etree.parse('paper.xml');print(s.xpath('//AbstractText/text()')); print(s.xpath(\"//ArticleId[@IdType='pmc']/text()\"));print(json.load(open('commits.json'))[0]['sha']);print([i['name'] for i in json.load(open('filesg.json'))]);\nexcept Exception as e: print(e)\nPY",
+   "returncode": 0,
+   "output_chars": 5904,
+   "output_preview": "{'studyId': 'asclc_msk_2024', 'cancerTypeId': 'lung', 'name': 'Atypical Small Cell Lung Cancer (MSK, Cancer Discov 2024)', 'description': 'Targeted sequencing of 31 atypical small cell lung cancers lacking RB1 and TP53 co-inactivation and their matched normals via MSK-IMPACT, including structural variant analysis via whole-genome sequencing. This data is available under the <a href=\"https://creativecommons.org/licenses/by-nc-nd/4.0/deed.en\">Creative Commons BY-NC-ND 4.0 license</a>.', 'publicStudy': True, 'pmid': '39185963', 'citation': 'Rekhtman N et al. Cancer Discov 2024', 'groups': '', 'st"
+  },
+  {
+   "step": 4,
+   "t_s": 50.7,
+   "tool": "bash",
+   "intent": "ATM has the most mutation records in this cohort. I’ll verify its human protein sequence and look for measured inhibitor potencies in ChEMBL and BindingDB.",
+   "command": "cat /vecura/docs/apis/kb-chembl.md | head -110; cat /vecura/docs/apis/kb-pubchem.md | head -65; python - <<'PY'\nimport requests,concurrent.futures as cf,json\nbase='https://www.ebi.ac.uk/chembl/api/data/'\nu={'mut_202603.txt':'https://media.githubusercontent.com/media/cBioPortal/datahub/'+json.load(open('commits.json'))[0]['sha']+'/public/asclc_msk_2024/data_mutations.txt','atm_uni.json':'https://rest.uniprot.org/uniprotkb/search?query=%28gene_exact%3AATM%29+AND+%28organism_id%3A9606%29+AND+%28reviewed%3Atrue%29&format=json','atm_target.json':base+'target.json?target_components__accession=Q13315','atm_binding.json':'https://bindingdb.org/rest/getLigandsByUniprots?uniprot=Q13315&cutoff=1&code=0&response=application/json','chem_status.json':base+'status.json','releases.txt':'https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/','paper_full.json':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC11726019/unicode','binding_index.html':'https://www.bindingdb.org/rwd/bind/chemsearch/marvin/Download.jsp'}\ndef f(x):\n k,v=x\n try:\n  r=requests.get(v,timeout=65);open(k,'wb').write(r.content);print(k,r.status_code,len(r.content),r.text[:180]);\n except Exception as e:print(k,e)\nwith cf.ThreadPoolExecutor(max_workers=10) as p:list(p.map(f,u.items()))\nPY\npython - <<'PY'\nimport json,pandas as pd\nfrom bs4 import BeautifulSoup\nfor fn in ['atm_target.json','atm_binding.json','atm_uni.json']:\n try:\n  j=json.load(open(fn));print(fn,j.keys());\n  if 'targets' in j:print([(x['pref_name'],x['target_chembl_id']) for x in j['targets']]);\n  if 'results' in j:\n   x=j['results'][0];s=x['sequence']['value']; print(x['primaryAccession'],x['proteinDescription']['recommendedName']['fullName'],len(s),s[:40],x['entryAudit']);open('ATM.fasta','w').write('>'+x['primaryAccession']+'\\n'+s+'\\n');\n  if 'getLindsByUniprotsResponse' in j:\n   rows=j['getLindsByUniprotsResponse']['affinities'];print(len(rows)); print(str(rows[:2])[:2000]); print(pd.DataFrame(rows).groupby('affinity_type').size());\n except Exception as e:print(e)\ntry: print(pd.read_csv('mut_202603.txt',sep='\\t',comment='#').Hugo_Symbol.value_counts().head())\nexcept: pass\nprint(BeautifulSoup(open('releases.txt').read(),'html.parser').get_text()[-2100:]);\nPY",
+   "returncode": 0,
+   "output_chars": 8493,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 67.7,
+   "tool": "bash",
+   "intent": "I’ll rank exact ATM IC₅₀ measurements in nanomolar units, separating reported values from bounds and using molecular weight to resolve ties.",
+   "command": "python - <<'PY'\nimport json,pandas as pd, numpy as np\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors\nj=pd.DataFrame(json.load(open('atm_binding.json'))['getLindsByUniprotsResponse']['affinities']);j=j[j.affinity_type=='IC50'].copy();print('nonexact',j[~j.affinity.str.fullmatch(r'\\s*\\d+(?:\\.\\d+)?\\s*')].affinity.value_counts().head(20));j['nm']=pd.to_numeric(j.affinity,errors='coerce');j['mw']=j.smile.map(lambda s: Descriptors.MolWt(Chem.MolFromSmiles(s)) if s and Chem.MolFromSmiles(s) else np.nan);print(j.sort_values(['nm','mw']).head(20).to_string(index=False));\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('binding_index.html').read(),'html.parser'); print([(a.get_text(' ',strip=True)[:40],a.get('href')) for a in s.select('a[href]') if any(k in (str(a)).lower() for k in ['2026m3','202603','histor','archive','2026m2','march','monthly'])][:40]);\nPY\npython - <<'PY'\nimport requests,concurrent.futures as cf\nq={'atm_chem.json':'https://www.ebi.ac.uk/chembl/api/data/activity.json?target_chembl_id=CHEMBL3797&standard_type=IC50&standard_units=nM&standard_value__lte=1&limit=1000&order_by=standard_value','chem36_index':'https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/','bind_hist':'https://www.bindingdb.org/rwd/bind/BindingDBRESTfulAPI.jsp','chem36_hf.json':'https://huggingface.co/api/datasets?search=chembl_36&limit=30'}\ndef get(z):\n k,u=z\n try:\n  r=requests.get(u,timeout=45);open(k,'wb').write(r.content);print(k,r.status_code,len(r.content),r.text[:130]);\n except Exception as e: print(e)\nwith cf.ThreadPoolExecutor() as p: list(p.map(get,q.items()))\nPY\npython - <<'PY'\nimport json,pandas as pd\nfrom bs4 import BeautifulSoup\ntry:\n j=json.load(open('atm_chem.json'));print(j['page_meta']);d=pd.DataFrame(j['activities']);cols=['molecule_chembl_id','standard_relation','standard_value','document_chembl_id','document_year','assay_chembl_id','canonical_smiles','data_validity_comment']; print(d[cols].head(16).to_string(index=False));\nexcept Exception as e: print(e)\nprint(BeautifulSoup(open('chem36_index').read(),'html.parser').get_text()[-4200:]);print([x['id'] for x in json.load(open('chem36_hf.json'))]);\nPY",
+   "returncode": 0,
+   "output_chars": 9260,
+   "output_preview": "nonexact affinity\n<1.000       347\n<1.000000     27\n<0.534         1\n<0.0525        1\n<1             1\n<0.100000      1\nName: count, dtype: int64\n                    query monomerid                                                                     smile affinity_type affinity     pmid                          doi    nm      mw\nSerine-protein kinase ATM    245474                  CN(C)CCCOc1ccc(cn1)-c1ccc2ncc3n(C)c(=O)n(C4CCOCC4)c3c2c1          IC50 0.040000 29683659 10.1021/acs.jmedchem.7b01896 0.040 461.566\nSerine-protein kinase ATM    694787                      COc1cc2ncc3n(C)c(=O)n4c3c2c"
+  },
+  {
+   "step": 6,
+   "t_s": 105.6,
+   "tool": "bash",
+   "intent": "Both potency databases point to the same reference compound. I’ll search the ChEMBL release available in March 2026 for its closest distinct structure, excluding the reference itself.",
+   "command": "cat > check_sim.py <<'PY'\nimport requests,concurrent.futures as cf, gzip, io,zlib\nbase='https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/'\nurls={'fps_header':base+'chembl_36.fps.gz','chem36_notes':base+'chembl_36_release_notes.txt','targetfasta':base+'chembl_36.fa.gz','c36readme':base+'README','chemsim.json':'https://www.ebi.ac.uk/chembl/api/data/similarity/CHEMBL3960662/40.json?limit=80&only=molecule_chembl_id,molecule_structures,molecule_properties,molecule_hierarchy,similarity','atm_primary.xml':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=29683659&retmode=xml','c36mir.json':'https://huggingface.co/api/datasets/lukaskim/ChEMBL-36/tree/main?recursive=true&limit=100'}\ndef f(x):\n k,v=x\n try:\n  r=requests.get(v,timeout=90,stream=True) if k=='fps_header' else requests.get(v,timeout=75)\n  if k=='fps_header':\n   c=next(r.iter_content(14000));print(k,r.status_code,r.headers.get('content-length'),zlib.decompressobj(31).decompress(c)[:740]);r.close();return\n  open(k,'wb').write(r.content);print(k,r.status_code,len(r.content),r.text[:130] if k!='targetfasta' else '')\n except Exception as e:print(k,e)\nwith cf.ThreadPoolExecutor(max_workers=10) as p: list(p.map(f,urls.items()))\nPY\npython check_sim.py; python - <<'PY'\nimport json,gzip\nfrom Bio import SeqIO\nfrom lxml import etree\nprint('readme',open('c36readme').read()[0:4500]);print('hf',[(x['path'],x['size']) for x in json.load(open('c36mir.json'))][:40]);\nfor x in SeqIO.parse(gzip.open('targetfasta','rt'),'fasta'):\n if 'CHEMBL3797 ' in x.description or 'Q13315' in x.description: print('seq',x.description,str(x.seq)[:12],len(x.seq),str(x.seq)==open('ATM.fasta').read().splitlines()[1]);\nprint('pubmed',etree.parse('atm_primary.xml').xpath('string(//ArticleTitle)'),etree.parse('atm_primary.xml').xpath('string(//AbstractText)')[:1600]);\ntry:\n j=json.load(open('chemsim.json'));print(j['page_meta']);print([(x['molecule_chembl_id'],x['similarity'],x['molecule_properties']['full_mwt'],x['molecule_structures']['canonical_smiles']) for x in j['molecules'][:12]])\nexcept Exception as e: print(e)\nPY",
+   "returncode": 1,
+   "output_chars": 6747,
+   "output_preview": "targetfasta HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries exceeded with url: /pub/databases/chembl/ChEMBLdb/releases/chembl_36/chembl_36.fa.gz (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 502 Bad Gateway')))\nchem36_notes 200 27849 ﻿ChEMBL database version ChEMBL 36 release notes\r\n_________________________________________\r\n\r\n\r\n# This version of the database, p\nc36mir.json 200 4121 [{\"type\":\"directory\",\"oid\":\"46a7dfc8b8b0c8157637d541fc2f39fd36e3f6f8\",\"size\":0,\"path\":\"molecule_target_pairs\"},{\"type\":\"directory\"\nc36readme 200 3601 ******"
+  },
+  {
+   "step": 7,
+   "t_s": 124.3,
+   "tool": "bash",
+   "intent": "I’ll check whether the top similarity hits are different molecules or simply salt forms of the reference inhibitor.",
+   "command": "python - <<'PY'\nimport json\nfrom lxml import etree\nprint('pubmed',etree.parse('atm_primary.xml').xpath('string(//ArticleTitle)'),etree.parse('atm_primary.xml').xpath('string(//AbstractText)')[:1700]);j=json.load(open('chemsim.json'));print(j['page_meta']);print(*[(x['molecule_chembl_id'],x['similarity'],x['molecule_properties']['full_mwt'],x['molecule_structures']['canonical_smiles'],x['molecule_hierarchy']['parent_chembl_id']) for x in j['molecules'][:16]],sep='\\n');\nPY\npython - <<'PY'\nimport requests\nbase='https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/'\nfrom concurrent.futures import ThreadPoolExecutor\nurls={'c36.fps.gz':base+'chembl_36.fps.gz','targetfasta':base+'chembl_36.fa.gz','c36_hf_readme':'https://huggingface.co/datasets/lukaskim/ChEMBL-36/raw/main/README.md','check36':base+'checksums.txt'}\ndef f(z):\n fn,u=z\n try:\n  with requests.get(u,timeout=(15,75),stream=True) as r:\n   if r.ok:\n    with open(fn,'wb') as o:\n     for b in r.iter_content(1024*1024): o.write(b)\n    print(fn,r.status_code,r.headers.get('content-length'))\n   else: print(fn,r.status_code)\n except Exception as e: print(fn,e)\nwith ThreadPoolExecutor() as p: list(p.map(f,urls.items()))\nPY\nls -l c36.fps.gz targetfasta; head -100 c36_hf_readme | tail -60",
+   "returncode": 0,
+   "output_chars": 7095,
+   "output_preview": "pubmed The Identification of Potent, Selective, and Orally Available Inhibitors of Ataxia Telangiectasia Mutated (ATM) Kinase: The Discovery of AZD0156 (8-{6-[3-(Dimethylamino)propoxy]pyridin-3-yl}-3-methyl-1-(tetrahydro-2 H-pyran-4-yl)-1,3-dihydro-2 H-imidazo[4,5- c]quinolin-2-one). ATM inhibitors, such as 7, have demonstrated the antitumor potential of ATM inhibition when combined with DNA double-strand break-inducing agents in mouse xenograft models. However, the properties of 7 result in a relatively high predicted clinically efficacious dose. In an attempt to minimize attrition during cli"
+  },
+  {
+   "step": 8,
+   "t_s": 270.0,
+   "tool": "bash",
+   "intent": "I’ll verify the top hit against the archived fingerprints and check how the search handles its carbon-11 label when calculating similarity and molecular weight.",
+   "command": "cat > fps36.py <<'PY'\nimport json,gzip,collections,heapq\nfrom rdkit import Chem,DataStructs\nfrom rdkit.Chem import rdFingerprintGenerator, Descriptors\nfrom Bio import SeqIO\nfrom hashlib import sha256\nfor x in SeqIO.parse(gzip.open('targetfasta','rt'),'fasta'):\n if 'Q13315' in x.description or 'CHEMBL3797 ' in x.description: print('seq',x.description,len(x.seq),str(x.seq)==open('ATM.fasta').read().splitlines()[1]);\nq='CHEMBL3960662'; r='CHEMBL5542849';gen=rdFingerprintGenerator.GetMorganGenerator(radius=2,fpSize=2048);smi=json.load(open('atm_chem.json'))['activities'][0]['canonical_smiles'];sm1=json.load(open('chemsim.json'))['molecules'][0]['molecule_structures']['canonical_smiles']; mol=Chem.MolFromSmiles(smi);mol1=Chem.MolFromSmiles(sm1); fp=gen.GetFingerprint(mol);fp1=gen.GetFingerprint(mol1);qfp=int(DataStructs.BitVectToBinaryText(fp).hex(),16);rfp=int(DataStructs.BitVectToBinaryText(fp1).hex(),16);print('computed',DataStructs.TanimotoSimilarity(fp,fp1),Descriptors.MolWt(mol),Descriptors.MolWt(mol1)); seen=0;hits=[];queried={};\nwith gzip.open('c36.fps.gz','rb') as f:\n for line in f:\n  if line.startswith(b'#'): continue\n  a,b=line.split();v=int(a,16); b=b.decode();seen+=1\n  if b in [q,r]:queried[b]=v;print('archived',b,'sim', (qfp&v).bit_count()/(qfp|v).bit_count(), 'matches own rdkit fingerprint:', v==(qfp if b==q else rfp))\n  vi=(v&qfp).bit_count();vu=(v|qfp).bit_count();\n  if 5*vi>=2*vu:hits.append((vi/vu,b))\nhits.sort(reverse=True); print('n',seen,'above threshold',len(hits),'top',hits[:12]);json.dump(hits,open('hits36.json','w'));print('checksum',sha256(open('c36.fps.gz','rb').read()).hexdigest());\nPY\npython fps36.py; cat check36; python - <<'PY'\nimport requests\nu='https://www.ebi.ac.uk/chembl/api/data/molecule/CHEMBL5542849.json';r=requests.get(u,timeout=20); print(r.status_code);\nif r.ok:\n j=r.json();print(j['molecule_structures']['canonical_smiles'],j['molecule_properties']['full_mwt'],j['pref_name'],j['molecule_hierarchy']);open('isotope.json','wb').write(r.content)\nPY",
+   "returncode": 0,
+   "output_chars": 1818,
+   "output_preview": "seq  CHEMBL3797,CHEMBL6066129,CHEMBL3885635 [Q13315] Serine-protein kinase ATM (Homo sapiens) 3056 True\ncomputed 1.0 461.5660000000003 460.56643360000027\narchived CHEMBL5542849 sim 1.0 matches own rdkit fingerprint: True\narchived CHEMBL3960662 sim 1.0 matches own rdkit fingerprint: True\nn 2854815 above threshold 253 top [(1.0, 'CHEMBL5542849'), (1.0, 'CHEMBL3960662'), (0.9090909090909091, 'CHEMBL4110389'), (0.9090909090909091, 'CHEMBL3932222'), (0.8615384615384616, 'CHEMBL3943165'), (0.8484848484848485, 'CHEMBL3924247'), (0.8285714285714286, 'CHEMBL4111966'), (0.8285714285714286, 'CHEMBL389049"
+  },
+  {
+   "step": 9,
+   "t_s": 298.9,
+   "tool": "bash",
+   "intent": "I’ll make a final check that the reference potency was reported before March 2026 and that the winning SMILES and molecular weight refer to the same isotope-labeled compound.",
+   "command": "python - <<'PY'\nimport json,pandas as pd,gzip,requests\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors\nfrom concurrent.futures import ThreadPoolExecutor\nuri='https://datasets-server.huggingface.co/filter';params={'dataset':'lukaskim/ChEMBL-36','config':'molecule_target_pairs','split':'train','where':'\"target_chembl_id\" = \\'CHEMBL3797\\' AND \"standard_type\" = \\'IC50\\' AND \"standard_value\" <= 0.04','length':5}\ntry:\n r=requests.get(uri,params=params,timeout=15); print('archive measurements',r.status_code); \n if r.ok:print([(x['row']['chembl_id'],x['row']['standard_value']) for x in r.json()['rows']]);\nexcept Exception as e: print(type(e).__name__)\na=json.load(open('atm_chem.json'))['activities'][0];print({k:a[k] for k in ['standard_relation','standard_value','standard_units','document_year','assay_description','molecule_chembl_id']});h=json.load(open('hits36.json'));j=json.load(open('isotope.json'));top=[x for x in h if x[1]!=a['molecule_chembl_id']][0]; assert top[1]==j['molecule_chembl_id']; s=j['molecule_structures']['canonical_smiles'];print(s,format(Descriptors.MolWt(Chem.MolFromSmiles(s)),'.2f'),top[0]);\nPY\nrm -f c36.fps.gz targetfasta",
+   "returncode": 0,
+   "output_chars": 402,
+   "output_preview": "ReadTimeout\n{'standard_relation': '=', 'standard_value': '0.04', 'standard_units': 'nM', 'document_year': 2018, 'assay_description': 'Inhibition of ATM (unknown origin) using p53 as substrate preincubated for 30 mins followed by substrate addition and measured after 2 hrs by HTRF assay', 'molecule_chembl_id': 'CHEMBL3960662'}\nCN(C)CCCOc1ccc(-c2ccc3ncc4c(c3c2)n(C2CCOCC2)c(=O)n4[11CH3])cn1 460.57 1.0\n"
+  }
+ ],
+ "n_steps": 9,
+ "final_answer": "| SMILES | Molecular weight (g/mol) | Tanimoto similarity (ChEMBL 36, Morgan radius 2) |\n|---|---:|---:|\n| `CN(C)CCCOc1ccc(-c2ccc3ncc4c(c3c2)n(C2CCOCC2)c(=O)n4[11CH3])cn1` | 460.57 | 1.000 |",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

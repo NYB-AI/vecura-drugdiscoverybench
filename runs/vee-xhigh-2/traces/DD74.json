@@ -1,0 +1,74 @@
+{
+ "task": "DD74",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01c1",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the September 29 publication itself and see how it identifies the example compounds.",
+   "command": "pwd; ls; cat /vecura/docs/apis/kb-patent-chemistry.md; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://patents.google.com/patent/US20220306652A1/en'\nr=requests.get(u);print(r.status_code,len(r.content));open('patent.html','w').write(r.text);s=BeautifulSoup(r.text,'html.parser');print(s.title);print([(x.get('scheme'),x.get('content')) for x in s.select('meta[scheme]')][:45]);print([(x.text.strip(),x.get('href')) for x in s.select('a[href$=\"pdf\"]')][:5]);print('drawings',len(s.find_all('img')))\nPY",
+   "returncode": 0,
+   "output_chars": 2883,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 15.3,
+   "tool": "bash",
+   "intent": "I’ll look for structure records tied to this exact A1 publication and map them to the patent’s examples.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html').read(),'html.parser');print([(x.get('itemprop'),x.get('content')) for x in s.select('meta[itemprop]')[:40]]);t=s.find('section',itemprop='description');print(str(t)[:300]);open('patent.txt','w').write(t.get_text(' ',strip=True,));open('lines.txt','w').write('\\n'.join(x.get_text(' ',strip=True) for x in t.select('div.description-line,h2,h3,h4,heading,table')));print('tables',len(t.select('table')));print('images');print(str(t.find('img'))[:400]);print('headings',[(x.name,x.get_text(strip=True)[:150]) for x in t.find_all(['h3','h4','heading'])][-30:]);\nPY\nrg -o -i 'example [0-9]+.{0,270}' lines.txt | tail -50\npython - <<'PY'\nimport requests,concurrent.futures\nu1='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/{}/cids/JSON'\nurls={i:u1.format(i) for i in ['US20220306652','US-2022306652-A1','US20220306652A1','US-20220306652-A1']};urls['sure']='https://www.surechembl.org/api/patent/US-2022306652-A1';urls['pdf']='https://patentimages.storage.googleapis.com/47/20/be/7ea106cf1ddf3c/US20220306652A1.pdf';\ndef f(ix):\n k,u=ix\n try:\n  r=requests.get(u,timeout=50);print(k,r.status_code,len(r.content),r.text[:100] if k!='pdf' else 'pdf');open(k+'.'+('pdf' if k=='pdf' else 'json'),'wb').write(r.content)\n except Exception as e: print(e)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=7) as ex:list(ex.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 5387,
+   "output_preview": "[('type', 'patent'), ('numberWithoutCodes', '20220306652'), ('kindCode', 'A1'), ('publicationDescription', 'Patent application publication'), ('id', 'usptoLink'), ('id', 'usptoPatentCenterLink'), ('id', 'usptoAssignmentLink'), ('id', 'espacenetLink'), ('id', 'globalDossierLink'), ('id', 'stackexchangeLink'), ('full', 'https://patentimages.storage.googleapis.com/7f/36/c9/ea39b3b70f8c8e/US20220306652A1-20220929-D00000.png'), ('figurePage', '0'), ('id', '12'), ('label', 'Compound'), ('left', '995'), ('top', '624'), ('right', '1026'), ('bottom', '649'), ('figurePage', '0'), ('id', '3'), ('label', "
+  },
+  {
+   "step": 3,
+   "t_s": 30.9,
+   "tool": "bash",
+   "intent": "I’ll screen the publication-linked structures by element, RDKit molecular weight and ring size, then rank the qualifying compounds by Crippen LogP.",
+   "command": "cat > rank.py <<'PY'\nimport requests,json,pandas as pd\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors as D,Crippen,rdMolDescriptors as rd\nfrom pathlib import Path\ncids=json.load(open('US-2022306652-A1.json'))['IdentifierList']['CID'];print('n',len(cids));base='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/';\nif not Path('props.json').exists():\n def get(cc):\n  r=requests.get(base+','.join(map(str,cc))+'/property/Title,SMILES,MolecularFormula,InChIKey/JSON',timeout=90);print(r.status_code,len(r.content),r.text[:90] if not r.ok else '');return r.json()['PropertyTable']['Properties']\n from concurrent.futures import ThreadPoolExecutor\n with ThreadPoolExecutor(max_workers=5) as ex:props=sum(ex.map(get,[cids[i:i+70] for i in range(0,len(cids),70)]),[])\n json.dump(props,open('props.json','w'))\nprops=json.load(open('props.json'));print(props[-2:]);\nrows=[]\nfor p in props:\n sm=p['SMILES'];m=Chem.MolFromSmiles(sm)\n if m is None: continue\n rings=m.GetRingInfo().AtomRings();ring=max([len(i) for i in rings]+[0]);mw=D.MolWt(m);lp=Crippen.MolLogP(m);allowed=all(a.GetSymbol() in ['H','C','N','O','S','F','Cl','Br'] for a in m.GetAtoms());rows.append(dict(cid=p['CID'],title=p.get('Title'),sm=sm,key=Chem.MolToInchiKey(m),ring=ring,mw=mw,lp=lp,allowed=allowed,formula=rd.CalcMolFormula(m)))\ndf=pd.DataFrame(rows);df.to_csv('rankall.tsv',sep='\\t',index=False);q=df.query('ring>=12 and 400<=mw<=500 and allowed').sort_values(['lp','ring'],ascending=[False,True]);print('eligible',len(q));print(q[['cid','title','mw','formula','lp','ring','key','sm']].head(24).to_string(index=False,max_colwidth=78));\nPY\npython rank.py\npython - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html',encoding='utf8').read().encode('latin1').decode('utf8'),'html.parser');t=s.find('section',itemprop='description');\nfor table in t.find_all('table'):\n print(len(table.find_all('tr')),table.get_text(' ',strip=True)[:280],table.get_text(' ',strip=True)[-180:]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[15:39:42] WARNING: not removing hydrogen atom without neighbors\n[15:39:42] WARNING: not removing hydrogen atom without neighbors\n[15:39:42] WARNING: not removing hydrogen atom without neighbors\n[15:39:42] WARNING: not removing hydrogen atom without neighbors\n[15:39:42] WARNING: not removing hydrogen atom without neighbors\n[15:39:42] WARNING: not removing hydrogen atom without neighbors\nn 215\n200 34821 \n200 16479 \n200 23609 \n200 3907 \n[{'CID': 167707886, 'MolecularFormula': 'C44H50F2N12O9', 'SMILES': 'C.C.C1C[C@@H]2[C@H](C1)OC3=CN4C5=C(C=N4)C(=O)NC[C@@H](COC6=C(CN2C3=N5)C=C(C=N6)F)O.C1C[C@@H]2"
+  },
+  {
+   "step": 4,
+   "t_s": 43.5,
+   "tool": "bash",
+   "intent": "I’ll verify the tied structures against the patent’s compound table and check their reported masses before applying the ring-size tie-breaker.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport pandas as pd\ns=BeautifulSoup(open('patent.html').read().encode('latin1').decode(),'html.parser');tables=s.find('section',itemprop='description').find_all('table');\nfor tr in tables[0].find_all('tr'):\n c=[' '.join(x.stripped_strings) for x in tr.find_all('td',recursive=False)];\n if any(c): print(' '.join(c))\nprint('mass report')\nfor tr in tables[7].find_all('tr'):\n c=[' '.join(x.stripped_strings) for x in tr.find_all('td',recursive=False)];\n if any(c):print(c[:3])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "Compound Structure Name \n1  (3aR,11S,20aS)-7-fluoro-11-methyl- 2,3,3a,12,13,20a-hexahydro-1H,5H-17,19- (metheno)cyclopenta[5,6][l,4]oxazino[3,4- i]pyrazolo[4,3- f[1,4,8,10]benzoxatriazacyclotridecin- 14(11H)- one\n2  (7S)-3-amino-11-fluoro-7-methyl-4-oxo-14- (propan-2-yl)-4,5,6,7,13,14-hexahydro-1,15- ethenopyrazolo[4,3- f][1,4,8,10]benzoxatriazacyclotridecine-12- carbonitrile\n3  (3aR,11S,20aS)-7,9-difluoro-11-methyl- 2,3,3a,12,13,20a-hexahydro-1H,5H-17,19- (metheno)cyclopenta[5,6][1,4]oxazino[3,4- i]pyrazolo[4,3- f][1,4,8,10]benzoxatriazacyclotridecin- 14(11H)- one\n4  (3aR,11S,20aR)-7-fluoro-1"
+  },
+  {
+   "step": 5,
+   "t_s": 60.8,
+   "tool": "bash",
+   "intent": "I’ll confirm that the smaller-ring winner matches compound 26’s published structure and mass, and verify its standard InChIKey.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport json\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,Crippen,rdMolDescriptors\ns=BeautifulSoup(open('patent.html').read().encode('latin1').decode(),'html.parser');tab=s.find('section',itemprop='description').select('table');\nfor i in [0,7]:\n for tr in tab[i].find_all('tr'):\n  c=tr.find_all('td',recursive=False)\n  if c and c[0].text.strip() in ['26','45']:\n   print(c[0].text.strip(),c[2].get_text(' ',strip=True))\nfor p in json.load(open('props.json')):\n if p['CID'] in [148207208,153506643]:\n  m=Chem.MolFromSmiles(p['SMILES']);print(p['CID'],p['Title']);print('ring sizes',sorted(map(len,m.GetRingInfo().AtomRings())),f'LP {Crippen.MolLogP(m):.9f}',f'MH+ {Descriptors.ExactMolWt(m)+1.007276:.3f}',f'MW {Descriptors.MolWt(m):.2f}',Chem.MolToInchiKey(m),p['InChIKey'])\nPY",
+   "returncode": 0,
+   "output_chars": 1158,
+   "output_preview": "26 (3a′R,20a′S)-7′-fluoro- 1′H,2′H,3′H,3a′H,5′H,11′H,13′H,14′H,20a′H- spiro[cyclobutane-1,12′- [10,20]dioxa[4,9,13,16,17,18]hexaaza[17,19] (metheno)cyclopenta[5,6][1,4]oxazino[3,4- i]pyrazolo[4,3-f]pyrido[3,2- l][1,4,8,10]oxatriazacyclotridecin]-14′-one\n45 (3a′R,21a′S)-7′-fluoro- 1′H,2′H,3′H,3a′H,5′H,11′H,12′H,14′H,15′H, 21a′H-spiro[cyclobutane-1,13′- [10,21]dioxa[4,9,14,17,18,19]hexaaza[18,20] (metheno)cyclopenta[5,6][1,4]oxazino[4,3- e]pyrazolo[3,4-h]pyrido[2,3- b][1,5,7,11]oxatriazacyclotetradecin]-15′-one\n26 465.2\n45 465.2\n148207208 (3S,7R)-12-fluorospiro[2,16-dioxa-8,14,19,23,24,26-hexaza"
+  },
+  {
+   "step": 6,
+   "t_s": 75.8,
+   "tool": "bash",
+   "intent": "Compound 26’s printed name says cyclobutane, but its mass fits cyclopentane. I’ll check the original drawing to resolve that discrepancy.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport requests,io,concurrent.futures\nfrom PIL import Image,ImageOps\ns=BeautifulSoup(open('patent.html').read().encode('latin1').decode(),'html.parser');tb=s.find('section',itemprop='description').select('table'); imgs={}\nfor i in [0,7]:\n for tr in tb[i].find_all('tr'):\n  c=tr.find_all('td',recursive=False)\n  if c and c[0].text.strip() in ['22','26'] and tr.find('img'):\n   im=tr.find('img');imgs[i,c[0].text.strip()]=im['src'];\ndef f(it):\n k,url=it;r=requests.get(url,timeout=25);im=Image.open(io.BytesIO(r.content)).convert('L');im.save(f'compound{k[1]}-tab{k[0]}.png');print(k,url,im.size)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:list(ex.map(f,imgs.items()))\n# Braille compact render, trim whitespace\nfor name in ['compound26-tab0.png','compound22-tab0.png']:\n im=ImageOps.invert(Image.open(name));im=im.crop(im.getbbox());im.thumbnail((130,128));cs=[(0,0),(0,1),(0,2),(1,0),(1,1),(1,2),(0,3),(1,3)];print(name)\n for r in range(0,im.height,4):print(''.join(chr(10240+sum(2**i for i,(dx,dy) in enumerate(cs) if x+dx<im.width and r+dy<im.height and im.getpixel((x+dx,r+dy))>55)) for x in range(0,im.width,2)))\nPY",
+   "returncode": 0,
+   "output_chars": 4170,
+   "output_preview": "(0, '26') https://patentimages.storage.googleapis.com/42/bd/7b/0c88bdee248459/US20220306652A1-20220929-C00064.png (497, 414)\n(0, '22') https://patentimages.storage.googleapis.com/56/45/45/e39f73cd554818/US20220306652A1-20220929-C00060.png (498, 416)\n(7, '22') https://patentimages.storage.googleapis.com/bb/c5/a1/48cb09a1668b79/US20220306652A1-20220929-C00142.png (498, 416)\n(7, '26') https://patentimages.storage.googleapis.com/af/c2/7c/9cd30446c422a4/US20220306652A1-20220929-C00146.png (497, 416)\ncompound26-tab0.png\n⠀⡧⠍⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣀⡤⠦⣀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀\n⠀⠁⠀⠉⠒⠤⣀⠀⠀⠀⠀⢀⣠⠔"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "`464.50`, `KJHFCSHUOVKHQO-MSOLQXFVSA-N`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

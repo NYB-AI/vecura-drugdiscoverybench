@@ -1,0 +1,44 @@
+{
+ "task": "DD66",
+ "dataset_task_id": "69fa3ea7653acbc6d63b017f",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll search the PDB for OX-40L and its synonyms, then check each candidate’s release date, resolution, protein sources, and sequence annotations.",
+   "command": "cat >/tmp/queryox.py <<'PY'\nimport requests,json\nu='https://search.rcsb.org/rcsbsearch/v2/query'\ndef search(node):\n q={'query':node,'return_type':'entry','request_options':{'return_all_hits':True}};r=requests.get(u,params={'json':json.dumps(q)});return [i['identifier'] for i in r.json()['result_set']] if r.status_code==200 else print(r.status_code,r.text[:300])\ndef tx(s):return {'type':'terminal','service':'full_text','parameters':{'value':s}}\nfor s in ['\"OX40 ligand\"','\"OX40L\"','TNFSF4','\"OX-40 ligand\"','\"Tumor necrosis factor ligand superfamily member 4\"']:\n print(s,search(tx(s)))\nPY\npython /tmp/queryox.py",
+   "returncode": 0,
+   "output_chars": 254,
+   "output_preview": "\"OX40 ligand\" ['2HEV', '2HEW', '2HEY']\n\"OX40L\" ['2HEY', '2HEV', '6OGX', '2HEW', '6OKM', '6OKN', '7YK4', '8AG1', '1D0A']\nTNFSF4 ['2HEV', '2HEW', '2HEY']\n204 \n\"OX-40 ligand\" None\n\"Tumor necrosis factor ligand superfamily member 4\" ['2HEV', '2HEY', '2HEW']\n"
+  },
+  {
+   "step": 2,
+   "t_s": 8.3,
+   "tool": "bash",
+   "intent": "I’ll inspect the deposited sequences, including individual antibody chains and any annotated mutations, rather than relying on the entry titles.",
+   "command": "cat >inspectox.py <<'PY'\nimport requests,concurrent.futures as cf,gemmi\nids='2HEY 2HEV 6OGX 2HEW 6OKM 6OKN 7YK4 8AG1 1D0A'.split()\ndef get(i):\n r=requests.get('https://files.rcsb.org/download/'+i+'.cif');open(i+'.cif','wb').write(r.content)\nwith cf.ThreadPoolExecutor(9) as ex:list(ex.map(get,ids))\nfor i in ids:\n b=gemmi.cif.read_file(i+'.cif').sole_block();print('\\n',i,b.find_value('_struct.title'),list(b.find_values('_exptl.method')),list(b.find_values('_refine.ls_d_res_high')),list(b.find_values('_pdbx_audit_revision_history.revision_date'))[:1]);\n for cols in [['_entity.id','_entity.pdbx_description','_entity.pdbx_mutation'],['_entity_src_gen.entity_id','_entity_src_gen.pdbx_gene_src_scientific_name'],['_struct_ref_seq_dif.mon_id','_struct_ref_seq_dif.db_mon_id','_struct_ref_seq_dif.details']]:print(set(tuple(a) for a in b.find(cols)))\nPY\npython inspectox.py",
+   "returncode": 0,
+   "output_chars": 5290,
+   "output_preview": "\n 2HEY 'Crystal structure of murine OX40L bound to human OX40' [\"'X-RAY DIFFRACTION'\"] ['2.00'] ['2006-08-29']\n{('2', \"'Tumor necrosis factor receptor superfamily member 4'\", '?'), ('1', \"'Tumor necrosis factor ligand superfamily member 4'\", '?'), ('4', 'water', '?'), ('3', \"'SULFATE ION'\", '?')}\n{('2', \"'Homo sapiens'\"), ('1', \"'Mus musculus'\")}\n{('GLY', '?', \"'cloning artifact'\"), ('MET', '?', \"'cloning artifact'\"), ('HIS', '?', \"'cloning artifact'\"), ('SER', '?', \"'cloning artifact'\")}\n\n 2HEV 'Crystal structure of the complex between OX40L and OX40' [\"'X-RAY DIFFRACTION'\"] ['2.41'] ['2006-0"
+  },
+  {
+   "step": 3,
+   "t_s": 14.0,
+   "tool": "bash",
+   "intent": "I’ll confirm the UniProt accession for the qualifying mouse ligand so it’s unambiguous which protein the structure represents.",
+   "command": "python - <<'PY'\nimport gemmi\nb=gemmi.cif.read_file('2HEW.cif').sole_block(); print(list(b.find_values('_struct_ref.pdbx_db_accession'))); print(list(b.find_values('_entity_src_gen.pdbx_gene_src_gene')))\nPY",
+   "returncode": 0,
+   "output_chars": 39,
+   "output_preview": "['P43488']\n[\"'Tnfsf4, Ox40l, Txgp1l'\"]\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "**Only one OX-40L structure met all your criteria** as of December 31, 2024. It contains mouse OX-40L (*Tnfsf4*; UniProt P43488) with no annotated point mutations. The PDB record lists cloning-derived residues, but no amino-acid substitutions. [1](https://www.rcsb.org/structure/2HEW)\n\n| PDB ID | Species | X-ray resolution |\n|---|---|---:|\n| **2HEW** | *Mus musculus* | 1.45 Å |\n\nNo human OX-40L structure qualified: **2HEV** contains the N90D and N114D substitutions in human OX-40L. **2HEY** was excluded because it pairs mouse OX-40L with the human OX40 receptor. [2](https://www.rcsb.org/structure/2HEV) [3](https://www.rcsb.org/structure/2HEY)\n\n## References\n1. RCSB PDB 2HEW: The X-ray crystal structure of murine OX40L — https://www.rcsb.org/structure/2HEW\n2. RCSB PDB 2HEV: Crystal structure of the complex between OX40L and OX40 — https://www.rcsb.org/structure/2HEV\n3. RCSB PDB 2HEY: Crystal structure of murine OX40L bound to human OX40 — https://www.rcsb.org/structure/2HEY",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 62.5,
+  "solved": false
+ }
+}

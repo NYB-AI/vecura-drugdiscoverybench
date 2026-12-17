@@ -1,0 +1,34 @@
+{
+ "task": "DD50",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9335",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "Checking the identity of the inhibitor in 9PZY and whether the deposited ligand is the intact compound.",
+   "command": "curl -Ls https://files.rcsb.org/download/9PZY.cif -o 9.cif; grep -Ei 'covale|inhibitor|_struct.title|_citation.title|non-polymer' 9.cif | head -60; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9.cif').sole_block()\nfor k in ['_struct.title','_citation.title','_entity.pdbx_description','_chem_comp.id','_struct_conn.conn_type_id','_citation.pdbx_database_id_DOI']: print(k,list(b.find_values(k)))\nPY",
+   "returncode": 0,
+   "output_chars": 2955,
+   "output_preview": "_citation.title \n'Discovery and Characterization of Divarasib (GDC-6036), a Potent Covalent Inhibitor of KRAS G12C.' 2026 ? \n'Discovery and Optimization of a Potent, Efficacious, and Brain-Penetrant Inhibitor of KRAS G12C'   2026 ? \n2 non-polymer syn \"GUANOSINE-5'-DIPHOSPHATE\" 443.201   2   ?       ?              ? ? \n3 non-polymer syn 'MAGNESIUM ION' 24.305    2   ?       ?              ? ? \n4 non-polymer syn 'DIMETHYL SULFOXIDE' 78.133    4   ?       ?              ? ? \n5 non-polymer syn 1,2-ETHANEDIOL 62.068    9   ?       ?              ? ? \n6 non-polymer syn \n7 non-polymer syn 'DI(HYDROXY"
+  },
+  {
+   "step": 2,
+   "t_s": 8.2,
+   "tool": "bash",
+   "intent": "Calculating all three properties from free divarasib, with its acrylamide double bond intact.",
+   "command": "curl -Ls 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/divarasib/property/SMILES,MolecularFormula/JSON' -o drug.json; cat drug.json; curl -Ls 'https://api.crossref.org/works/10.1021/acs.jmedchem.5c02272' | python -c 'import sys,json;print(json.load(sys.stdin)[\"message\"].get(\"abstract\",\"\" )[:1600])'; python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as d\nimport json,collections\np=json.load(open('drug.json'))['PropertyTable']['Properties'][0]; m=Chem.MolFromSmiles(p['SMILES']); n=collections.Counter(a.GetSymbol() for a in Chem.AddHs(m).GetAtoms()); print(n,d.CalcExactMolWt(m),(2*n['C']+2+n['N']-n['F']-n['Cl']-n['H'])/2,d.CalcFractionCSP3(m))\nPY",
+   "returncode": 0,
+   "output_chars": 359,
+   "output_preview": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 146624881,\n        \"MolecularFormula\": \"C29H32ClF4N7O2\",\n        \"SMILES\": \"C[C@H]1CN(CCN1C2=NC(=NC3=C(C(=C(C=C32)Cl)C4=C(C(=CC(=N4)N)C)C(F)(F)F)F)OC[C@@H]5CCCN5C)C(=O)C=C\"\n      }\n    ]\n  }\n}\n\nCounter({'H': 32, 'C': 29, 'N': 7, 'F': 4, 'O': 2, 'Cl': 1}) 621.224213824 15.0 0.4482758620689655\n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "`621.2242`, `15`, `0.45`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

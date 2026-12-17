@@ -1,0 +1,44 @@
+{
+ "task": "DD58",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9360",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check chain B’s atom names, the crystallization pH, and which ligand is the inhibitor.",
+   "command": "curl -sS https://files.rcsb.org/download/6NR0.pdb -o ent.pdb; grep -E '^TITLE|PH |^HETNAM|^FORMUL|^LINK|^JRNL' ent.pdb | head -100; grep '^HETATM' ent.pdb | grep ' B ' | grep -E ' N1 | C6 ' | head -30; cat /vecura/docs/apis/kb-ligand-charge.md | head -65",
+   "returncode": 0,
+   "output_chars": 3887,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\nTITLE     SIRT2(56-356) WITH COVALENT INTERMEDIATE BETWEEN MECHANISM-BASED      \nTITLE    2 INHIBITOR GLUCOSE-TM-1BETA AND 1'-SH ADP-RIBOSE                      \nJRNL        AUTH   J.Y.HONG,I.R.PRICE,J.J.BAI,H.LIN                             \nJRNL        TITL   A GLYCOCONJUGATED SIRT2 INHIBITOR WITH AQUEOUS SOLUBILITY    \nJRNL        TITL 2 ALLOWS STRUCTURE-BASED DESIGN OF SIRT2 INHIBITORS.           \nJRNL        REF    ACS CHEM.BIOL.                V.  14  1802 2019              \nJRNL        REFN                   ESSN 1554-8937                               \nJRNL        PMID   31373792      "
+  },
+  {
+   "step": 2,
+   "t_s": 10.1,
+   "tool": "bash",
+   "intent": "I’ll check the authors’ assignment of the covalent intermediate against the atoms surrounding C6 and N1.",
+   "command": "curl -Ls https://pubmed.ncbi.nlm.nih.gov/31373792/ -o paper; grep -oiE 'PMC[0-9]{6,9}' paper | head; curl -Ls https://files.rcsb.org/download/6NR0.cif -o ent.cif; grep -E 'covale|^CONECT 9239|^CONECT 9263' ent.cif ent.pdb | head; python - <<'PY'\nimport numpy as np\nA={i[12:16].strip()+':'+i[17:20]:np.array([float(i[k:k+8]) for k in (30,38,46)]) for i in open('ent.pdb') if i.startswith('HETATM') and i[21]=='B' and i[17:20] in ('KXJ','KXG')};print([(k,round(np.linalg.norm(v-A['C6:KXJ']),2)) for k,v in A.items() if np.linalg.norm(v-A['C6:KXJ'])<2.5]);print([(k,round(np.linalg.norm(v-A['N1:KXJ']),2)) for k,v in A.items() if np.linalg.norm(v-A['N1:KXJ'])<2]);\nPY",
+   "returncode": 0,
+   "output_chars": 809,
+   "output_preview": "ent.cif:;SIRT2(56-356) with covalent intermediate between mechanism-based inhibitor Glucose-TM-1beta and 1'-SH ADP-ribose\nent.cif:covale1  covale none ? D KXJ .   C6  ? ? ? 1_555 E KXG . O2D ? ? A KXJ 402 A KXG 403 1_555 ? ? ? ? ? ? ? 1.447 ? ? \nent.cif:covale2  covale none ? K KXJ .   C6  ? ? ? 1_555 L KXG . O2D ? ? B KXJ 402 B KXG 403 1_555 ? ? ? ? ? ? ? 1.458 ? ? \nent.cif:covale ? ? \nent.pdb:CONECT 9239 9260 9263 9293                                                      \nent.pdb:CONECT 9263 9238 9239                                                           \n[('C5:KXJ', np.float64(2.26)), ("
+  },
+  {
+   "step": 3,
+   "t_s": 16.9,
+   "tool": "bash",
+   "intent": "I’ll verify the paper’s description of the trapped intermediate before assigning the imidate nitrogen at pH 5.",
+   "command": "curl -Ls 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:31373792&format=json&resultType=core' | python -c 'import json,sys;a=json.load(sys.stdin)[\"resultList\"][\"result\"][0];print(a.get(\"abstractText\"),a.get(\"pmcid\"))'",
+   "returncode": 0,
+   "output_chars": 1320,
+   "output_preview": "Small molecule inhibitors for SIRT2, a member of the sirtuin family of nicotinamide adenine dinucleotide-dependent protein lysine deacylases, have shown promise in treating cancer and neurodegenerative diseases. Developing SIRT2-selective inhibitors with better pharmacological properties is key to further realize the therapeutic potential of targeting SIRT2. One of the best SIRT2-selective inhibitors reported is a thiomyristoyl lysine compound called TM, which showed promising anticancer activity in mouse models without much toxicity to normal cells. The main limitations of TM, however, are th"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "`+1`, `2`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

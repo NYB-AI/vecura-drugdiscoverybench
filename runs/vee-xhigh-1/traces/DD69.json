@@ -1,0 +1,64 @@
+{
+ "task": "DD69",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0192",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the June 6 publication itself for the assay table and the structures assigned to its examples.",
+   "command": "pwd; ls -lah; cat /vecura/docs/apis/kb-patent-chemistry.md; curl -fLsS --max-time 60 'https://patents.google.com/patent/US20240182503A1/en' -o patent.html; wc -c patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');print(s.title);print(s.find('meta',scheme='dateSubmitted'));print([(m.get('name'),m.get('content')) for m in s.select('meta') if ('date' in (m.get('name') or '') or 'pdf' in (m.get('name') or ''))]);print([(x.get_text(strip=True),x.get('href')) for x in s.select('a') if 'Download PDF' in x.get_text()][:4]); print(len(s.find_all('table')))\nPY",
+   "returncode": 1,
+   "output_chars": 2878,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.1,
+   "tool": "bash",
+   "intent": "I’ll verify the publication number and date, then locate all tables that report CVF-Bb inhibition.",
+   "command": "file patent.html; gzip -dc patent.html > patent.raw && mv patent.raw patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');print(s.title);print([(m.get('name'),m.get('content')) for m in s.select('meta') if ('date' in (m.get('name') or '') or 'pdf' in (m.get('name') or ''))]);print([(x.get_text(strip=True),x.get('href')) for x in s.select('a') if 'Download PDF' in x.get_text()][:4]); print(len(s.find_all('table'))); print([(e.name,e.attrs,e.get_text(' ',strip=True)[:250]) for e in s.find_all(string=lambda t:t and 'CVF' in t)[-15:] for e in [e.parent]]);print([(a.name,a.attrs,a.text[:50]) for a in s.find_all(itemprop='pdfLink')]);\nfor i,t in enumerate(s.select('table')): print('table',i, len(t.find_all('tr')),t.get_text(' ',strip=True)[:130])\nPY",
+   "returncode": 0,
+   "output_chars": 3763,
+   "output_preview": "patent.html: gzip compressed data, max speed, original size modulo 2^32 929830\n<title>US20240182503A1 - Macrocycle complement factor b inhibitors \n        - Google Patents</title>\n[('DC.date', '2022-01-13'), ('citation_pdf_url', 'https://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf'), ('DC.date', '2024-06-06')]\n[('Download PDF', 'https://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf')]\n17\n[('span', {'itemprop': 'subject'}, 'CVF-Bb complex'), ('span', {'itemprop': 'definition'}, 'are calculated from percentage of inhibition of"
+  },
+  {
+   "step": 3,
+   "t_s": 14.6,
+   "tool": "bash",
+   "intent": "I’ll rank the exact values in Table 1, excluding comparative examples and rows with missing or qualified data.",
+   "command": "curl -fsSL --max-time 60 'https://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf' -o application.pdf & python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom decimal import Decimal\nimport re\ns=BeautifulSoup(open('patent.html'),'lxml');ts=s.select('table');print(ts[2].get_text(' ',strip=True)); rows=[]\nfor tr in ts[3].select('tr'):\n c=[x.get_text(' ',strip=True) for x in tr.select('td')];print(c)\n if len(c)==4 and re.fullmatch(r'Ex\\. \\d+',c[0]) and all(re.fullmatch('[0-9]+(?:\\.[0-9]+)?',n) for n in c[1:]):rows.append((Decimal(c[1]),c[0],c[2],c[3]))\nprint('valid',len(rows),'top:',sorted(rows)[:12]);print('structures for tied minimum')\nfor r in rows:\n if r[0]==min(a[0] for a in rows):\n  for tr in ts[1].select('tr'):\n   c=[x.get_text('',strip=True) for x in tr.select('td')];\n   if c and c[0]==r[1].split()[-1]: print(r,tr)\nPY\nwait; file application.pdf; ls -lh application.pdf",
+   "returncode": 0,
+   "output_chars": 3033,
+   "output_preview": "<stdin>:7: SyntaxWarning: invalid escape sequence '\\.'\nTABLE 1 Compound IC 50 (μM) RT min (Method A) MS (M + 1)\n['Compar. Ex. 1', '0.135', '0.73', '480']\n['Compar. Ex. 2', '0.395', '1.15', '571']\n['Ex. 3', '0.263', '1.37', '453']\n['Ex. 4', '3.55', '1.23', '453']\n['Ex. 5', '0.262', '1.64', '493']\n['Ex. 6', '0.313', '1.24', '524']\n['Ex. 7', '0.384', '1.86', '507']\n['Ex. 8', '0.397', '1.44', '479']\n['Ex. 9', '0.342', '1.41', '477']\n['Ex. 10', '0.384', '1.72', '505']\n['Ex. 11', '1.2', '1.58', '491']\n['Ex. 12', '0.28', '0.97', '518']\n['Ex. 13', '1.11', '1.00', '532']\n['Ex. 30', '4.91', '2.20', '535"
+  },
+  {
+   "step": 4,
+   "t_s": 26.4,
+   "tool": "bash",
+   "intent": "Example 48 has the lowest exact value. I’ll check its structure and stereochemistry against the original publication before canonicalizing it.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml'); t=s.select('table')[1]\nfor tr in t.find_all('tr'):\n c=[x.get_text(' ',strip=True) for x in tr.select('td, th')];\n if '48' in c or any('48'==x.strip() for x in tr.stripped_strings): print(tr.prettify()[:8000]);\nprint('rows around', [(i,tr.get_text(' ',strip=True)[:140]) for i,tr in enumerate(t.select('tr')) if i in range(33,40)]);\nfor n in s.select('.description-line'):\n if 'Example 48' in n.get_text(' ',strip=True):print(n.get_text(' ',strip=True)[:1000]);\nPY\npdftotext -layout application.pdf pub.txt; wc -c pub.txt; grep -n -E 'Ex\\. 48|0.0837|Example 48' pub.txt | tail -10; curl -LsS --max-time 40 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20240182503%2C%20Example%2048/property/SMILES,MolecularFormula,IUPACName/JSON' -o compound.json; file compound.json; head -c 1800 compound.json",
+   "returncode": 0,
+   "output_chars": 1696,
+   "output_preview": "rows around [(33, ''), (34, '31 (20bS,22S)-22-ethoxy-4-methyl- 3,7,8,9,10,11,12,13,14,15,20b,21,22,23,24,26- hexadecahydrobenzo[7,8]pyrido[1′,2′:5,6][1,9, 5]dioxaazacycl'), (35, ''), (36, '32 (21bS,23S)-23-ethoxy-4-methyl- 7,8,9,10,11,12,13,14,15,16,21b,22,23,24,25,2 7-hexadecahydro-3H- benzo[7,8]pyrido[1′,2′:5,6][1,9,5]dioxaaz'), (37, ''), (38, '33 (1 2 S,1 4 S)-1 1 -((5-methoxy-7-methyl-1H-indol- 4-yl)methyl)-N-(methylsulfonyl)-3,10-dioxa- 1(2,4)-piperidina-2(1,2)- benzenacyclodecap'), (39, '')]\nStep 21: (1 2 S,1 4 S,E)-1 1 -((5-methoxy-7-methyl-1H-indol-4-yl)methyl)-3,10-dioxa-1(2,4)-piperi"
+  },
+  {
+   "step": 5,
+   "t_s": 34.9,
+   "tool": "bash",
+   "intent": "I’ll generate the RDKit canonical SMILES and verify that it retains both stereocentres and the E alkene and matches the reported mass.",
+   "command": "python - <<'PY'\nimport json\nfrom bs4 import BeautifulSoup\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors\nfrom rdkit.Chem.rdCIPLabeler import AssignCIPLabels\ns=BeautifulSoup(open('patent.html'),'lxml')\nfor n in s.select('.description-line'):\n if 'Step 21:' in n.get_text(' ',strip=True) and '(Example 48)' in n.get_text(' ',strip=True):print(n.get_text(' ',strip=True)); print(n.find_next(class_='description-line').get_text(' ',strip=True))\nr=json.load(open('compound.json'))['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(r['SMILES']);print('canonical:',Chem.MolToSmiles(m));AssignCIPLabels(m);print('stereocentres',Chem.FindMolChiralCenters(m));print('alkene',[(str(b.GetStereo()),b.GetProp('_CIPCode') if b.HasProp('_CIPCode') else '') for b in m.GetBonds() if b.GetStereo()!=Chem.BondStereo.STEREONONE]);print('formula',rdMolDescriptors.CalcMolFormula(m),'protonated mass', rdMolDescriptors.CalcExactMolWt(m)+1.0072764666,'heavy atoms',m.GetNumHeavyAtoms());\nPY",
+   "returncode": 0,
+   "output_chars": 1789,
+   "output_preview": "Step 21: (1 2 S,1 4 S,E)-1 1 -((5-methoxy-7-methyl-1H-indol-4-yl)methyl)-3,10-dioxa-1(2,4)-piperidina-2(1,7)-naphthalenacyclodecaphan-7-ene-2 4 -carboxylic acid (Example 48). To a mixture of methyl (1 2 S,1 4 S,E)-11-((1-(tert-butoxycarbonyl)-5-methoxy-7-methyl-1H-indol-4-yl)methyl)-3,10-dioxa-1(2,4)-piperidina-2(1,7)-naphthalenacyclodecaphan-7-ene-2 4 -carboxylate (84 mg, 0.13 mmol) and LiOH·H 2 O (17 mg, 0.39 mmol) in MeOH (4 mL)/water (1 mL) and the mixture was stirred at 60° C. overnight. The reaction mixture was acidified with 1 N aq.HCl solution to pH˜4 and extracted with EtOAc twice. Th"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "`COc1cc(C)c2[nH]ccc2c1CN1CC[C@H]2C[C@H]1c1ccc(C(=O)O)c3ccc(cc13)OCCC/C=C/CO2`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

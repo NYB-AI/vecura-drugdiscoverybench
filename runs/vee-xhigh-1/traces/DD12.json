@@ -1,0 +1,354 @@
+{
+ "task": "DD12",
+ "dataset_task_id": "69b34fde93a696047cbf9c78",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look for GPR84 pharmacology papers that identify compounds tested in humans.",
+   "command": "vecura help lit; vecura help web; cat /vecura/docs/README.md | grep -Ei 'trial|iuph|pharma'",
+   "returncode": 0,
+   "output_chars": 1966,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check trial registries and public drug-development records for GPR84 candidates and their aliases.",
+   "command": "python - <<'PY'\nfrom vecura import web\nimport concurrent.futures as f,json\nqs=['GPR84 agonist antagonist clinical trials GPR84 fezagepras GLPG1205 other drugs phase GPR84 clinical development','GPR84 GPR 84 agonist entered clinical trials GPR84 modulators clinical development drugs 2025 2026 trial cancer agonist','GPR84 clinical trials inhibitors antagonists GPR84 phase 1 compounds fibrotic 2025 2026']\ndef run(ix):\n i,q=ix; v=web.search(q);open(f'web{i}.json','w').write(json.dumps(v));print(i,str(v)[:13500])\nwith f.ThreadPoolExecutor(3) as ex:list(ex.map(run,enumerate(qs)))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "0 {'query': 'GPR84 agonist antagonist clinical trials GPR84 fezagepras GLPG1205 other drugs phase GPR84 clinical development', 'provider': 'parallel', 'results': [{'n': 1, 'title': 'GPR84 and Neuroinflammation: A Receptor Worth Targeting, or A Target Worth Reconsidering?', 'url': 'https://pmc.ncbi.nlm.nih.gov/articles/PMC13473106', 'snippet': 'Recent cryo-EM structural resolution of GPR84 has enabled the design of G-protein-biased agonists that preferentially engage pathways linked to motility and phagocytosis while sparing cytokine amplification, providing a rationale for selectively enhancin"
+  },
+  {
+   "step": 3,
+   "t_s": 19.2,
+   "tool": "bash",
+   "intent": "I’ll cross-check the candidate names against PubMed and the curated pharmacology guide, including drugs with more than one target.",
+   "command": "cat /vecura/docs/apis/kb-clinicaltrials.md /vecura/docs/apis/kb-gtopdb.md; python - <<'PY'\nimport json,glob\nfor p in sorted(glob.glob('web*.json')):\n print(p)\n for r in json.load(open(p))['results']:print(r['title'],r['url']);print(r['snippet'][:620])\nPY\nvecura lit.search --query 'GPR84 AND (clinical OR drug discovery OR modulators) AND (review[pt] OR trial[ti]) AND (\"1900\"[dp]:\"2026/03/25\"[dp])' --size 35 > papers.json; head -c 3200 papers.json",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 4,
+   "t_s": 19.2,
+   "tool": "bash",
+   "intent": "I’ll look for clinical GPR84 agonists as well as antagonists, with the search restricted to the requested date.",
+   "command": "python - <<'PY'\nfrom vecura import web\nimport concurrent.futures as f,json\nqs=['before:2026-03-26 GPR84 agonist phase I clinical trials PBI-4050 OX-04529 agonists clinical GPR84','before:2026-03-26 GPR84 clinical drugs agonist clinical trials oncology PBI-4050 BAY 3178275 GLPG1205 PBI-4547 OX-04529 clinical candidates','before:2026-03-26 GPR84 ligands in clinical trials agonists antagonists embelin diindolylmethane clinical GPR84 DL-175','before:2026-03-26 GPR84 clinical pipeline Phase I Phase II GPR84 agonist antagonist China drug candidates dual modulator NASH CBI-6511 Liminal']\ndef run(ix):\n i,q=ix; v=web.search(q,max_results=8);open(f'web{i+3}.json','w').write(json.dumps(v)); print(i,[(r['title'][:110],r.get('date','')) for r in v.get('results',[])])\nwith f.ThreadPoolExecutor(4) as ex:list(ex.map(run,enumerate(qs)))\nPY",
+   "returncode": 0,
+   "output_chars": 3612,
+   "output_preview": "0 [('Study Details | NCT04695041 | A Healthy Volunteer Study of PBI-4050 | ClinicalTrials.gov', '2021-11-18'), ('Study Details | NCT04068259 | Single Ascending Dose Study of PBI-4547 in Healthy Subjects | ClinicalTrials.gov', '2020-12-07'), ('Phase 2 clinical trial of PBI-4050 in patients with idiopathic pulmonary fibrosis | European Respiratory Socie', '2019-03-18'), ('Development of Highly Potent, G-Protein Pathway Biased, Selective, and Orally Bioavailable GPR84 Agonists | Jo', '2023-12-26'), ('Setogepram - Drug Targets, Indications, Patents - Patsnap Synapse', ''), ('Small-molecule drug di"
+  },
+  {
+   "step": 5,
+   "t_s": 46.3,
+   "tool": "bash",
+   "intent": "I’ll check trial records by compound alias so studies that omit “GPR84” are still captured.",
+   "command": "cat > ct.py <<'PY'\nimport requests,concurrent.futures as f,json,sys\nfrom pathlib import Path\nqs=dict(a='GPR84 OR \"GPR-84\" OR \"G protein-coupled receptor 84\"',b='PBI-4050 OR Fezagepras OR RYPLAZIM4050 OR Setogepram',c='PBI-4547 OR GLPG1205 OR GLPG-1205 OR BAY3178275 OR \"BAY 3178275\" OR LMNL6511 OR LMNL-6511 OR CBI-6511 OR CBI6511',d='Diindolylmethane OR BR-DIM OR BioResponse-DIM') if len(sys.argv)==1 else {sys.argv[1]:sys.argv[2]}\ndef run(kv):\n k,q=kv; r=requests.get('https://clinicaltrials.gov/api/v2/studies',params={'query.term':q,'pageSize':1000,'filter.advanced':'AREA[StudyFirstPostDate]RANGE[MIN, 2026-03-25]'},timeout=50);print(k,r.status_code,r.text[:210] if not r.ok else '');r.raise_for_status();j=r.json()['studies'];Path('ct'+k+'.json').write_text(json.dumps(j));s=[]\n for st in j:\n  p=st['protocolSection'];i=p['identificationModule'];t=p['statusModule'];d=p.get('designModule',{});s.append([i['nctId'],d.get('phases'),t.get('overallStatus'),t.get('startDateStruct'),i['briefTitle'],p.get('conditionsModule',{}).get('conditions'),[it['name'] for it in p.get('armsInterventionsModule',{}).get('interventions',[])]])\n Path('ct'+k+'.txt').write_text('\\n'.join(map(str,sorted(s))));print(k,len(s))\nwith f.ThreadPoolExecutor(4) as ex:list(ex.map(run,qs.items()))\nPY\npython ct.py; cat cta.txt ctb.txt ctc.txt",
+   "returncode": 0,
+   "output_chars": 5286,
+   "output_preview": "a 200 \na 2\nc 200 \nc 9\nb 200 \nb 9\nd 200 \nd 25\n['NCT07448519', ['NA'], 'COMPLETED', {'date': '2023-06-13', 'type': 'ACTUAL'}, 'Colonic Delivery of DIM and Perilla Oil on Gut Hormones and Food Intake in Obesity', ['Obesity & Overweight', 'Appetite Regulation'], ['Colonic-delivered DIM + Perilla oil', 'Dietary Supplement: Colonic-delivered Placebo']]\n['NCT07491835', ['NA'], 'COMPLETED', {'date': '2023-10-18', 'type': 'ACTUAL'}, 'Effect of Lower Doses of Colonic Nutrient Supplementation on Appetite Hormones and Food Intake in Obese Adults', ['Obesity & Overweight', 'Appetite Regulation'], ['Arm 1 ("
+  },
+  {
+   "step": 6,
+   "t_s": 46.3,
+   "tool": "bash",
+   "intent": "I’ll check whether the newer development codes refer to distinct drugs, and which had actually reached human testing.",
+   "command": "python - <<'PY'\nimport json\nfor i in [1,3,4,6]:\n print('\\n',i);j=json.load(open('web%d.json'%i));\n for r in j['results']:\n  print(r['title'][:65],r['snippet'][:1300])\nPY\ncat /vecura/docs/apis/kb-fulltext.md | head -100",
+   "returncode": 0,
+   "output_chars": 8026,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n 1\nSmall-molecule drug discovery targeting the orphan G protein-coup GPR84 (EX33), a member of the rhodopsin family of G protein-coupled receptors, has been implicated in inflammatory and fibrotic diseases through its roles in immune cell function, making it a promising therapeutic target. Consequently, targeting GPR84 represents a potential strategy for treating a range of related diseases. Despite the advancement of several GPR84-targeting small molecules like DIM into clinical trials, none have gained market approval. Therefore, exploring novel chemical scaffolds is essential for drug disco"
+  },
+  {
+   "step": 7,
+   "t_s": 46.3,
+   "tool": "bash",
+   "intent": "I’ll trace the newest candidates through dated sponsor announcements and identify any dual-target or oncology drugs.",
+   "command": "cat > searches.py <<'PY'\nfrom vecura import web\nimport concurrent.futures as f,json,sys\nqs=sys.argv[2:]; start=int(sys.argv[1]);\ndef run(ix):\n i,q=ix; v=web.search(q,max_results=8);open(f'web{i+start}.json','w').write(json.dumps(v)); print(i+start,[(r['title'][:105],r.get('date','')) for r in v.get('results',[])])\nwith f.ThreadPoolExecutor(6) as ex:list(ex.map(run,enumerate(qs)))\nPY\npython searches.py 7 'before:2026-03-26 CBI-6511 LMNL6511 phase 1b/2a high BMI study 2024 2025 date clinical trial ACTRN' 'GPR84 agonist setogepram clinical trial other names indications GPR84 before:2026-03-26' 'before:2026-03-26 GPR84 phase 2 China dual GPR84 PPAR alpha clinical candidate phase II MASLD LG- GPCR IPF antagonist China' 'before:2026-03-26 GPR84 agonist Phase 1 agonist clinical trial cancer 2-HTP OX-04529 embelin DIM other compounds GPR84 human trial' 'GPR84 investigational drugs clinical stage antagonist agonist list before:2026-03-26 Synapse more GPR84 drug GLPG1205 PBI 4547' ",
+   "returncode": 0,
+   "output_chars": 3859,
+   "output_preview": "7 [('Liminal BioSciences - Selective GPR84 Antagonist', ''), ('ISRCTN - ISRCTN96603462: Phase 1 Trial: Quotient Code QSC303303, Sponsor Code LMNL6511C1002', ''), ('LMNL6511: small molecule for Inflammatory Bowel Disease', ''), ('LMNL-6511 - Drug Targets, Indications, Patents - Synapse', ''), ('A first-in-human Phase 1 clinical trial assessing LMNL6511', ''), ('OXER1 Antagonist(Liminal BioSciences Ltd.) - Drug Targets, Indications, Patents - Synapse', ''), ('Liminal BioSciences Inc. 6-K exhibit 99.1, filed June 2, 2023', '2023-06-02'), ('CBI 6511 - AdisInsight', '2026-07-24')]\n11 [('Study Detai"
+  },
+  {
+   "step": 8,
+   "t_s": 71.4,
+   "tool": "bash",
+   "intent": "I’ll check China’s trial records for the BGT compounds and verify their first dosing dates against the cutoff.",
+   "command": "python searches.py 12 'BGT-010 clinical phase 1 phase 2 atopic dermatitis before:2026-03-26 enrollment trial registry phase GPR84 BGT-010 AD' 'BGT-004 GPR84 ulcerative colitis before:2026-03-26 clinical trials BGT004 CTR' 'BGT-010 临床 2025 2026 3月 特应性皮炎 II期 招募 登记号 GPR84 BGT-004 I期' '\"GPR84\" therapeutics clinical trials other than BAY BGT GLPG1205 LMNL6511 anti GPR84 antagonist phase 1 disease healthy volunteers GPR84 targeting before:2026-03-26' 'BAY3178275 phase 1 European trial healthy participants GPR84 indication BAY 3178275' ; cat ctd.txt",
+   "returncode": 0,
+   "output_chars": 9822,
+   "output_preview": "16 [('Pharmaceuticals – Development Portfolio Phase I (as of August 4th, 2022)', '2025-10-30'), ('Bayer scraps ph.1-stage hypertension, neuropathic pain drugs', '2026-05-12'), ('Pharmaceuticals – Development Portfolio Phase I (as of August 4th, 2022)', '2024-05-14'), ('Pharmaceuticals – Development Portfolio Phase I (as of August 4th, 2022)', '2023-02-28'), ('BAY-3178275 - Drug Targets, Indications, Patents - Synapse', ''), ('BAY 3178275 for Diabetic peripheral neuropathic pain', ''), ('BAY-3178275 - Drug Targets, Indications, Patents - Synapse', ''), ('BAY 3178275 - AdisInsight - Springer', '"
+  },
+  {
+   "step": 9,
+   "t_s": 71.4,
+   "tool": "bash",
+   "intent": "I’ll read the March 2026 review and receptor records for additional clinical compounds and evidence of agonism versus antagonism.",
+   "command": "cat > pages.py <<'PY'\nfrom pathlib import Path\nfrom bs4 import BeautifulSoup\nimport requests,sys,concurrent.futures as f,json\nurls=sys.argv[1:];\ndef run(v):\n k,u=v.split('=',1)\n try:\n  r=requests.get(u,timeout=22);print(k,r.status_code,r.url,len(r.content));r.raise_for_status()\n  if r.content[:4]==b'%PDF': Path(k+'.pdf').write_bytes(r.content);return\n  text=' '.join(BeautifulSoup(r.content,'html.parser').stripped_strings);Path(k+'.txt').write_text(text)\n except Exception as e: print(str(e)[:200])\nwith f.ThreadPoolExecutor(12) as ex:list(ex.map(run,urls))\nPY\npython - <<'PY'\nimport json\nfor i in [3,6,7,8,11]:\n print(i)\n for n,r in enumerate(json.load(open('web%d.json'%i))['results']):print(n,r['url'],r['snippet'][:250] if i!=8 else r['snippet'][:850])\nPY\npython pages.py review=https://www.sciencedirect.com/science/article/abs/pii/S0223523426000061 review2=https://api.elsevier.com/content/article/pii/S0223523426000061 bashGT='https://www.guidetopharmacology.org/services/targets?name=GPR84' lim=https://liminalbiosciences.com/pipeline/gpr84 lim2=https://www.isrctn.com/ISRCTN96603462\npython - <<'PY'\nimport glob,re\nfor p in ['review.txt','review2.txt','lim2.txt','bashGT.txt']:\n if p in glob.glob('*.txt'):\n  t=open(p).read();print(p,t[:650]); print([(m.group(0),t[max(0,m.start()-50):m.end()+200]) for m in re.finditer(r'clinical trials|phase [12I]|first enrolled',t,re.I)][:20]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "3\n0 https://clinicaltrials.gov/study/NCT04695041 Brief Summary The purpose of this study is to investigate the study drug PBI-4050 to determine the safety, tolerability and concentration profile in the blood when the drug is given to healthy volunteers as multiple doses and different dosing regimen\n1 https://clinicaltrials.gov/study/NCT04068259 Single Ascending Dose Study of PBI-4547 in Healthy Subjects ClinicalTrials.gov ID NCT04068259 Sponsor Liminal BioSciences Ltd. Information provided by Liminal BioSciences Ltd. (Responsible Party) Last Update Posted 2020-12-08 Terminated PK data from \n2 "
+  },
+  {
+   "step": 10,
+   "t_s": 71.4,
+   "tool": "bash",
+   "intent": "I’ll verify the trial phase and indications for diindolylmethane, and whether GPR84 was part of the trial rationale.",
+   "command": "python searches.py 17 'diindolylmethane phase III cervical intraepithelial neoplasia phase III cervical dysplasia clinical DIM prostate before:2026-03-26 randomized phase III' 'before:2026-03-26 3,3 diindolylmethane GPR84 obesity clinical trial colonic delivery date GPR84 human obesity clinical trials agonist GPR84' 'before:2026-03-26 Small-molecule drug discovery targeting orphan GPR84 \"clinical\" DIM GLPG1205 Table DIM clinical trials PBI-4547 ZQ compounds clinical development GPR84' ; vecura lit.search --query 'Small-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84' --size 3; vecura lit.search --query 'diindolylmethane AND (phase III OR phase 3)' --size 12",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "18 [('Study Details | NCT07491835 | Effect of Lower Doses of Colonic Nutrient Supplementation on Appetite Hormo', '2026-03-25'), ('GPR84 in physiology—Many functions in many tissues - Aktar - 2024 - British Journal of Pharmacology - Wil', '2024-05-01'), ('Small-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84 as potential therapeu', '2026-03-05'), ('Decoy bypass for appetite suppression in obese adults: role of synergistic nutrient sensing receptors GPR', '2022-05-01'), ('Study Details | NCT07448519 | Colonic Delivery of DIM and Perilla Oil on Gut Hormones and Food"
+  },
+  {
+   "step": 11,
+   "t_s": 100.2,
+   "tool": "bash",
+   "intent": "I’ll verify the first-in-human and patient-study dates for BGT-004 and LMNL6511, where the phase labels differ across sources.",
+   "command": "python - <<'PY'\nimport json\nfor i,ids in [(7,[0,1,4]),(12,[0,1]),(13,[1]),(14,[0,1,2]),(4,[3]),(19,[0]),(11,[4,5])]:\n for n in ids:\n  r=json.load(open('web%d.json'%i))['results'][n];print(i,n,r['url'],r['snippet'][:3200])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "7 0 https://liminalbiosciences.com/pipeline/gpr84 ## ****Our GPR84 Antagonist Program – Focused on developing a best-in-class, oral GPR84 antagonist for MASH/MAFLD**** Our lead compound is CBI-6511 is a selective, high-potency, small molecule antagonist of the medium-chain fatty acid receptor GPR84 **.** CBI-6511 has a differentiated but complimentary mechanism of action compared to standard of care therapies. In pre-clinical experiments, GPR84 antagonists are active in high fat diet models of MASH/MAFLD with significant reductions in LDL-c and liver steatosis. CBI-6511 has completed a Phase 1"
+  },
+  {
+   "step": 12,
+   "t_s": 100.2,
+   "tool": "bash",
+   "intent": "I’ll check how investigators assigned the receptor agonists in the obesity studies and which populations received them.",
+   "command": "python - <<'PY'\nimport json\nfor file in ['cta.json','ctd.json','ctb.json','ctc.json']:\n for s in json.load(open(file)):\n  p=s['protocolSection'];n=p['identificationModule']['nctId'];\n  if n in ['NCT07448519','NCT07491835','NCT04292236','NCT05349435','NCT03184584','NCT04068259','NCT02483624','NCT02955888']:\n   print(n,p['statusModule'].get('studyFirstPostDateStruct'),p['designModule']['enrollmentInfo'],p['statusModule'].get('whyStopped'),p['descriptionModule']['briefSummary'][:2300]); print(str(p['armsInterventionsModule'].get('interventions'))[:1600])\nPY\npython searches.py 20 'GPR84 lauric acid human colonic delivery agonist which receptor investigated in humans lauric acid GPR84 FFA1 obese GPR84 Peiris' 'GPR84 agonist dietary drug capric acid caprylic acid clinical GPR84 mechanistically human trial lipid sensing agonists GPR84 obesity trial exclude lauric acid FFA1 FFA4' 'clinical-stage GPR84 inhibitor China GPR84拮抗剂 临床 2025 BGT-004 其他 药物 GPR84 临床试验 GPR84 agonist other company GLPG PBI' ",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "NCT07491835 {'date': '2026-03-25', 'type': 'ACTUAL'} {'count': 16, 'type': 'ACTUAL'} None Here are both updated sections:\n\nBrief Summary:\n\nThe goal of this clinical trial is to learn if two different doses of dietary supplements delivered to the lower gut can reduce appetite and food intake in obese adults (men and women aged 18-60 with a BMI of 30-40 kg/m²). The main questions it aims to answer are:\n\nDoes the dose of DIM and Perilla oil delivered to the colon affect circulating levels of appetite-suppressing hormones (PYY, GLP-1, ghrelin, GIP and 5-HT)? Does the dose of DIM and Perilla oil de"
+  },
+  {
+   "step": 13,
+   "t_s": 100.2,
+   "tool": "bash",
+   "intent": "I’ll verify PBI-4547’s receptor action and intended indication, and look for human studies of fezagepras outside the US registry.",
+   "command": "python searches.py 23 'PBI-4547 GPR84 antagonist phase 1 clinical NASH fibrosis terminated indication mechanism agonist GPR84 before:2026-03-26' 'PBI-4050 chronic kidney disease clinical trial patients actual clinical trial chronic kidney disease not phase2 planned acute kidney injury PBI 4050 phase 1 Canada' 'before:2026-03-26 Fezagepras setogepram PBI-4050 clinical trials hypertriglyceridemia hyperammonemia chronic kidney transplant sickle clinical trial indications respiratory UK fibrosis' '\"GPR84\" phase I ligand clinical trial oral embelin patients clinical trials treatment before:2026-03-26 embelin anthelminthic embelin human trial phase' '\"GPR84\" clinical trial PBI-4425 PBI-4419 PBI-4676 CpdA phase 1 GPR84 drugs other development code' ",
+   "returncode": 0,
+   "output_chars": 4162,
+   "output_preview": "26 [('GPR84 in physiology—Many functions in many tissues - Aktar - 2024 - British Journal of Pharmacology - Wil', '2024-05-01'), ('Therapeutic validation of an orphan G protein‐coupled receptor: The case of GPR84 - Marsango - 2022 - Bri', '2022-07-01'), ('Small-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84 as potential therapeu', '2026-03-05'), ('Discovery of 9-Cyclopropylethynyl-2-((S)-1-[1,4]dioxan-2-ylmethoxy)-6,7-dihydropyrimido[6,1-a]isoquinolin', '2020-09-09'), ('GPR84 - Drugs, Indications, Patents - Patsnap Synapse', ''), ('GLPG1205, a GPR84 Modulator: Sa"
+  },
+  {
+   "step": 14,
+   "t_s": 122.4,
+   "tool": "bash",
+   "intent": "I’ll verify whether lauric acid itself was given to participants as a GPR84 agonist or only used in lab experiments.",
+   "command": "python - <<'PY'\nimport json\nfor f,n in [(20,0),(20,1),(21,1),(22,0),(24,0),(23,1),(23,6),(13,1),(14,0),(14,1),(12,1),(8,1)]:\n r=json.load(open(f'web{f}.json'))['results'][n];print(f,n,r['url'],r['snippet'][:1250])\nfor s in json.load(open('ctd.json')):\n p=s['protocolSection'];\n if p['identificationModule']['nctId']=='NCT04292236':print(p['descriptionModule'],p['armsInterventionsModule'])\nPY\nvecura lit.search --query 'Decoy bypass appetite suppression obese GPR84' --size 4 ; vecura lit.search --query 'GPR84 AND lauric acid AND human' --size 12 | head -c 2800",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "20 0 https://gut.bmj.com/content/71/5/928 We hypothesised that colonic delivery of endogenous GPR184 and GPR124 agonists would reduce food intake and increase circulating levels of PYY and GLP-1. The predefined primary outcome was change in calorific intake, and secondary outcomes included changes in levels of circulating hormones, PYY, GLP-1 and ghrelin. Men and women aged 18–60 years with a body mass index (BMI) of 30–40 kg/m ² were invited to participate. Potential subjects were excluded if they had previous gastrointestinal surgery, major health problems and/or were taking medication for t"
+  },
+  {
+   "step": 15,
+   "t_s": 122.4,
+   "tool": "bash",
+   "intent": "I’ll check for other GPR84 clinical agents, including older compounds whose trial names differ from their pharmacology names.",
+   "command": "python searches.py 28 'GPR84 GPR84 antagonist agonist drugs phase 1 2 clinical trials \"GPR84\" all compounds in clinical pipeline antagonist clinical antagonists LKT 6-OAU' 'GPR84 orphan receptor agonist clinical trials new candidates as of March 2026 oncology fibrosis clinical development clinical agonist prodrug GPCR GPR84 modulators novel before:2026-03-26' 'BAY-3178275 clinical trials healthy volunteers ISRCTN first in human EudraCT BAY 3178275 GPR84 Bayer' 'LMNL6511 LMNL6511C1002 phase 1b 2a 2025 March 2026 trial high BMI Quotient lipids dates healthy volunteers pipeline Phase 1b/2a Liminal clinical trial registered MHRA HRA' 'BGT-004 CTR2026 March 2026 enrollment first patient March phase 1b 2a March 18 2026 CTR mild moderate atopic dermatitis actual BGT-010' ",
+   "returncode": 0,
+   "output_chars": 3328,
+   "output_preview": "30 [('Bayer scraps ph.1-stage hypertension, neuropathic pain drugs', '2026-05-12'), ('Pharmaceuticals – Development Portfolio Phase I (as of August 4th, 2022)', '2026-02-11'), ('Pharmaceuticals – Development Portfolio Phase I (as of August 4th, 2022)', '2025-05-02'), ('Pharmaceuticals – Development Portfolio Phase I (as of August 4th, 2022)', '2025-10-30'), ('Pharmaceuticals – Development Portfolio Phase I (as of August 4th, 2022)', '2024-12-18'), ('Pharmaceuticals – Development Portfolio Phase I (as of August 4th, 2022)', '2025-02-27'), ('Pharmaceuticals – Development Portfolio Phase I (as of"
+  },
+  {
+   "step": 16,
+   "t_s": 155.8,
+   "tool": "bash",
+   "intent": "I’ll check the status of the ING compounds and whether any other named GPR84 ligands had documented human dosing by March 25.",
+   "command": "python searches.py 33 'Innospera ING-006 phase I clinical GPR84 before:2026-03-26 human subjects ING-005 ING-001 ING-004 GPR84 clinical phase sickle cell PBI-4050' 'Embelin administered to humans clinical trial pure embelin patients potassium embelate anthelmintic embelin human clinical study no clinical trial embelin before:2026-03-26' 'GPR84 antagonist drug repurposing GPR84 approved drugs antagonist agonist clinical GPR84 name clofibrate ibuprofen ligands nik drugs before:2026-03-26' 'lauric acid GPR84 Aphaia Aphaia APH-012 GPR84 GPR119 agonist colonic lauric acid phase 2 diabetes obesity phase II DR before:2026-03-26' 'Clinical GPR84 agonist targets trials small molecule GPR84 agonist trial GPR84 antibody cancer clinical trials embelin DIM GPR84 DL175 Annexin FPR2' ",
+   "returncode": 0,
+   "output_chars": 4201,
+   "output_preview": "36 [('Study Details | NCT07008456 | A Study to Investigate the Efficacy and Safety of Two Different Doses of Tw', '2022-11-22'), ('Decoy bypass for appetite suppression in obese adults: role of synergistic nutrient sensing receptors GPR', '2022-05-01'), ('GPR84 in physiology—Many functions in many tissues - Aktar - 2024 - British Journal of Pharmacology - Wil', '2024-05-01'), ('AphaiaPharma – back to balance', '2025-09-23'), ('Aphaia Pharma Publishes Phase 1 and 2 Clinical Data of Oral Formulation – AphaiaPharma', '2025-09-23'), ('Programs – AphaiaPharma', ''), ('GPR84 in physiology—Many funct"
+  },
+  {
+   "step": 17,
+   "t_s": 155.8,
+   "tool": "bash",
+   "intent": "I’ll read the sponsor and registry documents for each newer antagonist, including the discrepancy in CBI-6511’s phase designation.",
+   "command": "python - <<'PY'\nimport json,subprocess\nkvs=[('bayer',4,3),('bgt',12,1),('bgtph',32,0),('zhgov',13,1),('bgt2',32,2),('pbi',23,6),('ckd',24,0),('lmnl',6,4),('adis6511',31,6),('ltrial',31,4),('pain',16,5),('prom',25,1),('kid',24,3),('xgen',28,4),('limpivot',25,6),('reviewfull',6,3)]\nq=[n+'='+json.load(open(f'web{i}.json'))['results'][a]['url'] for n,i,a in kvs];subprocess.run(['python','pages.py',*q]);\nPY\nif test -f bayer.pdf; then pdftotext -layout bayer.pdf bayer.txt; grep -C2 -i 'GPR84' bayer.txt | head -22; fi\npython - <<'PY'\nfrom pathlib import Path\nimport re\nfor n,regex in [('bgt','GPR84'),('bgtph','日期|CTR'),('zhgov','GPR84'),('ltrial','[0-9]{4}'),('limpivot','[Pp]hase'),('lmnl','[Pp]hase'),('pbi','GPR84|NASH|metabolic syndrome'),('prom','[Pp]hase'),('adis6511','[Pp]hase')]:\n p=Path(n+'.txt');\n if p.exists():\n  t=p.read_text(); print(n,[(t[max(0,m.start()-30):m.end()+100]) for m in re.finditer(regex,t)][:10])\nPY",
+   "returncode": 0,
+   "output_chars": 7002,
+   "output_preview": "bayer 403 https://www.bayer.com/sites/default/files/ph-rd-pipeline-2026-02-11-final-update.pdf 9670\n403 Client Error: Forbidden for url: https://www.bayer.com/sites/default/files/ph-rd-pipeline-2026-02-11-final-update.pdf\nlmnl 403 https://liminalbiosciences.com/pipeline 146\n403 Client Error: Forbidden for url: https://liminalbiosciences.com/pipeline\npbi 403 https://www.newswire.ca/news-releases/prometic-reports-first-subject-dosed-in-phase-i-clinical-study-with-single-ascending-doses-of-pbi-4547-813855109.html 5554\n403 Client Error: Forbidden for url: https://www.newswire.ca/news-releases/prom"
+  },
+  {
+   "step": 18,
+   "t_s": 155.8,
+   "tool": "bash",
+   "intent": "I’ll verify the primary pharmacology evidence for GLPG1205 and both PBI compounds, rather than treating all antagonists as negative allosteric modulators.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nimport concurrent.futures as f,json\nqs=['GLPG1205 AND (allosteric OR discovery)','PBI-4547 AND fatty acid mimetic','PBI-4050 AND GPR84 AND (antagonist OR ligand)','diindolylmethane AND allosteric AND GPR84','lauric acid AND diabetes AND glycemia AND Ma[au]','lauric acid AND (phase II OR phase 2) AND diabetes']\ndef r(kv):\n k,q=kv;j=lit.search(q,size=6); open(f'papers{k}.json','w').write(json.dumps(j));print(k,[(a['pmid'],a['title']) for a in j.get('papers',[])][:6])\nwith f.ThreadPoolExecutor(6) as ex: list(ex.map(r,enumerate(qs)))\nPY",
+   "returncode": 0,
+   "output_chars": 2285,
+   "output_preview": "2 [('42263844', 'GPR84 blockade in macrophages mitigates sepsis-induced liver injury via PPARα-driven metabolic reprogramming and M2 polarization.'), ('30093459', 'PBI-4050 Reduces Stellate Cell Activation and Liver Fibrosis through Modulation of Intracellular ATP Levels and the Liver Kinase B1/AMP-Activated Protein Kinase/Mammalian Target of Rapamycin Pathway.'), ('41984933', 'The orphan receptor GPR84 drives inflammation in Buruli ulcer development.'), ('33267584', 'Modulation of the G-Protein-Coupled Receptor 84 (GPR84) by Agonists and Antagonists.'), ('29454750', 'A Newly Discovered Antifi"
+  },
+  {
+   "step": 19,
+   "t_s": 189.4,
+   "tool": "bash",
+   "intent": "I’ll check how the lauric-acid trials were classified and distinguish obesity or diabetes studies from unrelated uses of the ingredient.",
+   "command": "python ct.py e '\"Lauric Acid\" OR \"dodecanoic acid\" OR \"sodium laurate\"'; cat cte.txt | head -90; python - <<'PY'\nimport requests\nr=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pubmed','id':'34083384,29263400,29454750,32728158,32902984,37533166,41534434','retmode':'xml'});open('pharm.xml','w').write(r.text)\nfrom lxml import etree as E\nfor p in E.fromstring(r.content).xpath('//PubmedArticle'):\n print(p.findtext('.//PMID'), ' '.join(''.join(a.itertext()) for a in p.xpath('.//AbstractText'))[:1700],p.xpath('.//ArticleId[@IdType=\"pmc\"]/text()'))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "e 200 \ne 18\n['NCT00843466', ['NA'], 'COMPLETED', {'date': '2007-05'}, 'Compatibility of a Mild, Moisturizing Hand Cleanser for Patients With Mild to Moderate Hand Dermatitis', ['Hand Dermatosis'], ['Mild, moisturizing hand cleanser']]\n['NCT01109381', ['PHASE1', 'PHASE2'], 'TERMINATED', {'date': '2010-05'}, 'Safety and Efficacy Study of a Non-antibiotic Treatment for the Eradication of Helicobacter Pylori', ['Helicobacter Pylori Infection'], ['GT08']]\n['NCT01962844', ['NA'], 'UNKNOWN', {'date': '2012-01'}, 'Coconut Oil in Cardiovascular Disease', ['Chronic Coronary Artery Disease'], ['Coconut O"
+  },
+  {
+   "step": 20,
+   "t_s": 189.4,
+   "tool": "bash",
+   "intent": "I’ll confirm the indications, enrollment and phase labels for the Alström rollover, cystic fibrosis and DIM studies.",
+   "command": "python - <<'PY'\nimport json\nfor n in ['ctb','ctd']:\n for s in sorted(json.load(open(n+'.json')),key=lambda s:s['protocolSection']['identificationModule']['nctId']):\n  p=s['protocolSection'];i=p['identificationModule'];d=p['designModule']; print(i['nctId'],d.get('enrollmentInfo'),i.get('officialTitle'),p['statusModule'].get('whyStopped'))\nPY\npython - <<'PY'\nimport json\nfor n,i in [(8,2),(16,5),(23,1),(23,6),(31,2),(31,5),(33,1),(34,0),(34,3)]:\n a=json.load(open(f'web{n}.json'))['results'][i];print(n,i,a['url'],a['snippet'][:1450]);\nPY\npython - <<'PY'\nfrom pathlib import Path\nfor n,w in [('bgtph','首例'),('bgtph','2026-03-'),('pain','Phase'),('adis6511','16 Oct 2025'),('prom','Highest Development'),('ckd','Phase Ib')]:\n t=Path(n+'.txt').read_text();i=t.find(w); print(n,i, t[max(0,i-80):i+560])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "NCT02538536 {'count': 41, 'type': 'ACTUAL'} A Phase 2, Open-label, Single Arm, Exploratory, Observational Study to Evaluate the Safety and Tolerability of PBI-4050 in Patients With Idiopathic Pulmonary Fibrosis (IPF) None\nNCT02562573 {'count': 24, 'type': 'ACTUAL'} A Phase 2, Single-Arm, Open-Label Study to Evaluate the Safety and Tolerability of PBI-4050 in Type 2 Diabetes Patients With Metabolic Syndrome None\nNCT02739217 {'count': 12, 'type': 'ACTUAL'} A Phase 2, Single-Arm, Open-Label Study to Evaluate the Safety and Tolerability of PBI-4050 and of Its Effects on the Inflammatory, Fibrosis,"
+  },
+  {
+   "step": 21,
+   "t_s": 189.4,
+   "tool": "bash",
+   "intent": "I’ll look for dated primary sources on the metabolic program and for any additional disease cohorts that received fezagepras.",
+   "command": "python searches.py 38 '\"6511\" \"2025\" Liminal Phase 1b/2a September October MASH NAFLD Phase 1b/2a in progress pipeline 2025 metabolics UK 2026 Liminal BioSciences' 'LMNL6511 2025 phase 1b/2a metabolic disease MASH before:2026-03-26 sponsor september clinical 2025 high BMI 6511 trial phase' 'PBI-4050 patients phase 1b diabetic kidney disease renal impairment ProMetic official clinical trials fezagepras tested phase 1b CKD kidney patients 2015 drug 6 kidney' 'PBI-4050 clinical trials enrolled systemic sclerosis scleroderma cystic fibrosis diabetic CKD hypertriglyceridemia pulmonary arterial hypertension phase patient dosing anemia dialysis PBI4050 before:2026-03-26' 'Fezagepras other name setogepram WHO INN PBI-4050 proposed INN reversed setogepram fezagepras before:2026-03-26' ",
+   "returncode": 0,
+   "output_chars": 3301,
+   "output_preview": "38 [('Liminal BioSciences - Selective GPR84 Antagonist', ''), ('Liminal BioSciences - Pipeline', ''), ('ISRCTN - ISRCTN96603462: Phase 1 Trial: Quotient Code QSC303303, Sponsor Code LMNL6511C1002', ''), ('Liminal Biosciences — Whiteford Research Biobase', ''), ('Liminal BioSciences | LinkedIn', '2026-05-26'), ('LMNL 6511 - AdisInsight', ''), ('LMNL6511: small molecule for Inflammatory Bowel Disease', ''), ('LMNL-6511 Drug Asset Due Diligence Report 2026', '2026-09-18')]\n40 [('https://www.pharmaceutical-business-review.com/news/prometic-completes-phase-ib-trial-of-pbi-4050-in-ckd-', '2015-03-20"
+  },
+  {
+   "step": 22,
+   "t_s": 218.3,
+   "tool": "bash",
+   "intent": "I’ll check which lauric-acid studies tested metabolic effects and whether any used a numbered phase.",
+   "command": "python - <<'PY'\nimport json\nfrom vecura import lit\nfor q in ['Ma[au] AND (lauric acid OR dodecanoic acid) AND (diabetes OR glycaemia)','(lauric acid OR laurate) AND release AND diabetes AND Subjects','(diindolylmethane OR di-indolylmethane) AND (benign prostatic hyperplasia OR vulvar OR endometrial OR endometriosis OR mastalgia) AND (trial OR patients)']:\n a=lit.search(q,size=15);print(q,[(i['pmid'],i['title']) for i in a.get('papers',[])])\nPY\npython searches.py 43 'before:2026-03-26 Ma Feltrin lauric acid ileocolonic release lauric acid glycaemia type 2 diabetes study clinical phase Lipidate GPR84' 'before:2026-03-26 GPR84 lauric acid trial diabetes lauric acid phase 1 2 3 ileocolonic lauric acid phase ACTRN Peiris' 'before:2026-03-26 capric acid decanoic acid decoy bypass GPR84 clinical trial GPR84 medium chain human subjects specific receptor capric (not lauric)' ",
+   "returncode": 0,
+   "output_chars": 4413,
+   "output_preview": "Ma[au] AND (lauric acid OR dodecanoic acid) AND (diabetes OR glycaemia) [('41264657', 'Dietary fiber inulin mitigates peripheral neuropathy in different stages of diabetes via modulating gut microbiota and metabolites in db/db mice.'), ('33105887', 'Lauric Acid versus Palmitic Acid: Effects on Adipose Tissue Inflammation, Insulin Resistance, and Non-Alcoholic Fatty Liver Disease in Obesity.'), ('34192303', 'Serum concentrations of SFAs and CDKAL1 single-nucleotide polymorphism rs7747752 are related to an increased risk of gestational diabetes mellitus.'), ('23471488', 'A randomised trial of en"
+  },
+  {
+   "step": 23,
+   "t_s": 218.3,
+   "tool": "bash",
+   "intent": "I’ll check primary documents for GPR84 binding mode, official compound names, and the most advanced phase that enrolled participants.",
+   "command": "python - <<'PY'\nimport sys,json\nfrom pathlib import Path\nfrom lxml import etree as E\nfor p in E.parse('pharm.xml').xpath('//PubmedArticle'):\n id=p.findtext('.//PMID');\n if id in ['29263400','29454750','34083384']:print(id,' '.join(''.join(a.itertext()) for a in p.xpath('.//AbstractText')),p.xpath('PubmedData/ArticleIdList/ArticleId[@IdType=\"pmc\"]/text()'))\nfor n,i in [(40,4),(33,0),(33,5),(28,5),(34,0),(23,6),(39,5),(42,0),(42,1)]:\n a=json.load(open(f'web{n}.json'))['results'][i];print(n,i,a['url'],a['snippet'][:1300]);\nPY\npython - <<'PY'\nimport requests,concurrent.futures as f\nfrom bs4 import BeautifulSoup\nfrom pathlib import Path\nurls={'limwww':'https://www.liminalbiosciences.com/pipeline/gpr84','limwwwa':'https://www.liminalbiosciences.com/pipeline','limca':'https://liminalbiosciences.com/pipeline/','isrxml':'https://www.isrctn.com/api/trial/ISRCTN96603462','bayerpdf':'https://www.bayer.com/sites/default/files/ph-rd-pipeline-2025-10-30-final.pdf','gutfull':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC9014183/unicode','trialwho':'https://trialsearch.who.int/Trial2.aspx?TrialID=ISRCTN96603462'}\ndef run(it):\n k,u=it;r=requests.get(u,timeout=15);print(k,r.status_code,r.url,len(r.content),r.content[:75]);\n if r.ok:\n  if r.content[:4]==b'%PDF': Path(k+'.pdf').write_bytes(r.content)\n  else: Path(k+'.txt').write_text(' '.join(BeautifulSoup(r.content,'html.parser').stripped_strings))\nwith f.ThreadPoolExecutor(8) as ex:\n for v in ex.map(run,urls.items()):pass\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "34083384 Colonic enteroendocrine cells (EECs) store and release potent anorectic hormones that are key regulators of satiety. EECs express multiple nutrient sensing receptors, particularly for medium-chain fatty acids (MCFAs): GPR84 and FFAR4. Here we show a non-surgical approach with targeted colonic delivery of MCFA, which induces EEC and neuronal activation leading to anorectic effects. A randomised, double-blind, placebo-controlled, cross-over study was performed in obese adults given combined GPR84 and FFAR4 agonists in colonic release capsules before meals. We measured serum hormones, en"
+  },
+  {
+   "step": 24,
+   "t_s": 218.3,
+   "tool": "bash",
+   "intent": "I’ll verify other clinical uses of DIM and how broadly its non-GPR84 indications should be reported.",
+   "command": "python searches.py 46 'diindolylmethane phase 3 clinical trial prostate intraepithelial neoplasia benign prostatic hyperplasia mastalgia registered clinical trial diindolylmethane before:2026-03-26' 'diindolylmethane human clinical trials indications endometrial hyperplasia vulvar intraepithelial neoplasia vaginal intraepithelial neoplasia phase III diindolylmethane before:2026-03-26' 'diindolylmethane human double blind phase III randomized premenstrual mastalgia benign mammary dysplasia indinol forto trial before:2026-03-26' 'Diindolylmethane clinical studies phase III GPR84 2026 Table 1 clinical indications PBI-4050 fezagepras other names drug trials table PBI-4547 human (NCT)' ",
+   "returncode": 0,
+   "output_chars": 3800,
+   "output_preview": "49 [('Small-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84 as potential therapeu', '2026-03-05'), ('Small-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84 as potential therapeu', '2026-03-05'), ('Study Details | NCT04068259 | Single Ascending Dose Study of PBI-4547 in Healthy Subjects | ClinicalTrial', '2020-12-07'), ('Phase 2 clinical trial of PBI-4050 in patients with idiopathic pulmonary fibrosis - PMC', '2019-03-19'), ('Setogepram - Drug Targets, Indications, Patents - Patsnap Synapse', ''), ('EudraCT Number 2015-001625-16 - Clini"
+  },
+  {
+   "step": 25,
+   "t_s": 245.8,
+   "tool": "bash",
+   "intent": "I’ll confirm which ingredients were actually dosed in the nutrient trial and whether the GPR84-related studies had a phase designation.",
+   "command": "python - <<'PY'\nimport requests,json\nfrom lxml import etree as E\nu='https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC8995825/unicode';r=requests.get(u); print(r.status_code)\nif r.ok:\n for p in r.json()[0]['documents'][0]['passages']:\n  t=p['text'];\n  if any(a in t.lower() for a in ['lauric','dodec','perilla','capsules contained']):print(t[:2150])\nr=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pubmed','id':'23471488,30001982','retmode':'xml'}); \nfor p in E.fromstring(r.content).xpath('//PubmedArticle'):\n print(p.findtext('.//PMID'),' '.join(''.join(a.itertext()) for a in p.xpath('.//AbstractText'))[:2000]);\nfor s in json.load(open('cte.json')):\n p=s['protocolSection'];\n if p['identificationModule']['nctId']=='NCT01109381':print(p['armsInterventionsModule'],p['descriptionModule'],p['designModule']['enrollmentInfo'])\nPY",
+   "returncode": 0,
+   "output_chars": 9731,
+   "output_preview": "200\nActive capsules contained a total of 500 mg 3′3 diindolylmethane (DIM) (250 mg, Olympian Labs), 2100 mg alpha linolenic acid (ALA) contained within perilla oil (500 mg, 90 LiCaps, Fairvital) and 2400 mg lauric acid (LA) (Sigma Aldrich). Note: DIM (10 mM) and ALA (100 mM) both stimulated human ex vivo colonic tissue in Ussing chambers leading to activation of pERK and pCaMKII pathways, respectively (data not shown). Visually identical placebo capsules were filled with methylcellulose (Sigma). All capsules were coated with Phloral (Intract Pharma Ltd, UK) to ensure capsule delivery and disin"
+  },
+  {
+   "step": 26,
+   "t_s": 245.8,
+   "tool": "bash",
+   "intent": "I’ll cross-check the Phase II/III Alström label with the European protocol and verify the latest dated evidence for the other phase assignments.",
+   "command": "python - <<'PY'\nimport json\nfor i,n in [(25,0),(25,4),(31,1),(31,0),(31,2),(32,1),(28,5),(33,7),(11,5),(49,0),(49,1),(43,1),(6,4)]:\n a=json.load(open(f'web{i}.json'))['results'][n];print(i,n,a['url'],a['snippet'][:1150]);\nPY\npython searches.py 50 'NCT03184584 Alstrom phase 2/3 phase 2 phase EU phase II phase III PBI 4050 rollover EudraCT Alstrom protocol phase 3' 'CBI-6511 LMNL6511C1002 phase 1 2025 high BMI atorvastatin date clinical trial UK QSC303303 scientific title HRA clinical phase lipid volunteers' 'BAY3178275 phase I diabetic neuropathic pain Bayer 3178275 healthy volunteers UK Germany first-in-human clinical trials study report dates'",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "25 0 https://www.clinicaltrialsregister.eu/ctr-search/trial/2015-001625-16/results Phase 1 trials conducted solely on adults and that are not part of an agreed paediatric investigation plan (PIP) are not publicly available (see [Frequently Asked Questions ).](eudract.ema.europa.eu/docs/guidance/EudraCT%20FAQ_for%20publication.pdf) **Examples:** Cancer AND drug name. Pneumonia AND sponsor name. [How to search [pdf]](clinicaltrialsregister.eu/doc/How_to_Search_EU_CTR.pdf#zoom=100,0,0) |**Advanced Search:** |Search tools | | --- | --- | [< Back to search results]() [Download PDF](clinicaltrialsre"
+  },
+  {
+   "step": 27,
+   "t_s": 245.8,
+   "tool": "bash",
+   "intent": "I’ll verify which additional DIM studies enrolled patients, so a withdrawn protocol isn’t reported as a tested indication.",
+   "command": "python - <<'PY'\nimport json\nfor s in json.load(open('ctd.json')):\n p=s['protocolSection'];n=p['identificationModule']['nctId'];\n if n in ['NCT03152097','NCT02525159','NCT00591305','NCT01846364','NCT02483624','NCT01391689']:\n  print(n,p['descriptionModule']['briefSummary'][:1400],p['designModule']['enrollmentInfo'])\nPY\npython - <<'PY'\nimport json\nfor n,i in [(23,6),(23,1),(8,1),(15,1),(14,1),(33,5),(34,0)]:\n a=json.load(open(f'web{n}.json'))['results'][i];print(n,a['url'],a['snippet'][:1600]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "NCT00591305 This study will determine efficacy of a new and combined treatment of laryngeal recurrent respiratory papillomatosis (RRP), by using a 585 nm pulsed dye laser (PDL) and a dietary supplement, diindolylmethane (DIM). We will compare this new treatment with PDL-only, in a total of 30 children (15 of each treatment), to determine whether this combined treatment would be effective and safe in preventing the RRP recurrence. This is the first study to combine PDL technique with DIM, to develop a new, voice-preserving and long-term effective method of managing laryngeal RRP in children. {'"
+  },
+  {
+   "step": 28,
+   "t_s": 288.3,
+   "tool": "bash",
+   "intent": "I’ll check whether Bayer’s specific volunteer study used BAY 3178275, rather than another neuropathic-pain candidate.",
+   "command": "python - <<'PY'\nimport json\nfor n,i in [(52,1),(50,2),(50,4),(50,5),(50,7),(46,1),(51,2),(46,0),(38,5)]:\n a=json.load(open(f'web{n}.json'))['results'][i];print(n,i,a['url'],a['snippet'][:1400]);\nPY\npython - <<'PY'\nimport json,subprocess\nkvs=[('bayertrial',52,1),('europh',50,2),('bgtF',14,1),('gisr',51,2),('pbiSEC',23,1),('sponsorG',19,2),('limsec',6,6),('limsgos',31,2),('dimpro',46,1),('senf',8,7)]\nsubprocess.run(['python','pages.py',*[n+'='+json.load(open(f'web{i}.json'))['results'][a]['url'] for n,i,a in kvs]])\nPY\npython - <<'PY'\nimport re\nfrom pathlib import Path\nfor f,w in [('bayertrial','BAY.{0,12}[0-9]{5,}'),('europh','Phase |E\\.7\\.3|E\\.7\\.2'),('pbiSEC','PBI-4547 is designed'),('sponsorG','ulcerative colitis'),('limsgos','high BMI|Phase 1b'),('gisr','Registration date|2025-')]:\n if Path(f+'.txt').exists():\n  t=Path(f+'.txt').read_text();print(f, [t[max(0,m.start()-30):m.end()+110] for m in re.finditer(w,t,re.I)][:5])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "52 1 https://clinicaltrials.bayer.com/study/21822 # Diabetic neuropathic pain, Healthy volunteers Bayer Identifier: _info_ A unique number for a trial given by Bayer. 21822 ClinicalTrials.gov Identifier: _info_ A unique number for a trial given by United States government. [NCT05563454](clinicaltrials.gov/study/NCT05563454?rank=1) EudraCT Number: _info_ A unique reference for a trial given by European medical agency. Not Available ... ## Trial summary Enrollment Goal _info_ The overall number of participants needed for a trial. 24 Trial Dates _info_ Trial dates are when the trial starts and en"
+  },
+  {
+   "step": 29,
+   "t_s": 288.3,
+   "tool": "bash",
+   "intent": "I’ll verify whether any Phase III studies of lauric acid were actually trials of the molecule, rather than trials of other drugs that merely mention it.",
+   "command": "python searches.py 53 '\"lauric acid\" \"phase III\" clinical trial agent lauric acid vaginal laurate lauric acid therapy acne phase 3 monoester not glycerol monolaurate before:2026-03-26' '\"lauric acid\" GPR84 clinical ACTRN12612000600842 phase designation phase 1/phase 2 glycaemia patients Australia' '\"lauric acid\" gastroretentive lauric acid H pylori phase 2 GT08 specific phase 1/2 Helicobacter study patients' 'before:2026-03-26 BAY 3178275 first in human antibody therapeutic Bayer clinical trial phase EU 3178275 UK BAY-3178275 healthy Bayer single dose healthy regulatory early pain' ",
+   "returncode": 0,
+   "output_chars": 3136,
+   "output_preview": "55 [('https://clinicaltrials.gov/api/v2/studies?query.term=Helicobacter%20pylori&filter.overallStatus=TERMINATE', ''), ('Safety and Efficacy Study of a Non-antibiotic Treatment for the Eradication of Helicobacter Pylori', ''), ('GT08 in Helicobacter Pylori Infection - Clinical Trials Registry - ICH GCP', '2010-04-20'), ('Gastroretentive drug delivery systems for the treatment of Helicobacter pylori - PMC', '2014-07-28'), ('Use of lauric acid or a monoglyceride of a C8-C16 fatty acid for inhibiting Helicobacter — European Paten', '2010-04-29'), ('Susceptibility of Helicobacter pylori to bacteri"
+  },
+  {
+   "step": 30,
+   "t_s": 328.4,
+   "tool": "bash",
+   "intent": "I’ll confirm the exact EU rollover phase, check Bayer’s candidate against its study ID, and verify the public trial links for the table.",
+   "command": "python pages.py rollover=https://www.clinicaltrialsregister.eu/ctr-search/trial/2016-004823-21/GB; python - <<'PY'\nfrom pathlib import Path\nimport re,json,requests\nx=Path('rollover.txt').read_text();print(re.search(r'E\\.7\\.2 Therapeutic exploratory \\(Phase II\\).{0,130}',x).group()); j=requests.get('https://clinicaltrials.gov/api/v2/studies/NCT05563454').json()['protocolSection'];print(j['identificationModule'],j['armsInterventionsModule']['interventions'][:2]);\nfor i,n in [(53,7),(53,5),(56,4),(56,5),(28,5),(43,1),(16,5)]:\n a=json.load(open(f'web{i}.json'))['results'][n];print(i,n,a['url'],a['snippet'][:1050]);\nPY\npython - <<'PY'\nfrom vecura import lit\nr=lit.search('GLPG1205 AND (colitis OR PINTA)');print([(a['pmid'],a['title']) for a in r['papers']]);\nPY",
+   "returncode": 0,
+   "output_chars": 8631,
+   "output_preview": "rollover 200 https://www.clinicaltrialsregister.eu/ctr-search/trial/2016-004823-21/GB 55227\nE.7.2 Therapeutic exploratory (Phase II) Yes E.7.3 Therapeutic confirmatory (Phase III) No E.7.4 Therapeutic use (Phase IV) No E.8 Design of the trial E.8.1 Controlled No\n{'nctId': 'NCT05563454', 'orgStudyIdInfo': {'id': '21822'}, 'organization': {'fullName': 'Bayer', 'class': 'INDUSTRY'}, 'briefTitle': 'A Study to Learn How Safe the Study Treatment BAY2395840 is, How it Affects the Body and How it Moves Into, Through, and Out of the Body if Given in Single and in Repetitive Doses to Japanese Healthy Ma"
+  },
+  {
+   "step": 31,
+   "t_s": 328.4,
+   "tool": "bash",
+   "intent": "I’ll check the diabetes nutrient-study registration and look for a reliable, compact source for the DIM indications.",
+   "command": "python searches.py 57 '\"ACTRN12612000600842\" phase clinical trial enteric-coated nutrient pellets phase Australia registry phase not applicable lauric acid' 'DIM clinical trials indications thyroid prostate breast cervical cancer laryngeal papilloma lupus endometriosis DIM compound indications clinical evidence Table DIM review human prostate intraepithelial neoplasia before:2026-03-26' 'GPR84 PBI-4050 clinical trials chronic kidney disease type 2 diabetes cystic fibrosis Alström IPF summary phase 2 2020 2021 GPR84 inhibitor clinical trials indications chronic kidney' 'before:2026-03-26 Bayer GPR84 diabetic neuropathic pain phase 1 completed BAY 3178275 external report news 2024 2025' 'jRCT lauric acid phase III S6G5T-3 is lauric acid? composition topical acne tetracycline or sodium lauryl before:2026-03-26' ",
+   "returncode": 0,
+   "output_chars": 4152,
+   "output_preview": "57 [('A randomised trial of enteric-coated nutrient pellets to stimulate gastrointestinal peptide release and l', '2013-06-01'), ('A randomised trial of enteric-coated nutrient pellets to stimulate gastrointestinal peptide release and l', ''), ('US20120040048A1 - Composition and Method for Control of Diabetes', '2012-02-16'), ('Understanding trial registration: requirements and definitions', ''), ('Effects of Duodenal Infusion of Lauric Acid and L-Tryptophan, Alone and Combined, on Fasting Glucose, Ins', '2019-11-07'), ('A randomised trial of enteric-coated nutrient pellets to ...', ''), ('API"
+  },
+  {
+   "step": 32,
+   "t_s": 365.1,
+   "tool": "bash",
+   "intent": "I’ll check the grouped registry links for DIM and fezagepras so the listed indications can be traced back to the individual trials.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as f\nqs=['Diindolylmethane','PBI-4050','GLPG1205'];\ndef fn(q):\n r=requests.get('https://clinicaltrials.gov/api/v2/studies',params={'query.intr':q,'pageSize':100,'filter.advanced':'AREA[StudyFirstPostDate]RANGE[MIN, 2026-03-25]','fields':'NCTId,BriefTitle,Phase,Condition,InterventionName'});j=r.json();print(q,[s['protocolSection']['identificationModule']['nctId'] for s in j.get('studies',[])]);print(requests.Request('GET','https://clinicaltrials.gov/search',params={'intr':q}).prepare().url)\nwith f.ThreadPoolExecutor(3) as ex:list(ex.map(fn,qs))\nPY\npython - <<'PY'\nimport json,subprocess\nkvs=[('bayadis',56,4),('dimrev',58,0),('dimrev2',58,1)];subprocess.run(['python','pages.py',*[n+'='+json.load(open(f'web{i}.json'))['results'][a]['url'] for n,i,a in kvs]])\nPY",
+   "returncode": 0,
+   "output_chars": 1088,
+   "output_preview": "PBI-4050 ['NCT02562573', 'NCT02538536', 'NCT02955888', 'NCT03081598', 'NCT05349435', 'NCT04695041', 'NCT02739217', 'NCT03637049', 'NCT03184584']\nhttps://clinicaltrials.gov/search?intr=PBI-4050\nDiindolylmethane ['NCT00591305', 'NCT03802721', 'NCT01022333', 'NCT00462813', 'NCT00784394', 'NCT02197000', 'NCT07195994', 'NCT00450229', 'NCT02483624', 'NCT00305747', 'NCT02525159', 'NCT07491835', 'NCT01612910', 'NCT03152097', 'NCT00392652', 'NCT00888654', 'NCT00212381', 'NCT06535698', 'NCT01391689', 'NCT04292236', 'NCT01846364']\nhttps://clinicaltrials.gov/search?intr=Diindolylmethane\nGLPG1205 ['NCT0372"
+  },
+  {
+   "step": 33,
+   "t_s": 365.1,
+   "tool": "bash",
+   "intent": "I’ll make one final check of the metabolic liver indications and trial populations so the table doesn’t imply efficacy testing in patients when only volunteers were dosed.",
+   "command": "python - <<'PY'\nimport json\nfor n,i in [(51,0),(28,3),(39,5),(23,1),(23,6),(40,4)]:\n a=json.load(open(f'web{n}.json'))['results'][i];print(n,i,a['url'],a['snippet'][:2100]);\nPY\npython - <<'PY'\nimport json\nfor s in json.load(open('ctb.json')):\n p=s['protocolSection'];n=p['identificationModule']['nctId'];\n if n=='NCT05349435':print('hyperammonemia target', p['conditionsModule'], p['eligibilityModule'].get('healthyVolunteers'))\nPY",
+   "returncode": 0,
+   "output_chars": 6109,
+   "output_preview": "51 0 https://www.isrctn.com/ISRCTN96603462 Phase 1 Trial: Quotient Code QSC303303, Sponsor Code LMNL6511C1002 Export as PDF Share on Facebook Share on X, the site formerly known as Twitter Share on LinkedIn Editorial view * ISRCTN | ISRCTN96603462 * DOI | doi.org/10.1186/ISRCTN96603462 * ClinicalTrials.gov (NCT) | Nil known * Clinical Trials Information System (CTIS) | Nil known * Integrated Research Application System (IRAS) | 1011852 * Protocol serial number | Quotient Code QSC303303, Sponsor Code LMNL6511C1002 * Sponsor | Liminal BioSciences Limited * Funder | Liminal BioSciences Limited Su"
+  },
+  {
+   "step": 34,
+   "t_s": 412.0,
+   "tool": "bash",
+   "intent": "I’ll check the final alphabetical list for duplicate aliases and confirm the phase evidence for each entry.",
+   "command": "python - <<'PY'\nimport json\nfrom pathlib import Path\nentries={'Lauric acid':['NCT04292236','NCT01109381'],'Diindolylmethane':['NCT00212381','NCT07491835'],'Fezagepras':['NCT03184584'],'GLPG1205':['NCT02337608','NCT03725852'],'PBI-4547':['NCT04068259'],'CBI-6511':['ISRCTN96603462'],'BGT-004':['CTR20254418','CTR20261027'],'BAY 3178275':['Bayer February 11 2026 portfolio']};print(len(entries),'distinct compounds');print(sorted(entries));db={s['protocolSection']['identificationModule']['nctId']:s['protocolSection'] for f in ['cta','ctb','ctc','ctd','cte'] for s in json.load(open(f+'.json'))};\nfor k,v in sorted(entries.items()):print(k,[(s,db[s]['designModule'].get('phases'), db[s]['statusModule'].get('studyFirstPostDateStruct',{}).get('date')) if s in db else s for s in v]);\nfor fn,reg in [('bayadis.txt','31 Mar 2024'),('adis6511.txt','16 Oct 2025'),('bgtF.txt','第一例入组时间'),('bgtph.txt','第一例入组时间'),('rollover.txt','E.7.2 Therapeutic exploratory')]:\n t=Path(fn).read_text();i=t.find(reg);print(fn,t[i:i+190]);\nPY",
+   "returncode": 0,
+   "output_chars": 1680,
+   "output_preview": "8 distinct compounds\n['BAY 3178275', 'BGT-004', 'CBI-6511', 'Diindolylmethane', 'Fezagepras', 'GLPG1205', 'Lauric acid', 'PBI-4547']\nBAY 3178275 ['Bayer February 11 2026 portfolio']\nBGT-004 ['CTR20254418', 'CTR20261027']\nCBI-6511 ['ISRCTN96603462']\nDiindolylmethane [('NCT00212381', ['PHASE3'], '2005-09-21'), ('NCT07491835', ['NA'], '2026-03-25')]\nFezagepras [('NCT03184584', ['PHASE2', 'PHASE3'], '2017-06-12')]\nGLPG1205 [('NCT02337608', ['PHASE2'], '2015-01-13'), ('NCT03725852', ['PHASE2'], '2018-10-31')]\nLauric acid [('NCT04292236', ['NA'], '2020-03-03'), ('NCT01109381', ['PHASE1', 'PHASE2'], "
+  }
+ ],
+ "n_steps": 34,
+ "final_answer": "I found **eight distinct compounds with documented GPR84 activity that had been administered in human trials by March 25, 2026**. The table distinguishes the highest phase reached by the **compound** from the phase of a trial specifically testing a **GPR84-based mechanism**. That distinction matters particularly for diindolylmethane and lauric acid.\n\n| Compound name | Bioactivity against GPR84 | Indication(s) investigated | Most advanced phase reached by cutoff |\n|---|---|---|---|\n| **BAY 3178275** | Antagonist | Diabetic peripheral neuropathic pain program. [1](https://www.bayer.com/sites/default/files/ph-rd-pipeline-2026-02-11-final-update.pdf) | **Phase 1** |\n| **BGT-004** (**BGT-010** is the topical formulation) | Antagonist | Atopic dermatitis; the initial cream study dosed healthy volunteers. The oral formulation had clearance for ulcerative-colitis research, but that was not the trial that established human dosing by the cutoff. [2](https://bydrug.pharmcube.com/news/detail/a045a436df1b2f5ac4eeba98dec3ba51) | **Phase 1.** The Phase 1b/2a dermatitis study was registered in March, but its first patient enrolled on **April 8, 2026**, after the cutoff. [3](https://www.pharnexcloud.com/data/lcsy_9cbe860d659050e0cc144105e451ec9f.html) |\n| **CBI-6511** (**LMNL6511**) | Selective antagonist | Metabolic dysfunction-associated steatohepatitis (**MASH**) development program. The clinical study evaluated serum lipids in otherwise healthy volunteers with high BMI, not efficacy in patients with confirmed MASH. [4](https://liminalbiosciences.com/pipeline/gpr84) | **Phase 1b/2a** by the sponsor’s designation; Phase 1/2 development was documented in October 2025. The public UK registration calls the study Phase 1. [5](https://adisinsight.springer.com/drugs/800071984) [6](https://www.isrctn.com/ISRCTN96603462) |\n| **Diindolylmethane** (**3,3′-diindolylmethane; DIM**) | Allosteric agonist; also positively modulates fatty-acid agonism. [7](https://pubmed.ncbi.nlm.nih.gov/29263400/) | **GPR84-directed:** appetite and food intake in adults with obesity. Other trials included cervical dysplasia, breast cancer and breast-cancer risk biomarkers, prostate cancer, proliferative thyroid disease, systemic lupus erythematosus, and recurrent laryngeal papillomatosis. [8](https://clinicaltrials.gov/study/NCT07491835) [9](https://clinicaltrials.gov/search?intr=Diindolylmethane) | **Phase 3** for cervical dysplasia. The GPR84-directed obesity trial was **unphased**, not Phase 3. [10](https://clinicaltrials.gov/study/NCT00212381) [8](https://clinicaltrials.gov/study/NCT07491835) |\n| **Fezagepras** (**PBI-4050; setogepram**) | Antagonist at GPR84; **agonist** at GPR40/FFAR1. [11](https://www.guidetoimmunopharmacology.org/GRAC/LigandDisplayForward?ligandId=10043&tab=summary) | Alström syndrome; idiopathic pulmonary fibrosis; type 2 diabetes with metabolic syndrome; cystic fibrosis with abnormal glucose tolerance; chronic kidney disease. A hyperammonemia program also dosed healthy volunteers. [12](https://clinicaltrials.gov/search?intr=PBI-4050) [13](https://www.pharmaceutical-business-review.com/news/prometic-completes-phase-ib-trial-of-pbi-4050-in-ckd-patients-200315-4536748) | **Phase 2/3** in ClinicalTrials.gov for the Alström rollover. The EU record classifies that same study as **exploratory Phase 2**, not confirmatory Phase 3. [14](https://clinicaltrials.gov/study/NCT03184584) [15](https://www.clinicaltrialsregister.eu/ctr-search/trial/2016-004823-21/GB) |\n| **GLPG1205** | Selective **negative allosteric modulator (NAM)**; functional antagonist. [16](https://pubmed.ncbi.nlm.nih.gov/32902984/) | Active ulcerative colitis and idiopathic pulmonary fibrosis; both were studied in patients. [17](https://clinicaltrials.gov/search?intr=GLPG1205) | **Phase 2** in both indications. [17](https://clinicaltrials.gov/search?intr=GLPG1205) |\n| **Lauric acid** (**dodecanoic acid**) | Medium-chain fatty-acid agonist | **GPR84-directed:** appetite and food intake in obesity, given with DIM and perilla oil. Also tested for postprandial glycemic control in type 2 diabetes and, separately, as an antimicrobial in an *H. pylori* regimen. [18](https://pmc.ncbi.nlm.nih.gov/articles/PMC8995825/) [19](https://pubmed.ncbi.nlm.nih.gov/23471488/) [20](https://clinicaltrials.gov/study/NCT01109381) | **Phase 1/2** for the *H. pylori* combination; the GPR84-directed obesity study was **unphased**. [20](https://clinicaltrials.gov/study/NCT01109381) [21](https://clinicaltrials.gov/study/NCT04292236) |\n| **PBI-4547** | Antagonist at GPR84; agonist at GPR40/FFAR1 and GPR120/FFAR4. [22](https://pubmed.ncbi.nlm.nih.gov/32728158/) | Fatty liver disease, particularly MASH/NASH, was the intended indication. The human trial tested safety and pharmacokinetics in healthy volunteers, not efficacy in patients with liver disease. [22](https://pubmed.ncbi.nlm.nih.gov/32728158/) [23](https://clinicaltrials.gov/study/NCT04068259) | **Phase 1**; terminated after review of pharmacokinetic data. [23](https://clinicaltrials.gov/study/NCT04068259) |\n\n## References\n1. Bayer — Pharmaceutical development pipeline, February 11, 2026 — https://www.bayer.com/sites/default/files/ph-rd-pipeline-2026-02-11-final-update.pdf\n2. Burgeon — First cohort dosed with BGT-010, the BGT-004 cream formulation — https://bydrug.pharmcube.com/news/detail/a045a436df1b2f5ac4eeba98dec3ba51\n3. CTR20261027 — BGT-004 cream in mild-to-moderate atopic dermatitis — https://www.pharnexcloud.com/data/lcsy_9cbe860d659050e0cc144105e451ec9f.html\n4. Liminal BioSciences — Selective GPR84 antagonist program — https://liminalbiosciences.com/pipeline/gpr84\n5. AdisInsight — CBI-6511 development history — https://adisinsight.springer.com/drugs/800071984\n6. ISRCTN96603462 — LMNL6511C1002 trial registration — https://www.isrctn.com/ISRCTN96603462\n7. Three classes of ligands each bind to distinct sites on GPR84 — https://pubmed.ncbi.nlm.nih.gov/29263400/\n8. NCT07491835 — Colonic DIM and perilla oil in adults with obesity — https://clinicaltrials.gov/study/NCT07491835\n9. ClinicalTrials.gov — Diindolylmethane intervention records — https://clinicaltrials.gov/search?intr=Diindolylmethane\n10. NCT00212381 — Oral diindolylmethane for cervical dysplasia — https://clinicaltrials.gov/study/NCT00212381\n11. IUPHAR/BPS Guide to Immunopharmacology — Setogepram — https://www.guidetoimmunopharmacology.org/GRAC/LigandDisplayForward?ligandId=10043&tab=summary\n12. ClinicalTrials.gov — PBI-4050 intervention records — https://clinicaltrials.gov/search?intr=PBI-4050\n13. ProMetic completes Phase 1b trial of PBI-4050 in chronic kidney disease — https://www.pharmaceutical-business-review.com/news/prometic-completes-phase-ib-trial-of-pbi-4050-in-ckd-patients-200315-4536748\n14. NCT03184584 — PBI-4050 Alström syndrome rollover — https://clinicaltrials.gov/study/NCT03184584\n15. EU Clinical Trials Register — Alström rollover protocol, EudraCT 2016-004823-21 — https://www.clinicaltrialsregister.eu/ctr-search/trial/2016-004823-21/GB\n16. Discovery of GLPG1205 as a GPR84 negative allosteric modulator — https://pubmed.ncbi.nlm.nih.gov/32902984/\n17. ClinicalTrials.gov — GLPG1205 intervention records — https://clinicaltrials.gov/search?intr=GLPG1205\n18. Peiris et al. — GPR84 and FFAR4 agonists for appetite suppression in adults with obesity — https://pmc.ncbi.nlm.nih.gov/articles/PMC8995825/\n19. Ma et al. — Enteric-coated lauric acid in type 2 diabetes — https://pubmed.ncbi.nlm.nih.gov/23471488/\n20. NCT01109381 — Lauric-acid-containing regimen for *H. pylori* — https://clinicaltrials.gov/study/NCT01109381\n21. NCT04292236 — Nutrient supplementation, food intake and gut hormones — https://clinicaltrials.gov/study/NCT04292236\n22. Simard et al. — PBI-4547 pharmacology and fatty liver disease — https://pubmed.ncbi.nlm.nih.gov/32728158/\n23. NCT04068259 — PBI-4547 single-ascending-dose study — https://clinicaltrials.gov/study/NCT04068259",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 80.2,
+  "solved": false
+ }
+}

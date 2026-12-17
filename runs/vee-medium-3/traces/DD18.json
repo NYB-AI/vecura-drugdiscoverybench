@@ -1,0 +1,34 @@
+{
+ "task": "DD18",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f1",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll align the mouse and human RB1 sequences to identify the corresponding serine and its tryptic peptide.",
+   "command": "python - <<'PY'\nimport requests\nfrom Bio.Align import PairwiseAligner\nimport re\ns=[]\nfor a in ['P13405','P06400']:\n t=requests.get('https://rest.uniprot.org/uniprotkb/'+a+'.fasta').text;print(t[:110]);s.append(''.join(t.splitlines()[1:]))\nal=PairwiseAligner(scoring='blastp').align(*s)[0]; print(str(al)[:2800]); i=al.indices[1,list(al.indices[0]).index(187)];print(i+1);print([(m.start()+1,m.group()) for m in re.finditer(r'.+?(?:[KR](?!P)|$)',s[1]) if m.start()<=i<m.end()]);\nPY",
+   "returncode": 0,
+   "output_chars": 3049,
+   "output_preview": ">sp|P13405|RB_MOUSE Retinoblastoma-associated protein OS=Mus musculus OX=10090 GN=Rb1 PE=1 SV=2\nMPPKAPRRAAAAEP\n>sp|P06400|RB_HUMAN Retinoblastoma-associated protein OS=Homo sapiens OX=9606 GN=RB1 PE=1 SV=2\nMPPKTPRKTAATAAA\ntarget            0 MPPKAPRR------AAAAEPPPPPPPPPREDDPAQDSGPEELPLARLEFEEIEEPEFIAL\n                  0 ||||.||.------|||||||.||||||.|.||.||||||.|||.||||||.|||.|.||\nquery             0 MPPKTPRKTAATAAAAAAEPPAPPPPPPPEEDPEQDSGPEDLPLVRLEFEETEEPDFTAL\n\ntarget           54 CQKLKVPDHVRERAWLTWEKVSSVDGILEGYIQKKKELWGICIFIAAVDLDEMPFTFTEL\n                 60 |||||.||||||||||||||||||||.|.||||"
+  },
+  {
+   "step": 2,
+   "t_s": 8.8,
+   "tool": "bash",
+   "intent": "I’ll calculate the two precursor masses using four-decimal monoisotopic inputs and check whether the mass distinguishes serine from threonine phosphorylation.",
+   "command": "python - <<'PY'\nfrom decimal import Decimal as D\nm=dict(zip('VSWITFLAK',map(D,'99.0684 87.0320 186.0793 113.0841 101.0477 147.0684 113.0841 71.0371 128.0950'.split()))); h,o,p,pr=map(D,['1.0078','15.9949','30.9738','1.0073']); M=sum(m[a] for a in 'VSWITFLLAK')+2*h+o+h+p+3*o; print(M,[(M+z*pr)/z for z in [3,2]])\nPY",
+   "returncode": 0,
+   "output_chars": 74,
+   "output_preview": "1256.6570 [Decimal('419.8929666666666666666666667'), Decimal('629.3358')]\n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "419.8930, 629.3358\n\nThese are the triply and doubly charged precursor $m/z$ values, respectively, for `VSWITFLLAK` with one phosphate. Human RB1 Ser194 corresponds to mouse RB1 Ser188.\n\nThe precursor masses alone cannot prove phosphorylation at Ser194: phosphorylation at Thr197 gives the same values. To confirm Ser194 by LC–MS/MS, look for a phosphate-retaining $b_3$ fragment (`VSW`), which contains Ser194 but excludes Thr197.",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

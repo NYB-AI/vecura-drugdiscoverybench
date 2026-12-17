@@ -1,0 +1,114 @@
+{
+ "task": "DD49",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9329",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how the patent reports the three cell-viability assays, so I can distinguish exact measurements from limits.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; pwd; ls -la",
+   "returncode": 0,
+   "output_chars": 2470,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.4,
+   "tool": "bash",
+   "intent": "I’ll locate the viability tables in the public US application and check their column order and units.",
+   "command": "curl -L -sS 'https://patents.google.com/patent/US20250268894A1/en' -o pat.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom collections import Counter\nimport re\ns=BeautifulSoup(open('pat.html'),'lxml'); print(s.title.get_text(strip=True));print([(m.get('scheme'),m.get('content')) for m in s.select('meta[name=\"DC.date\"]')]);print('size',len(open('pat.html').read())); print(Counter(t.name for t in s.find_all() if 'tab' in t.name or t.name in ['tr','td','th']));\nfor t in s.find_all(['table','table-external','table-wrap','tables']):\n if any(p.name in ['table','table-external','table-wrap','tables'] for p in t.parents): continue\n text=' '.join(t.stripped_strings);print(t.name,len(text),text[:350]) if re.search('viability|IC50|G12V',text,re.I) else None\nfor t in s.find_all(string=re.compile('cell viability',re.I))[-30:]: print(t[:250])\nPY",
+   "returncode": 0,
+   "output_chars": 2536,
+   "output_preview": "US20250268894A1 - Macrocycle compounds for the treatment of cancer \n      - Google Patents\n[('dateSubmitted', '2025-01-16'), (None, '2025-08-28')]\nsize 545774\nCounter({'td': 974, 'tr': 302, 'table': 36, 'th': 35, 'tables': 9, 'patent-tables': 9})\ntables 622 TABLE 3 Activity of Examples and Compounds of present invention in KRAS Cell viability assay G12C IC50 G12D IC50 G12V IC50 Example (μM) (μM) (μM) A555 0.003 0.008 0.003 Example 1 0.002 0.013 0.001 Example 2 0.004 0.016 0.003 Example 3 0.001 0.015 0.001 Example 4 0.003 0.017 0.001 Example 5 0.002 0.004 0.001 Example 6 0.005 0.020 0.002 Examp"
+  },
+  {
+   "step": 3,
+   "t_s": 13.9,
+   "tool": "bash",
+   "intent": "I’ll apply both strict ratio cutoffs to Table 3, excluding any row without three exact measurements.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re\nfrom decimal import Decimal\ns=BeautifulSoup(open('pat.html'),'lxml'); t=next(t for t in s.find_all('tables') if 'invention in KRAS Cell viability assay' in t.get_text(' ',strip=True));print(str(t)[:2000]);print('Parsed assay data:'); n=eligible=hits=0\nfor r in t.select('tr'):\n v=[d.get_text(' ',strip=True) for d in r.find_all(['td','th'],recursive=False)];\n if len(v)==4 and re.fullmatch(r'A555|Example\\s*\\d+',v[0]):\n  n+=1\n  if all(re.fullmatch(r'\\d+(\\.\\d+)?',x) for x in v[1:]):\n   c,d,mutv=map(Decimal,v[1:]);ratios=(c/mutv,d/mutv);hit=(ratios[0]>2 and ratios[1]<12);eligible+=1;hits+=int(hit); print(v,ratios,hit)\n  else: print(v,'excluded')\nprint('n, eligible, hits',n,eligible,hits)\nPY",
+   "returncode": 0,
+   "output_chars": 2044,
+   "output_preview": "<tables id=\"TABLE-US-00006\" num=\"00006\">\n<patent-tables colsep=\"0\" frame=\"none\" rowsep=\"0\">\n<table align=\"left\" class=\"description-table\" cols=\"1\" colsep=\"0\" rowsep=\"0\" width=\"100%\">\n<thead>\n<tr class=\"description-tr\">\n<td class=\"description-td\" colspan=\"1\" nameend=\"1\" namest=\"1\" rowsep=\"1\">TABLE 3</td>\n</tr>\n</thead>\n<tbody><tr class=\"description-tr\">\n<td align=\"center\" class=\"description-td\" colspan=\"1\" nameend=\"1\" namest=\"1\" rowsep=\"1\"> </td>\n</tr>\n<tr class=\"description-tr\">\n<td class=\"description-td\">Activity of Examples and Compounds of present</td>\n</tr>\n<tr class=\"description-tr\">\n<td "
+  },
+  {
+   "step": 4,
+   "t_s": 21.6,
+   "tool": "bash",
+   "intent": "I’ll verify the matching example number against the table rows and the compound descriptions in the patent.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re\nfrom decimal import Decimal\ns=BeautifulSoup(open('pat.html'),'lxml'); t=s.find('tables',id='TABLE-US-00006');n=eligible=hits=0\nfor r in t.select('tr'):\n v=[d.get_text(' ',strip=True) for d in r.find_all(['td','th'],recursive=False)][1:]\n if v and re.fullmatch(r'A555|Example\\s*\\d+',v[0]):\n  n+=1\n  if len(v)==4 and all(re.fullmatch(r'\\d+(\\.\\d+)?',x) for x in v[1:]):\n   c,d,mutv=map(Decimal,v[1:]);ratios=(c/mutv,d/mutv);hit=(ratios[0]>2 and ratios[1]<12);eligible+=1;hits+=int(hit); print(v, tuple(str(round(x,3)) for x in ratios),hit)\n   if hit: hitname=v[0]\n  else: print(v,'excluded')\nprint('n, eligible, hits',n,eligible,hits)\nfor tag in s.find_all(string=re.compile(r'\\b'+hitname+r'\\b',re.I)):\n print(tag.parent.name,tag.strip()[:400],str(tag.parent)[:200]);\n if tag.strip().startswith(hitname) and 'td'!=tag.parent.name:\n  print('next',tag.parent.find_next_sibling().get_text(' ',strip=True)[:600] if tag.parent.find_next_sibling() else '')\nPY",
+   "returncode": 0,
+   "output_chars": 3695,
+   "output_preview": "['A555', '0.003', '0.008', '0.003'] ('1.000', '2.667') False\n['Example 1', '0.002', '0.013', '0.001'] ('2.000', '13.000') False\n['Example 2', '0.004', '0.016', '0.003'] ('1.333', '5.333') False\n['Example 3', '0.001', '0.015', '0.001'] ('1.000', '15.000') False\n['Example 4', '0.003', '0.017', '0.001'] ('3.000', '17.000') False\n['Example 5', '0.002', '0.004', '0.001'] ('2.000', '4.000') False\n['Example 6', '0.005', '0.020', '0.002'] ('2.500', '10.000') True\n['Example 8', '0.012', '0.057', '0.007'] ('1.714', '8.143') False\n['Example 9', '0.024', '0.091', '0.014'] ('1.714', '6.500') False\n['Exampl"
+  },
+  {
+   "step": 5,
+   "t_s": 26.5,
+   "tool": "bash",
+   "intent": "I’ll look up the deposited Example 6 structure and check its mass against the patent before calculating logP.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('pat.html'),'lxml');print(s.find(id='p-0308').get_text(' ',strip=True)); urls={'example':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20250268894%2C%20Example%206/property/Title,MolecularFormula,SMILES,IUPACName,MonoisotopicMass,InChIKey/JSON','xref':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20250268894/cids/JSON'}\ndef fetch(pair):\n k,url=pair;r=requests.get(url,timeout=25);open(k+'.json','wb').write(r.content);print(k,r.status_code,r.text[:2800]);\nwith concurrent.futures.ThreadPoolExecutor(2) as e: list(e.map(fetch,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 4507,
+   "output_preview": "The title compound was prepared in analogy to the preparation of Example 1 by using morpholine and (7S,13S)-7-amino-24-fluoro-(20M)-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluoroethyl) piperazin-1-yl]-3-pyridyl]-17,17-dimethyl-21-(2,2,2-trifluoroethyl)-15-oxa-4-thia-9,21,27,28-tetrazapentacyclo[17.5.2.1 2,5 .1 9,13 .0 22,26 ]octacosa-1 (25),2,5 (28), 19,22 (26),23-hexaene-8,14-dione (Intermediate E) instead of N,N-dimethylazetidin-3-amine dihydrochloride (compound 1D) and (7S,13S)-7-amino-24-fluoro-(20M)-20-[2-[(1S)-1-methoxyethyl]-5-(4-methylpiperazin-1-yl)-3-pyridyl]-17,17-dimethyl-21-(2,"
+  },
+  {
+   "step": 6,
+   "t_s": 35.2,
+   "tool": "bash",
+   "intent": "The PubChem entry labeled “Example 6” is missing the patent’s 24-fluoro substituent. I’ll check its position against the patent and look for a matching structure record.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport requests, json\ns=BeautifulSoup(open('pat.html'),'lxml'); tag=s.find(id='h-0049'); print(str(tag.parent)[:1000]);\nfor t in list(tag.next_siblings)[:17]:print(str(t)[:900])\nprint('pdf',[(m.get('name'),m.get('content')) for m in s.select('meta') if 'pdf' in str(m.get('name'))]);print('family:');\nfor row in s.select('tr[itemprop*=amily]'): print(row.get_text(' ',strip=True)[:250]);\ncids=json.load(open('xref.json'))['IdentifierList']['CID']; url='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,cids))+'/property/Title,MolecularFormula,SMILES,IUPACName,MonoisotopicMass/JSON';r=requests.get(url,timeout=40);print('bulk',r.status_code);open('bulk.json','wb').write(r.content)\nif r.ok:\n for v in r.json()['PropertyTable']['Properties']:\n  if 'Example' in v['Title'] or (1094<float(v['MonoisotopicMass'])<1095) or v['Title'].startswith('US20250268894'): print(v['CID'],v['Title'][:100],v['MolecularFormula'],v['MonoisotopicMass']);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "<ul class=\"description\" lang=\"EN\" load-source=\"patent-office\" mxw-id=\"PDES504067496\">\n<li> <para-num num=\"[0001]\"> </para-num> <div class=\"description-line\" id=\"p-0003\" num=\"0001\">The present invention relates to organic compounds useful for therapy and/or prophylaxis in a mammal, and in particular to inhibition of KRAS mutant useful for treating cancers.</div>\n</li> <heading id=\"h-0001\">CROSS REFERENCE TO RELATED APPLICATIONS</heading>\n<li> <para-num num=\"[0002]\"> </para-num> <div class=\"description-line\" id=\"p-0004\" num=\"0002\">This application is a continuation of International Application N"
+  },
+  {
+   "step": 7,
+   "t_s": 42.4,
+   "tool": "bash",
+   "intent": "I’ll verify the fluorinated structure against the reported mass and compute its RDKit Crippen logP alongside the mislabeled record for comparison.",
+   "command": "python - <<'PY'\nimport json\nfrom rdkit import Chem,rdBase\nfrom rdkit.Chem import Crippen,rdMolDescriptors,Descriptors\nv=[x for x in json.load(open('bulk.json'))['PropertyTable']['Properties'] if x['CID'] in (170733702,176873888)];print(rdBase.rdkitVersion)\nfor p in v:\n print(p);m=Chem.MolFromSmiles(p['SMILES']);print(Chem.MolToSmiles(m),rdMolDescriptors.CalcMolFormula(m),Descriptors.ExactMolWt(m)+1.0072764666,Crippen.MolLogP(m),format(Crippen.MolLogP(m),'.2f'),Chem.GetFormalCharge(m));\nPY",
+   "returncode": 0,
+   "output_chars": 1770,
+   "output_preview": "2026.09.1\n{'CID': 170733702, 'MolecularFormula': 'C51H65F7N10O7S', 'SMILES': 'C[C@@H](C1=C(C=C(C=N1)N2CCN(CC2)CC(F)(F)F)C3=C4CC(COC(=O)[C@@H]5CCCN(N5)C(=O)[C@H](CC6=NC(=CS6)C7=C(C4=C(N3CC(F)(F)F)C=C7)F)NC(=O)[C@H](C(C)C)N(C)C(=O)N8CCOCC8)(C)C)OC', 'IUPACName': 'N-[(2S)-1-[[(7S,13S)-25-fluoro-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluoroethyl)piperazin-1-yl]-3-pyridinyl]-17,17-dimethyl-8,14-dioxo-21-(2,2,2-trifluoroethyl)-15-oxa-4-thia-9,21,27,28-tetrazapentacyclo[17.5.2.12,5.19,13.022,26]octacosa-1(25),2,5(28),19,22(26),23-hexaen-7-yl]amino]-3-methyl-1-oxobutan-2-yl]-N-methylmorpholine-4-c"
+  },
+  {
+   "step": 8,
+   "t_s": 54.7,
+   "tool": "bash",
+   "intent": "I’ll check the fluorine position against the patent-family disclosure so the calculation uses Example 6 itself, not a positional isomer.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport requests, concurrent.futures\ns=BeautifulSoup(open('pat.html'),'lxml');urls={'wo.html':'https://patents.google.com/patent/WO2024017859A1/en','drawing.png':s.find(id='p-0307').img['src'],'moltest.txt':s.find(id='p-0307').img['src'][:-3]+'MOL'}\ndef f(kv):\n k,v=kv; r=requests.get(v,timeout=25);print(k,r.status_code,len(r.content));open(k,'wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor(3) as e:list(e.map(f,urls.items()))\ns=BeautifulSoup(open('wo.html'),'lxml');import re\nfor t in s.find_all(string=re.compile(r'^Example 6\\b')):\n print(str(t)[:500]);p=t.parent; print(p.name, str(p.find_next_sibling())[:1000] if p else '');\nPY",
+   "returncode": 0,
+   "output_chars": 829,
+   "output_preview": "drawing.png 403 417\nmoltest.txt 403 417\nwo.html 200 529584\nExample 6\nspan <span itemprop=\"definition\">has excellent pharmacokinetic properties in mouse model, including almost 7 folds of C max , 15 folds of AUCo-iast and improved bio availability and significant lower clearance compared with compound A555.</span>\nExample 6\nspan <span itemprop=\"definition\">maintained the low clearance in human hepatocytes stability assay. Achieving low clearance is advantageous to improve in vivo performance of the compound, such as dose reduction, exposure enhancement, and half-life prolongation.</span>\nExampl"
+  },
+  {
+   "step": 9,
+   "t_s": 71.8,
+   "tool": "bash",
+   "intent": "I’ll calculate the descriptor from the patent’s 24-fluoro connectivity and check whether PubChem indexes that exact structure.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import Crippen,rdMolDescriptors,Descriptors\nfrom bs4 import BeautifulSoup\nimport json,requests,concurrent.futures\np=json.load(open('example.json'))['PropertyTable']['Properties'][0]; smi=p['SMILES'].replace('C=C7)NC','C=C7F)NC'); m=Chem.MolFromSmiles(smi);print(smi);print(Chem.MolToSmiles(m),Chem.MolToInchiKey(m),rdMolDescriptors.CalcMolFormula(m),'[M+H]+',Descriptors.ExactMolWt(m)+1.0072764666,Crippen.MolLogP(m),f'{Crippen.MolLogP(m):.2f}');\ns=BeautifulSoup(open('pat.html'),'lxml'); print('pdf',[(t.name,t.attrs) for t in s.find_all(['meta','a']) if 'pdf' in str(t.get('content',''))+str(t.get('href',''))][:5]);\nkey=Chem.MolToInchiKey(m);url=f'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/{key}/property/Title,SMILES,IUPACName/JSON';print(requests.get(url,timeout=20).text[:1800]);\nPY",
+   "returncode": 0,
+   "output_chars": 1114,
+   "output_preview": "C[C@@H](C1=C(C=C(C=N1)N2CCN(CC2)CC(F)(F)F)C3=C4CC(COC(=O)[C@@H]5CCCN(N5)C(=O)[C@H](CC6=NC(=CS6)C7=CC4=C(N3CC(F)(F)F)C=C7F)NC(=O)[C@H](C(C)C)N(C)C(=O)N8CCOCC8)(C)C)OC\nCO[C@@H](C)c1ncc(N2CCN(CC(F)(F)F)CC2)cc1-c1c2c3cc(c(F)cc3n1CC(F)(F)F)-c1csc(n1)C[C@H](NC(=O)[C@H](C(C)C)N(C)C(=O)N1CCOCC1)C(=O)N1CCC[C@H](N1)C(=O)OCC(C)(C)C2 RLQVPTZRJIFTJM-MRVAHAFTSA-N C51H65F7N10O7S [M+H]+ 1095.4719394265999 6.976900000000008 6.98\npdf []\n{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 170733712,\n        \"SMILES\": \"C[C@@H](C1=C(C=C(C=N1)N2CCN(CC2)CC(F)(F)F)C3=C4CC(COC(=O)[C@@H]5CCCN(N5)C(=O)[C@H"
+  },
+  {
+   "step": 10,
+   "t_s": 83.4,
+   "tool": "bash",
+   "intent": "I’ll confirm the final value directly from the matching 24-fluoro PubChem record and compare its calculated ion mass with the patent measurement.",
+   "command": "python - <<'PY'\nimport requests\nfrom rdkit import Chem\nfrom rdkit.Chem import Crippen,Descriptors,rdMolDescriptors\nfrom bs4 import BeautifulSoup\nv=requests.get('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/170733712/property/SMILES,MolecularFormula,IUPACName/JSON',timeout=25).json()['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(v['SMILES']); print(v['IUPACName']);print(v['CID'],rdMolDescriptors.CalcMolFormula(m),round(Descriptors.ExactMolWt(m)+1.0072764666,1),Chem.MolToSmiles(m),Crippen.MolLogP(m),f'{Crippen.MolLogP(m):.2f}'); s=BeautifulSoup(open('wo.html'),'lxml');print('\\n'.join(s.find(id=f'p{i:04d}').get_text(' ',strip=True)[:1150] for i in range(345,350) if s.find(id=f'p{i:04d}')))\nPY",
+   "returncode": 0,
+   "output_chars": 2074,
+   "output_preview": "N-[(2S)-1-[[(7S,13S)-24-fluoro-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluoroethyl)piperazin-1-yl]-3-pyridinyl]-17,17-dimethyl-8,14-dioxo-21-(2,2,2-trifluoroethyl)-15-oxa-4-thia-9,21,27,28-tetrazapentacyclo[17.5.2.12,5.19,13.022,26]octacosa-1(24),2,5(28),19,22,25-hexaen-7-yl]amino]-3-methyl-1-oxobutan-2-yl]-N-methylmorpholine-4-carboxamide\n170733712 C51H65F7N10O7S 1095.5 CO[C@@H](C)c1ncc(N2CCN(CC(F)(F)F)CC2)cc1-c1c2c3cc(c(F)cc3n1CC(F)(F)F)-c1csc(n1)C[C@H](NC(=O)[C@H](C(C)C)N(C)C(=O)N1CCOCC1)C(=O)N1CCC[C@H](N1)C(=O)OCC(C)(C)C2 6.976900000000008 6.98\nExample 6\n^-[(15)-l-[[(75,135)-24-fluoro-("
+  }
+ ],
+ "n_steps": 10,
+ "final_answer": "**6.98** is the RDKit Crippen logP of **Example 6**, the only compound in Table 3 of US20250268894A1 that meets both criteria using exact measurements. Its cell-viability $\\mathrm{IC}_{50}$ values were 0.005, 0.020, and 0.002 $\\mu\\mathrm{M}$ for G12C, G12D, and G12V, respectively. Thus G12C/G12V was $2.5>2$, and G12D/G12V was $10<12$. [1](https://patents.google.com/patent/US20250268894A1/en)\n\nI calculated `Crippen.MolLogP` on the neutral **24-fluoro** structure (PubChem CID **170733712**). Its calculated $[M+H]^+$ of $1095.5$ matches the patent’s measured value. The separate PubChem record labeled “US20250268894, Example 6” lacks that fluorine and was not used. [1](https://patents.google.com/patent/US20250268894A1/en) [2](https://pubchem.ncbi.nlm.nih.gov/compound/170733712) [3](https://pubchem.ncbi.nlm.nih.gov/compound/176873888)\n\n## References\n1. US20250268894A1, *Macrocycle compounds for the treatment of cancer*, Table 3 and Example 6 — https://patents.google.com/patent/US20250268894A1/en\n2. PubChem CID 170733712, 24-fluoro structure used for the calculation — https://pubchem.ncbi.nlm.nih.gov/compound/170733712\n3. PubChem CID 176873888, record labeled “US20250268894, Example 6” — https://pubchem.ncbi.nlm.nih.gov/compound/176873888",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

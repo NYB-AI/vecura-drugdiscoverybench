@@ -1,0 +1,54 @@
+{
+ "task": "DD73",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01b5",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the original publication and look for structures that can be traced to that version.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; curl -Ls https://patents.google.com/patent/US20220306652A1/en -o pat.html; grep -o '<title>[^<]*' pat.html; ls -lh pat.html",
+   "returncode": 0,
+   "output_chars": 2348,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.1,
+   "tool": "bash",
+   "intent": "I’ll check the unpadded publication number against Google Patents and PubChem’s patent index.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls=['https://patents.google.com/patent/US2022306652A1/en','https://patents.google.com/patent/US20220306652A1','https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US-2022306652-A1/cids/JSON','https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20220306652/cids/JSON','https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/patent/US-2022306652-A1/JSON']\ndef get(it):\n i,u=it;r=requests.get(u);open('res'+str(i),'wb').write(r.content);print(i,r.status_code,len(r.content),r.text[:200])\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(get,enumerate(urls)))\nPY",
+   "returncode": 0,
+   "output_chars": 1044,
+   "output_preview": "3 404 181 {\n  \"Fault\": {\n    \"Code\": \"PUGREST.NotFound\",\n    \"Message\": \"No such patent found\",\n    \"Details\": [\n      \"No patent document found that matches the given patent id\"\n    ]\n  }\n}\n\n4 200 30550 {\n  \"Record\": {\n    \"RecordType\": \"Patent\",\n    \"RecordAccession\": \"US-2022306652-A1\",\n    \"RecordTitle\": \"Macrocyclic compounds for treating disease\",\n    \"Section\": [\n      {\n        \"TOCHeading\": \"\n2 200 3452 {\n  \"IdentifierList\": {\n    \"CID\": [\n      238,\n      297,\n      402,\n      768,\n      6397,\n      6847,\n      7150,\n      7301,\n      7864,\n      8374,\n      8420,\n      8452,\n      1"
+  },
+  {
+   "step": 3,
+   "t_s": 15.8,
+   "tool": "bash",
+   "intent": "I’ll rank the publication-linked structures by RDKit QED after applying the element, molecular-weight and ring-size filters.",
+   "command": "cat > rank.py <<'PY'\nimport requests,json\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,Crippen,QED\nids=json.load(open('res2'))['IdentifierList']['CID'];print('count',len(ids));rows=[]\nfor i in range(0,len(ids),90):\n u='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,ids[i:i+90]))+'/property/SMILES,MolecularFormula,IUPACName/JSON';r=requests.get(u);rows+=r.json()['PropertyTable']['Properties']\njson.dump(rows,open('props','w'));out=[]\nfor x in rows:\n m=Chem.MolFromSmiles(x['SMILES']);\n if m and all(a.GetSymbol() in ['C','N','O','S','F','Cl','Br','H'] for a in m.GetAtoms()) and 400<=Descriptors.MolWt(m)<=500 and any(len(r)>=12 for r in m.GetRingInfo().AtomRings()):out.append((QED.qed(m),Crippen.MolLogP(m),x['CID'],x['IUPACName'],x['MolecularFormula']))\nprint(len(out));print(*sorted(out,reverse=True)[:8],sep='\\n')\nPY\npython rank.py; grep -oiE '.{0,60}2022-09-29.{0,70}' res1 | head",
+   "returncode": 0,
+   "output_chars": 2509,
+   "output_preview": "[15:12:42] WARNING: not removing hydrogen atom without neighbors\n[15:12:42] WARNING: not removing hydrogen atom without neighbors\n[15:12:42] WARNING: not removing hydrogen atom without neighbors\n[15:12:42] WARNING: not removing hydrogen atom without neighbors\n[15:12:42] WARNING: not removing hydrogen atom without neighbors\n[15:12:42] WARNING: not removing hydrogen atom without neighbors\ncount 215\n50\n(0.6155367062054983, 2.24798, 137455312, '(11S)-16-amino-6-fluoro-11-methyl-14-oxo-2-propan-2-yl-10-oxa-2,13,17,18,21-pentazatetracyclo[13.5.2.04,9.018,22]docosa-1(21),4(9),5,7,15(22),16,19-heptaen"
+  },
+  {
+   "step": 4,
+   "t_s": 23.4,
+   "tool": "bash",
+   "intent": "I’ll verify the top-ranked compound’s mass and ring size and check how it appears in the original publication.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors\nimport json,re\nx=next(x for x in json.load(open('props')) if x['CID']==137455312);m=Chem.MolFromSmiles(x['SMILES']);print(Descriptors.MolWt(m),[len(i) for i in m.GetRingInfo().AtomRings()]);s=BeautifulSoup(open('res1').read(),'lxml').get_text(' ',strip=True);print([s[max(0,z.start()-120):z.end()+100] for z in list(re.finditer('carbonitrile',s,re.I))[:5]]);print([s[z.start()-80:z.end()+120] for z in list(re.finditer('selitrectinib|LOXO-195',s,re.I))[:5]])\nPY",
+   "returncode": 0,
+   "output_chars": 745,
+   "output_preview": "423.45200000000017 [5, 6, 6, 13]\n['orophenyl)ethyl]-6-[(4S,5R)-4-[(2S)-2-(hydroxymethyl)pyrrolidin-1-yl]-5-methylcyclohexen-1-yl]pyrazolo[3,4-b]pyrazine-3-carbonitrile Chemical compound ClC1=C(C=CC(=C1)Cl)[C@@H](C)N1N=C(C=2C1=NC(=CN=2)C1=CC[C@@H]([C@@H](C1)C)N1[C@@H]', 'YSA-N 2-[6-(2-cyclopropylethoxy)-9-(2-hydroxy-2-methylpropyl)-1h-phenanthro[9,10-d]imidazol-2-yl]-5-fluorobenzene-1,3-dicarbonitrile Chemical compound C1=C2C3=CC(CC(C)(O)C)=CC=C3C=3NC(C=4C(=CC(F)=CC=4C#N)C#N)=NC=3C2=CC=C1OCCC1CC1 PY', 'l-4-oxo-14- (propan-2-yl)-4,5,6,7,13,14-hexahydro-1,15- ethenopyrazolo[4,3- f][1,4,8,10]benzo"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "`137455312`, `0.62`, `2.25`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

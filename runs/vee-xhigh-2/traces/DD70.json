@@ -1,0 +1,94 @@
+{
+ "task": "DD70",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01ab",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the paper’s plasma-binding and rat IV data to identify the compound before verifying its structure.",
+   "command": "ls -l uploads; pdfinfo uploads/Chuang_et_al_2021.pdf | head -20; pdftotext -layout uploads/Chuang_et_al_2021.pdf paper.txt; wc -l paper.txt; grep -niE 'free fraction|fraction unbound|protein binding|half-life|fu |f u|t1/2|% free' paper.txt",
+   "returncode": 0,
+   "output_chars": 4931,
+   "output_preview": "total 2448\n-rw------- 1 10374 10374 2499617 Dec  9 15:34 Chuang_et_al_2021.pdf\n-rw------- 1 10374 10374     152 Dec  9 15:34 MANIFEST.tsv\nTitle:           Discovery of Aficamten (CK-274), a Next-Generation Cardiac Myosin Inhibitor for the Treatment of Hypertrophic Cardiomyopathy\nSubject:         J. Med. Chem. 2021.64:14142-14152\nAuthor:          Chihyuan Chuang, Scott Collibee, Luke Ashcraft, Wenyue Wang, Mark Vander Wal, Xiaolin Wang, Darren T. Hwee, Yangsong Wu, Jingying Wang, Eva R. Chin, Peadar Cremin, Jeanelle Zamora, James Hartman, Julia Schaletzky, Eddie Wehri, Laura A. Robertson, Fady "
+  },
+  {
+   "step": 2,
+   "t_s": 8.3,
+   "tool": "bash",
+   "intent": "I’ll compare the human percent-unbound values across tables and check which tied compounds have rat IV half-lives reported.",
+   "command": "sed -n '215,384p' paper.txt; sed -n '496,590p' paper.txt",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "by the decreased activity in positional isomers 10 and 11 as\ncompared to 4.\n   At this point in the SAR exploration, compounds within the\nchemical series were shown to bind to cardiac myosin and\nexclude the known myosin inhibitor blebbistatin from binding\nto cardiac myosin; implying that these two compounds could\npotentially share a similar binding site.19,20 The crystal\nstructure of blebbistatin bound to an analogous myosin II\nfrom Dictyostelium discoideum shows a key hydrogen bond\nbetween the angular hydroxyl moiety of blebbistatin and a\nbackbone carbonyl (Leu 262) of myosin II (Figure 3A).2"
+  },
+  {
+   "step": 3,
+   "t_s": 14.1,
+   "tool": "bash",
+   "intent": "I’ll read the table headers and row values together so rat and human measurements aren’t conflated.",
+   "command": "sed -n '270,328p' paper.txt; sed -n '346,375p' paper.txt; cat uploads/MANIFEST.tsv",
+   "returncode": 0,
+   "output_chars": 6907,
+   "output_preview": "Table 3. Assessment of Amino-Substitution (R2)\n\n\n\n\na\n st = indane stereochemistry. bCLint = intrinsic clearance in rat (r) or human (h) microsomes. cPPB = plasma protein binding as % unbound in rat\n(r).\n\nTable 4. Comparison of in vitro Microsome Clearance and in vivo Clearance in Rats for 17 and 18\n\n\n\n\n      #        sta       IC50 (μM)       CLint (r)b (mL/min/kg)        CL (r)c (mL/min/kg)         CLu (r)d (mL/min/kg)                 PPB (r)e (% free)\n      17       R           4.4                     <21                          2.1                        32.3                               "
+  },
+  {
+   "step": 4,
+   "t_s": 24.2,
+   "tool": "bash",
+   "intent": "I’ll read Table 6 from the page image, since its compound rows weren’t captured in the PDF text.",
+   "command": "pdftoppm -f 6 -l 6 -r 360 -png uploads/Chuang_et_al_2021.pdf page >/dev/null; tesseract page-06.png stdout --psm 6 2>/dev/null | head -80; sed -n '583,600p' paper.txt; pdfimages -f 6 -l 6 -list uploads/Chuang_et_al_2021.pdf",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "Journal of Medicinal Chemistry pubs.acs.org/jmc | Drug Annotation | Annotation\nTable 6. Final Optimization\nO\nnA\nRi T |\nnea\n; R R TCs RatCF Rathi\" Ral CLin(ry* CLin(h)\" -PPB(r)’ PPB(hy\n: 7 (uM) (mL/min/kg) (h) (%)  (mL/min/kg) (mL/min/kg)  (% free) — (% free)\n=N\naficamten Et | [ow 14 2 3.0 5-79 <21 <ll 18 9.5\nhg\n29 Et o( 1.7 21 4.1 13 <21 <ll 4.6 18\naN\n30 Et wk Ne 0.9 20 63  §3-60 <21 <ll ll 29\nSN\nO”™*™\n31 Et cae 0.8 40 14.7 0 >124 <ll $.1 10\n=N\n32 Et AM Ll 63 14 10 66 <ll 20 20\n33 ee JC 1 13 3532 23 <ll 21 8.4\naN\n34 Et 1g) 12 44 66 16 - <1l - 31\naN N\n35 e 1s 20 5.9 26 24 <1 4.6 9.2\n2N\n36 cPr w"
+  },
+  {
+   "step": 5,
+   "t_s": 39.9,
+   "tool": "bash",
+   "intent": "I’ll cross-check the leading compound’s structure against the authors’ supporting information, including which diazine isomer they synthesized.",
+   "command": "python - <<'PY'\nimport requests\nurl='https://api.figshare.com/v2/articles'\nr=requests.get(url,params={'resource_doi':'10.1021/acs.jmedchem.1c01290'},timeout=20);print(r.status_code);print([(a['id'],a['title'],a['doi']) for a in r.json()][:10] if r.ok else r.text[:200]);\nif r.ok:\n for a in r.json():\n  if a.get('doi','').endswith('.s001'):\n   record=requests.get(a['url']).json();print([(f['name'],f['downloadUrl']) for f in record['files']]); f=record['files'][0]; rr=requests.get(f['downloadUrl']);print(rr.status_code,len(rr.content));open('SI.pdf','wb').write(rr.content)\nPY\nif [ -f SI.pdf ]; then pdftotext -layout SI.pdf si.txt; grep -inE '\\(34\\)|\\(35\\)|pyrazine-2-carboxamide|pyridazine-[34]-carboxamide|pyrimidine-[245]-carboxamide' si.txt |tail -24; fi\nsed -n '115,144p;181,201p' paper.txt",
+   "returncode": 0,
+   "output_chars": 5861,
+   "output_preview": "200\n[(16734780, 'Discovery of Aficamten\\n(CK-274), a Next-Generation\\nCardiac Myosin Inhibitor for the Treatment of Hypertrophic Cardiomyopathy', '10.1021/acs.jmedchem.1c01290.s004'), (16734777, 'Discovery of Aficamten\\n(CK-274), a Next-Generation\\nCardiac Myosin Inhibitor for the Treatment of Hypertrophic Cardiomyopathy', '10.1021/acs.jmedchem.1c01290.s003'), (16734774, 'Discovery of Aficamten\\n(CK-274), a Next-Generation\\nCardiac Myosin Inhibitor for the Treatment of Hypertrophic Cardiomyopathy', '10.1021/acs.jmedchem.1c01290.s002'), (16734771, 'Discovery of Aficamten\\n(CK-274), a Next-Gener"
+  },
+  {
+   "step": 6,
+   "t_s": 51.0,
+   "tool": "bash",
+   "intent": "I’ll retrieve the compound characterization and verify the percent-unbound column at higher resolution.",
+   "command": "python - <<'PY'\nimport requests\nr=requests.get('https://api.figshare.com/v2/articles/16734771',timeout=20).json();print(r['files']);f=r['files'][0];rr=requests.get(f['downloadUrl'] if 'downloadUrl' in f else f['download_url'],timeout=30);print(rr.status_code,len(rr.content));open('SI.pdf','wb').write(rr.content)\nPY\npdftotext -layout SI.pdf si.txt; grep -inE '\\(34\\)|\\(35\\)|pyrazine-2-carboxamide|pyridazine-[34]-carboxamide|pyrimidine-[245]-carboxamide' si.txt |tail -25; python - <<'PY'\nfrom PIL import Image\nim=Image.open('page-06.png');print(im.size)\nPY\ntesseract page-06.png stdout --psm 6 tsv 2>/dev/null | awk -F '\\t' '($12==\"34\"||$12==\"31\"||$12==\"9.5\"||$12==\"6.6\"||$12==\"5.3\"||$12==\"29\"){print $0}' |head -40",
+   "returncode": 0,
+   "output_chars": 998,
+   "output_preview": "[{'id': 30975255, 'name': 'jm1c01290_si_001.pdf', 'size': 684609, 'is_link_only': False, 'download_url': 'https://ndownloader.figshare.com/files/30975255', 'supplied_md5': 'e0bb8b7da649530353c0a3eae73ee135', 'computed_md5': 'e0bb8b7da649530353c0a3eae73ee135', 'mimetype': 'application/pdf'}]\n200 684609\n2241:carboxamide (34). To a solution of pyridazine-4-carboxylic acid (19 mg, 0.2 mmol, 1.3 equiv)\n2247:oxadiazol-3-yl)-2,3-dihydro-1H-inden-1-yl)pyridazine-4-carboxamide as an off-white solid.\n2279:carboxamide (35). To a solution of 6-methylpyrimidine-4-carboxylic acid (22 mg, 0.16 mmol,\n2285:met"
+  },
+  {
+   "step": 7,
+   "t_s": 70.6,
+   "tool": "bash",
+   "intent": "I’ll canonicalize compound 34 in RDKit and verify that its indane stereocenter matches the authors’ R assignment.",
+   "command": "sed -n '2229,2267p' si.txt; python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors\nfor a in ['CCc1nc(-c2ccc3c(c2)CC[C@H]3NC(=O)c2ccnnc2)no1','CCc1nc(-c2ccc3c(c2)CC[C@@H]3NC(=O)c2ccnnc2)no1']:\n m=Chem.MolFromSmiles(a);print(Chem.FindMolChiralCenters(m),Chem.MolToSmiles(m),rdMolDescriptors.CalcMolFormula(m),Chem.MolToInchiKey(m))\nfrom PIL import Image\nim=Image.open('page-06.png');im.crop((2480,625,2700,2120)).save('ppbh.png');im.crop((430,1505,2680,1585)).save('row34.png')\nPY\ntesseract ppbh.png stdout --psm 6 2>/dev/null; tesseract row34.png stdout --psm 7 2>/dev/null; grep -n 'Table [0-9]*\\.' paper.txt | head -50; python - <<'PY'\ntxt=open('si.txt').read().split('\\f');print([i+1 for i,s in enumerate(txt) if 'carboxamide (34)' in s]);\nimport pandas as pd\nx=pd.Series({'17':14,'aficamten':9.5,'22':5.6,'24':5.7,'26':12,'29':18,'30':29,'31':10,'32':20,'33':8.4,'34':31,'35':9.2,'36':12,'37':17,'38':4.9,'39':5.3});print('top human PPB (% free):', x[x==x.max()].to_dict())\nPY",
+   "returncode": 0,
+   "output_chars": 3288,
+   "output_preview": "    O N                       HOOC                  O N\n                                          N\n                                          N         N\n    N                                                                     N N\n                 (R)              HBTU, DIEA, DMF               (R)\n\n                 NH2                                           HN\n                                                                      O\n                                                          34\n\n\n(R)-N-(5-(5-Ethyl-1,2,4-oxadiazol-3-yl)-2,3-dihydro-1H-inden-1-yl)pyridazine-4-\ncarboxamide (34). "
+  },
+  {
+   "step": 8,
+   "t_s": 82.0,
+   "tool": "bash",
+   "intent": "I’ll check the structure against its public compound record and confirm that the initial hit table doesn’t report a higher human free fraction.",
+   "command": "sed -n '65,92p' paper.txt; python - <<'PY'\nimport requests\nfrom rdkit import Chem\nurl='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/ZULXLSXFFDQAAO-OAHLLOKOSA-N/property/SMILES/JSON'\ntry:\n r=requests.get(url,timeout=12);print(r.status_code,r.text[:800]);\n if r.ok:\n  for p in r.json()['PropertyTable']['Properties']:print('RDKit',Chem.MolToSmiles(Chem.MolFromSmiles(p['SMILES'])))\nexcept Exception as e:print(type(e).__name__)\nPY",
+   "returncode": 0,
+   "output_chars": 3324,
+   "output_preview": "                                                                                                                                                     American Chemical Society                                             https://doi.org/10.1021/acs.jmedchem.1c01290\n                                                                                                                                                                                  14142                                             J. Med. Chem. 2021, 64, 14142−14152\n\fJournal of Medicinal Chemistry                                         "
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "**Compound X is compound 34** (PubChem CID 139412923). Its **31% unbound fraction in human plasma** was the highest reported, so the rat IV half-life tiebreaker was not needed (Table 6, p. 14147). [1](https://doi.org/10.1021/acs.jmedchem.1c01290)\n\nRDKit canonical SMILES, preserving the reported *R* stereochemistry [2](https://doi.org/10.1021/acs.jmedchem.1c01290.s001):\n\n`CCc1nc(-c2ccc3c(c2)CC[C@H]3NC(=O)c2ccnnc2)no1`\n\n## References\n1. Chuang et al., *Discovery of Aficamten (CK-274)*, Tables 5–6, pp. 14146–14147 — https://doi.org/10.1021/acs.jmedchem.1c01290\n2. Chuang et al., Supporting Information, compound 34, p. S45 — https://doi.org/10.1021/acs.jmedchem.1c01290.s001",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "task": "DD50",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9335",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor 9PZY contains and whether the deposited ligand represents the intact compound.",
+   "command": "pwd; curl -fsSL https://files.rcsb.org/download/9PZY.cif -o 9PZY.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9PZY.cif').sole_block()\nfor tag in ['_struct.title','_entity.pdbx_description','_chem_comp.id','_citation.title','_citation.pdbx_database_id_DOI','_citation.pdbx_database_id_PubMed','_pdbx_entity_nonpoly.comp_id']:\n print(tag, list(b.find_values(tag)))\nPY\ngrep -in 'covale' 9PZY.cif | head -25",
+   "returncode": 0,
+   "output_chars": 1760,
+   "output_preview": "/work/[id]\n_struct.title [\"'Structure of KRAS G12C bound to Divarasib (GDC6036)'\"]\n_entity.pdbx_description [\"'Isoform 2B of GTPase KRas'\", '\"GUANOSINE-5\\'-DIPHOSPHATE\"', \"'MAGNESIUM ION'\", \"'DIMETHYL SULFOXIDE'\", '1,2-ETHANEDIOL', ';1-{(3S)-4-[(7M)-7-[6-amino-4-methyl-3-(trifluoromethyl)pyridin-2-yl]-6-chloro-8-fluoro-2-{[(2S)-1-methylpyrrolidin-2-yl]methoxy}quinazolin-4-yl]-3-methylpiperazin-1-yl}propan-1-one\\n;', \"'DI(HYDROXYETHYL)ETHER'\", 'water']\n_chem_comp.id ['A1AWR', 'ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'DMS', 'EDO', 'GDP', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH"
+  },
+  {
+   "step": 2,
+   "t_s": 13.7,
+   "tool": "bash",
+   "intent": "I’ll compare the Cys12-linked ligand with the published divarasib structure so the calculation uses the inhibitor before it reacts.','",
+   "command": "curl -fsSL 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/divarasib/property/SMILES,MolecularFormula,MonoisotopicMass/JSON' -o divarasib.json & curl -fsSL 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=41766690&retmode=xml' -o citation.xml & curl -fsSL https://files.rcsb.org/ligands/download/A1AWR.cif -o A1AWR.cif & wait; ls -l; cat divarasib.json; python - <<'PY'\nfrom lxml import etree\nx=etree.parse('citation.xml'); print(x.xpath('string(//ArticleTitle)'));print(x.xpath('string(//AbstractText)')); print(x.xpath('//ArticleId/text()'))\nimport gemmi\nb=gemmi.cif.read('A1AWR.cif').sole_block(); print(b.find_value('_chem_comp.formula')); print([(r.str(0),r.str(1),r.str(2)) for r in b.find(['_chem_comp_bond.atom_id_1','_chem_comp_bond.atom_id_2','_chem_comp_bond.value_order']) if r.str(0)=='C17' or r.str(1)=='C17']);print(list(b.find_values('_pdbx_chem_comp_descriptor.descriptor'))[:5])\nPY",
+   "returncode": 0,
+   "output_chars": 4842,
+   "output_preview": "total 1000\n-rw-r--r-- 1 10367 10367 954257 Dec  9 15:18 9PZY.cif\n-rw-r--r-- 1 10367 10367  15685 Dec  9 15:18 A1AWR.cif\n-rw-r--r-- 1 10367 10367  47980 Dec  9 15:18 citation.xml\n-rw-r--r-- 1 10367 10367    302 Dec  9 15:18 divarasib.json\n{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 146624881,\n        \"MolecularFormula\": \"C29H32ClF4N7O2\",\n        \"SMILES\": \"C[C@H]1CN(CCN1C2=NC(=NC3=C(C(=C(C=C32)Cl)C4=C(C(=CC(=N4)N)C)C(F)(F)F)F)OC[C@@H]5CCCN5C)C(=O)C=C\",\n        \"MonoisotopicMass\": \"621.2242136\"\n      }\n    ]\n  }\n}\nDiscovery and Characterization of Divarasib (GDC-6036), a Po"
+  },
+  {
+   "step": 3,
+   "t_s": 23.4,
+   "tool": "bash",
+   "intent": "I’ll verify that restoring the acrylamide gives divarasib, then calculate and round all three values.','",
+   "command": "python - <<'PY'\nimport json,gemmi\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as d\nfrom collections import Counter\np=json.load(open('divarasib.json'))['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(p['SMILES']);b=gemmi.cif.read('A1AWR.cif').sole_block();sm=next(r.str(0) for r in b.find(['_pdbx_chem_comp_descriptor.descriptor']) if r.str(0).startswith('CCC(=O)N1CCN([C@@H]')); recon=Chem.MolFromSmiles('C=CC'+sm[3:]);print('Reconstructed matches PubChem:',Chem.MolToSmiles(recon)==Chem.MolToSmiles(m)); n=Counter(a.GetSymbol() for a in Chem.AddHs(m).GetAtoms());u=(2*n['C']+2+n['N']-n['H']-sum(n[e] for e in ['F','Cl','Br','I']))//2\nprint(n,'sp3 carbons',sum(a.GetSymbol()=='C' and a.GetHybridization()==Chem.HybridizationType.SP3 for a in m.GetAtoms()));print(f'`{d.CalcExactMolWt(m):.4f}`, `{u}`, `{d.CalcFractionCSP3(m):.2f}`')\nPY",
+   "returncode": 0,
+   "output_chars": 137,
+   "output_preview": "Reconstructed matches PubChem: True\nCounter({'H': 32, 'C': 29, 'N': 7, 'F': 4, 'O': 2, 'Cl': 1}) sp3 carbons 13\n`621.2242`, `15`, `0.45`\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "`621.2242`, `15`, `0.45`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

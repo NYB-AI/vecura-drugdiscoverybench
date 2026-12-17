@@ -1,0 +1,157 @@
+{
+ "task": "DD71",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01b1",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the original publication and locate the assay tables and compound structures needed for the comparison.",
+   "command": "pwd; ls -la; cat /vecura/docs/apis/kb-patent-chemistry.md; cat /vecura/docs/apis/kb-cocrystal-analogs.md; vecura platform.info --topic routing; vecura platform.status",
+   "returncode": 0,
+   "output_chars": 9398,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 12.9,
+   "tool": "bash",
+   "intent": "I’ll identify the A1 facsimile so I can check table entries against the published pages rather than rely on searchable text alone.",
+   "command": "curl -sSL --max-time 60 https://patents.google.com/patent/WO2020055672A1/en -o patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup as S\ns=S(open('patent.html').read(),'lxml'); print(s.title, len(str(s)));print([(t.get('name') or t.get('scheme'),t.get('content')) for t in s.select('meta') if 'pdf' in str(t) or '2020-03' in str(t)]);print([(t.name,t.get('itemprop'),t.get('href')) for t in s.select('[href$=\".pdf\"]')][:10]);print('table count',len(s.select('table')));f=open('pat-text','w');\nfor t in s.select('div.description-paragraph, div.description-line, div[class=\"description\"], tr'):\n if not t.find(['tr','div']):f.write(' '.join(t.stripped_strings)+'\\n');\nPY\nls -lh patent.html pat-text; grep -inE 'G810R|G810S|Tyr1062' pat-text |cut -c1-600|tail -60",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "<title>WO2020055672A1 - Fused heterocyclic compounds as ret kinase inhibitors \n        - Google Patents</title> 2181029\n[('citation_pdf_url', 'https://patentimages.storage.googleapis.com/01/37/be/efb42d8f55f99e/WO2020055672A1.pdf'), ('DC.date', '2020-03-19')]\n[('a', 'pdfLink', 'https://patentimages.storage.googleapis.com/01/37/be/efb42d8f55f99e/WO2020055672A1.pdf')]\ntable count 15\n-rw-r--r-- 1 10498 10498 1013K Dec  9 15:36 pat-text\n-rw-r--r-- 1 10498 10498  2.3M Dec  9 15:36 patent.html\n44:[0031] Also provided are methods of treating an individual with a RET-associated cancer that has one or "
+  },
+  {
+   "step": 3,
+   "t_s": 23.2,
+   "tool": "bash",
+   "intent": "I’ll map the table headers to the cellular endpoints and check how the patent marks missing measurements.",
+   "command": "pdfurl='https://patentimages.storage.googleapis.com/01/37/be/efb42d8f55f99e/WO2020055672A1.pdf'; curl -sSL --max-time 160 \"$pdfurl\" -o original.pdf; file original.pdf; pdfinfo original.pdf|head -20; pdftotext -layout original.pdf original.txt; du -h original.*; python - <<'PY'\nfrom bs4 import BeautifulSoup as S\ns=S(open('patent.html').read(),'lxml');\nfor i,t in enumerate(s.select('table')):\n r=t.select('tr'); print(i,len(r), (' '.join(t.stripped_strings))[:320]);\nPY\ngrep -inE 'IC50 \\(nM\\)|KIF5B-RET pTyr1062|Table (5|6|7|8|9|10)|G810R cell' original.txt |tail -90",
+   "returncode": 0,
+   "output_chars": 4617,
+   "output_preview": "original.pdf: PDF document, version 1.4, 437 page(s)\nProducer:        PDF::API2 2.019 [linux]\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           437\nEncrypted:       no\nPage size:       595.2 x 841.92 pts (A4)\nPage rot:        0\nFile size:       19647138 bytes\nOptimized:       no\nPDF version:     1.4\n19M\toriginal.pdf\n4.0K\toriginal.txt\n0 7 Application Number Priority Date Filing Date Title EP19773595.4A EP3849986B1 ( en ) 2018-09-10 2019-09-06 Fused heterocyclic compounds as ret kinase in"
+  },
+  {
+   "step": 4,
+   "t_s": 30.3,
+   "tool": "bash",
+   "intent": "I’ll locate the assay table in the scanned pages and check which example numbers it covers.",
+   "command": "sed -n '1790,1812p;2680,2700p' pat-text |cut -c1-450; grep -in 'Table [56789]\\|Table 10\\|Table 11\\|Table 12\\|Table 13' pat-text |cut -c1-450|tail -80; ls -l /srv/shared; python - <<'PY'\nimport fitz\np=fitz.open('original.pdf');print([(i+1,p[i].rect,p[i].get_image_info()[0]['width'],p[i].get_image_info()[0]['height']) for i in [1,178,181,185,300,330,350,360,370,380,400]])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[00666] Example C\n[00667] RET G810R and G810S mutant assay \n\n [00668] The potency of a compound inhibiting G810R or G810S mutant RET kinase was determined using CisBio's HTRF ® KinEASE™-TK assay technology. The assays contained G810R or G810S mutant RET produced at Array Biopharma, Inc. (1 nM enzyme). The kinase was incubated with 250 nM TK-substrate biotin (CisBio, part of Catalog No. 62TK0PEC) and 1 mM ATP along with test compound in a buffer consisting of 25 mM HEPES, pH 7.4, 10 mM MgCh, 0.01% Triton\n[00669] Example D\n[00670] RET G810R and G810S mutant cell assay\n[00671] The cellular potenc"
+  },
+  {
+   "step": 5,
+   "t_s": 42.7,
+   "tool": "bash",
+   "intent": "I’ll identify the start and end of Table 5 and confirm the order of its three cellular columns.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as S\ns=S(open('patent.html').read(),'lxml');a=[t for t in s.find_all(string=True) if 's of compounds tested in the assay' in t];print(len(a));\nfor t in a[:2]:\n print(str(t.parent.parent)[:1500]);print(str(t.parent.parent.find_next_sibling())[:1500]);\nfor t in s.select('.description-paragraph'):\n if t.get_text(strip=True).startswith('Table 5.'):\n  print(str(t)[:2000]);\n  for x in list(t.next_siblings)[:30]:print(str(x)[:500]);break\nPY\ncat > sample.py <<'PY'\nimport pymupdf as fitz,pytesseract as pt,concurrent.futures as cf\nfrom PIL import Image\nfrom functools import partial\nfrom sys import argv\ndef read(i):\n with fitz.open('original.pdf') as p:\n  page=p[i-1];pix=page.get_pixmap(matrix=fitz.Matrix(1.8,1.8),clip=fitz.Rect(40,63,570,235),colorspace=fitz.csGRAY);im=Image.frombytes('L',(pix.width,pix.height),pix.samples);return (i,' '.join(pt.image_to_string(im,config='--psm 6').split())[:230]);\nif __name__=='__main__':\n with cf.ThreadPoolExecutor(5) as ex:\n  for a in ex.map(read,map(int,argv[1:])):print(*a)\nPY\nOMP_THREAD_LIMIT=1 python sample.py 1 120 140 160 180 200 220 240 260 280 300 320 340",
+   "returncode": 0,
+   "output_chars": 4152,
+   "output_preview": "1\n<div class=\"description\" lang=\"EN\" load-source=\"WIPO-OCR\" mxw-id=\"PDES249266756\">\n<div class=\"description-paragraph\" id=\"p0001\" num=\"0001\"> FUSED HETEROCYCLIC COMPOUNDS AS RET KINASE INHIBITORS </div>\n<div class=\"description-paragraph\" id=\"p0002\" num=\"0002\">BACKGROUND </div>\n<div class=\"description-paragraph\" id=\"p0003\" num=\"0003\"> [0001] The present disclosure relates to novel compounds which exhibit Rearranged during Transfection (RET) kinase inhibition, pharmaceutical compositions comprising the compounds, processes for making the compounds, and the use of the compounds in therapy. More p"
+  },
+  {
+   "step": 6,
+   "t_s": 55.8,
+   "tool": "bash",
+   "intent": "I’ll extract the example numbers and cellular values from each Table 5 page, keeping dashes distinct from numbers.",
+   "command": "OMP_THREAD_LIMIT=1 python sample.py 259 260 261 262 263 264 265 266 267 268 269 270; cat > table.py <<'PY'\nimport pymupdf as fitz,pytesseract as pt,cv2,numpy as np,sys,os\nfrom PIL import Image\nos.makedirs('tbl',exist_ok=True)\ndef getimg(i):\n p=fitz.open('original.pdf');page=p[i-1];pix=fitz.Pixmap(p,page.get_images()[0][0]); return np.array(pix.pil_image().convert('L'))\ndef analyze(i):\n img=getimg(i);inv=255-img;print(i,img.shape);h,w=img.shape\n vert=cv2.morphologyEx(inv,cv2.MORPH_OPEN,cv2.getStructuringElement(cv2.MORPH_RECT,(1,60)));horiz=cv2.morphologyEx(inv,cv2.MORPH_OPEN,cv2.getStructuringElement(cv2.MORPH_RECT,(120,1)));\n def groups(inds):return [int(np.median(g)) for g in np.split(inds,np.flatnonzero(np.diff(inds)>1)+1) if len(g)]\n xs=groups(np.where(vert.sum(axis=0)/255>130)[0]);ys=groups(np.where(horiz.sum(axis=1)/255>1000)[0]);print(xs,ys)\n cleaner=img.copy();cleaner[(vert>0)|(horiz>0)]=255;Image.fromarray(cleaner).save(f'tbl/{i}.png');s=pt.image_to_string(cleaner,config='--psm 6');open(f'tbl/{i}.txt','w').write(s);print(s[:650],s[-320:]);\nif __name__=='__main__':\n for i in map(int,sys.argv[1:]):analyze(i)\nPY\nOMP_THREAD_LIMIT=1 python table.py 260 261 262 263 264",
+   "returncode": 1,
+   "output_chars": 2866,
+   "output_preview": "259 [00668] The potency of a compound inhibiting G810R or G810S mutant RET kinase was determined using CisBio’s HTRF® KinEASE™-TK assay technology. The assays contained G810R or G810S mutant RET produced at Array Biopharma, Inc. (1 nM\n260 Table 5. ICso's of compounds tested in the assay of Example A. RET RET RET KIFSB-RET | KIFSB- | KIFSB- RET Enz V804M | G810R | G810S | pTYR1062 RET RET Exit FRET WT Enz Enz Enz Cell ICso G810R | G810S ICso (nm) FRET FRET FRET (nm)\n261 RET RET RET KIFSB-RET | KIFSB- | KIFSB- RET Enz V804M | G810R | G810S | pTYR1062 RET RET FRET WT Enz Enz Enz Cell ICso G810R |"
+  },
+  {
+   "step": 7,
+   "t_s": 63.7,
+   "tool": "bash",
+   "intent": "I’ll separate the grid lines from the printed values so decimal points in the assay results are easier to verify.",
+   "command": "sed -i 's/,cv2,numpy/,numpy/; s/from PIL import Image/from PIL import Image\\nfrom scipy.ndimage import grey_opening/;s/vert=cv2.morphologyEx.*$/vert=grey_opening(inv,size=(60,1));horiz=grey_opening(inv,size=(1,120));/' table.py; OMP_THREAD_LIMIT=1 python table.py 260 261 262 263 264 265 266; cat tbl/26{0,1,2,3,4,5,6}.txt",
+   "args": {
+    "command_overrides": {}
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "260 (3506, 2478)\n[388, 631, 898, 1088, 1270, 1444, 1702, 1897, 2092] [706, 1077, 1169, 1260, 1352, 1443, 1534, 1626, 1717, 1808, 1900, 1991, 2082, 2174, 2265, 2357, 2448, 2539, 2631, 2722, 2813, 2905, 2996, 3088]\nWO 2020/055672 PCT/US2019/049859\nTable 5. ICso's of compounds tested in the assay of Example A.\n\nRET RET RET KIFSB-RET  KIFSB-  KIFSB-\nRET Enz V804M G810R G810S_ pTYR1062 RET RET\n\nExit FRET WT Enz Enz Enz Cell ICso G810R G810S\n\nICso (nM) FRET FRET FRET (nM) Cell ICso Cell ICso\nICso ICso ICso (nM) (nM)\n\n(nM) (nM) (nM)\n1 52 202 145 117 17 179 N/A\n2 114 324 243 248 99 406 N/A\n3 16 105 15"
+  },
+  {
+   "step": 8,
+   "t_s": 83.5,
+   "tool": "bash",
+   "intent": "I’ll apply both strict cutoffs to all 151 rows and look up the qualifying examples in the same A1 publication.",
+   "command": "cat > filter.py <<'PY'\nimport pandas as pd, re\nfrom pathlib import Path\nrows={}\nfor f in sorted(Path('tbl').glob('*.txt')):\n for l in f.read_text().splitlines():\n  if re.fullmatch(r'(?:\\d+|N/A)(?:\\s+(?:\\d+|N/A)){7}',l):\n   ex,*enz,p,r,s=l.split();rows[int(ex)]=[p,r,s]\nprint('missing rows:',set(range(1,152))-set(rows)); df=pd.DataFrame.from_dict(rows,orient='index',columns=['pTyr','R','S']).apply(pd.to_numeric,errors='coerce');df['ratio']=df.R/df.S;print('complete',len(df.dropna()));print(df[df.pTyr.lt(50)&df.ratio.gt(2)]);df.to_csv('assays.csv');\nPY\npython filter.py; grep -inE '^ *(\\[0[0-9]+\\] *)?(Example|Examples) (3|61|65|77|150)([^0-9]|$)' pat-text|cut -c1-500; python - <<'PY'\nfrom bs4 import BeautifulSoup as S\ns=S(open('patent.html').read(),'lxml');import re\nfor t in s.select('.description-paragraph'):\n if re.match(r'^(\\[\\d+\\]\\s*)?Examples? (3|61|65|77|150)\\b',t.get_text(strip=True)):\n  print('---',t['id'],t.get_text(strip=True)[:600]);x=t\n  for _ in range(7):\n   x=x.find_next_sibling('div');print(x['id'],' '.join(x.stripped_strings)[:500]);\nPY",
+   "returncode": 0,
+   "output_chars": 1807,
+   "output_preview": "missing rows: set()\ncomplete 47\n     pTyr      R      S     ratio\n3    40.0  195.0   81.0  2.407407\n61   33.0  281.0  101.0  2.782178\n65   45.0  621.0  290.0  2.141379\n77   13.0   89.0   32.0  2.781250\n150   4.0   40.0   18.0  2.222222\n2198:Example 61\n2483: Example 150\n--- p2057 Example 61\np2058 \np2059 ll-amino-3-cvclopropyl-7-isopropyl-5-methyl-4.5.6.7- tetrahvdroisoxazolo[4\",3\":6',7'1cvclohepta[l',2':4,51pyrrolo[2,3-d1pyrimidin-4-ol\np2060 To a solution of ll-amino-3-cyclopropyl-7-isopropyl-5-methyl-6,7- dihydroisoxazolo[4\",3\":6',7']cyclohepta[l',2':4,5]pyrrolo[2,3-d]pyrimidin-4(5FI)-one (Exa"
+  },
+  {
+   "step": 9,
+   "t_s": 89.7,
+   "tool": "bash",
+   "intent": "I found five qualifying examples. I’ll verify their structures from the example names, drawings and analytical data before comparing them.",
+   "command": "grep -inE 'Example (3|61|65|77|150)(\\b|$)' pat-text |cut -c1-650|tail -75; sed -n '2180,2236p;2270,2295p;2475,2495p' pat-text |cut -c1-800; python - <<'PY'\nimport requests\nu='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/WO2020055672A1/cids/JSON';r=requests.get(u,timeout=45);print(r.status_code,r.text[:400]);open('cids.json','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "2198:Example 61\n2205:Example 64 Example 65\n2207:(4R.5S)-ll-amino-3-cvclopropyl-7-isopropyl-5-methyl-4.5.6.7- tetrahvdroisoxazolo[4\",3\":6',7'1cvclohepta[l',2':4,51pyrrolo[2,3-d1pyrimidin-4-ol (Example 65)\n2483: Example 150\n2491: To a solution of (R)-ll-amino-3-cyclopropyl-7-(l-methylcyclopropyl)-4,5,6,7- tetrahydroisoxazolo[4\",3\":6',7']cyclohepta[l',2':4,5]pyrrolo[2,3-d]pyrimidin-4-ol (Example 150) (15 mg, 0.043 mmol) in THF (142 pL) and DMF (85 pL) cooled to 0 °C was added NaFI (1.0 mg, 0.043 mmol). After 10 min stirring, iodomethane (2.6 pL, 0.043 mmol) was introduced and the reaction mixture"
+  },
+  {
+   "step": 10,
+   "t_s": 98.3,
+   "tool": "bash",
+   "intent": "I’ll find the printed structure entries for Examples 3 and 77, whose names aren’t present in the searchable text.",
+   "command": "grep -inE 'Example (1|2|4|5|6|66|67|68|70|71|72|73|74|75|76|78|79|80)(\\b|$)|Example [0-9]+-[0-9]+|following (Examples|compounds)' pat-text |cut -c1-350|tail -100; sed -n '2194,2230p' pat-text|cut -c1-430; OMP_THREAD_LIMIT=1 python sample.py 304 306 308 310 312 314 316 318 320 322 324 326 328 330 332 334 336 338 340 364 365 366 367 368",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "1777:[00657] The following examples illustrate the invention.\n2038:Example 1\n2043:The compounds in the following Table were prepared using a similar two-step procedure as described for the synthesis of ll-amino-3-cyclopropyl-5-ethyl-7-isopropyl-6,7-dihydroisoxazolo[4,3- c]pyrimido[5',4':4,5]pyrrolo[3,2-e]azepin-4(5FI)-one (Example 1), replacing ethylamine with the appropriate amine in Step 1, followed by protection group(s)\n2046:The title compound was prepared in a similar fashion as described in the synthesis of ll-amino-3- cyclopropyl-5-ethyl-7-isopropyl-6,7-dihydroisoxazolo[4,3-c]pyrimido[5"
+  },
+  {
+   "step": 11,
+   "t_s": 108.5,
+   "tool": "bash",
+   "intent": "I’ll read the relevant example pages directly, including the chemical names and reported masses used to check the structures.",
+   "command": "cat > expocr.py <<'PY'\nimport pymupdf as fitz,pytesseract as pt,concurrent.futures as cf,sys,os\nfrom PIL import Image\nos.makedirs('exs',exist_ok=True)\ndef read(i):\n with fitz.open('original.pdf') as p:\n  page=p[i-1];pix=fitz.Pixmap(p,page.get_images()[0][0]);im=pix.pil_image().convert('L');im=im.crop((160,380,2350,3220));s=pt.image_to_string(im,config='--psm 6');open(f'exs/{i}.txt','w').write(s);print(i, ' '.join(s.split())[:280],flush=True);\nif __name__=='__main__':\n with cf.ThreadPoolExecutor(4) as ex:list(ex.map(read,map(int,sys.argv[1:])))\nPY\nOMP_THREAD_LIMIT=1 python expocr.py 300 301 302 303 327 328 329 337 338 339; for i in 300 301 302 303 338; do echo ==== $i; grep -Ei -B2 -A4 'Example|^3 |amin.*cyclopropyl|amino.*isopropyl|indole|pyrrolo' exs/$i.txt|head -80; done",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "301 Ms Chemical Name apci (m/z) O NH, N j 11-amino-5-(4-chlorophenethyl)- N= O 3-cyclopropyl-7-isopropyl-6,7- 477.2 & y \\ dihydroisoxazolo[4,3- (M+H) N N N c]pyrimido[5',4':4,5]pyrrolo[3,2- ON eJazepin-4(5H)-one Cl ze) 11-amino-3-cyclopropyl-7- NH2N. | isopropyl-5-(3- N= Oo methoxyph\n300 Be) N= O a eae N A. Cl 11-amino-5-(3-chlorophenethyl)-3-cyclopropyl-7-isopropyl-6, 7-dihydroisoxazolo[4,3- clpyrimido[5',4':4,5]pyrrolo[3,2-e]azepin-4(5H)-one The title compound was prepared in a similar fashion as described in the synthesis of 11-amino-3- cyclopropyl-5-ethyl-7-i\n302 Ms Chemical Name apci (m/z"
+  },
+  {
+   "step": 12,
+   "t_s": 121.2,
+   "tool": "bash",
+   "intent": "I’ll check the remaining Table A structure and resolve the fused-ring names, preserving the stereochemistry specified for each example.",
+   "command": "OMP_THREAD_LIMIT=1 python expocr.py 297 298 299; cat exs/298.txt |head -100; grep -A6 -B2 -i 'example 61\\|example 65' exs/{327,328}.txt; grep -oE 'https?[^\" ]+OPSIN[^\" ]*' /vecura/docs/*/* 2>/dev/null|head; ls /usr/share/java|head -30; find /opt /srv/shared /usr/share/java -iname '*opsin*' 2>/dev/null |head",
+   "returncode": 0,
+   "output_chars": 4334,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 13,
+   "t_s": 139.7,
+   "tool": "bash",
+   "intent": "I’ll convert the five published chemical names to structures and check each one against its reported mass before calculating the common core.",
+   "command": "cat > mk.py <<'PY'\nimport requests,os,json,concurrent.futures as cf\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,rdMolDescriptors\nfrom urllib.parse import quote\nsuf='4,5,6,7-tetrahydroisoxazolo[4\\'\\',3\\'\\':6\\',7\\']cyclohepta[1\\',2\\':4,5]pyrrolo[2,3-d]pyrimidin-4-ol'\nnames={'3':\"11-amino-3-cyclopropyl-5-(2-hydroxyethyl)-7-isopropyl-6,7-dihydroisoxazolo[4,3-c]pyrimido[5',4':4,5]pyrrolo[3,2-e]azepin-4(5H)-one\",'61':'11-amino-3-cyclopropyl-7-isopropyl-5-methyl-'+suf,'65':'(4R,5S)-11-amino-3-cyclopropyl-7-isopropyl-5-methyl-'+suf,'77':\"1-amino-12-chloro-5-isopropyl-6,7-dihydropyrimido[5'',4'':4',5']pyrrolo[2',3':5,6][1,3]diazepino[1,7-a]indol-8(5H)-one\",'150':'(R)-11-amino-3-cyclopropyl-7-(1-methylcyclopropyl)-'+suf}\njson.dump(names,open('names.json','w'))\ndef run(kv):\n k,n=kv;u='https://opsin.ch.cam.ac.uk/opsin/'+quote(n,safe='')+'.json';r=requests.get(u,timeout=40);print(k,r.status_code,r.text[:800],flush=True)\n if r.ok:\n  j=r.json();open(f'exs/opsin-{k}.json','w').write(r.text);s=j['smiles'];m=Chem.MolFromSmiles(s);print(k,s,Chem.MolToSmiles(m),rdMolDescriptors.CalcMolFormula(m),Descriptors.ExactMolWt(m)+1.00727647,flush=True)\nif __name__=='__main__':\n with cf.ThreadPoolExecutor(5) as ex:list(ex.map(run,names.items()))\nPY\npython mk.py; ls exs/opsin*; vecura help struct |head -100",
+   "returncode": 0,
+   "output_chars": 4845,
+   "output_preview": "[platform tool help omitted: struct]\n150 200 {\"status\":\"SUCCESS\",\"message\":\"\",\"cml\":\"<cml xmlns=\\\"http://www.xml-cml.org/schema\\\" convention=\\\"conventions:molecular\\\" xmlns:conventions=\\\"http://www.xml-cml.org/convention/\\\" xmlns:cmlDict=\\\"http://www.xml-cml.org/dictionary/cml/\\\" xmlns:nameDict=\\\"http://www.xml-cml.org/dictionary/cml/name/\\\">\\n  <molecule id=\\\"m1\\\">\\n    <name dictRef=\\\"nameDict:unknown\\\">(R)-11-amino-3-cyclopropyl-7-(1-methylcyclopropyl)-4,5,6,7-tetrahydroisoxazolo[4'',3'':6',7']cyclohepta[1',2':4,5]pyrrolo[2,3-d]pyrimidin-4-ol<\\/name>\\n    <atomArray>\\n      <atom id=\\\"a1\\\" elementType=\\\"N\\\">\\n        <label va"
+  },
+  {
+   "step": 14,
+   "t_s": 148.8,
+   "tool": "bash",
+   "intent": "I’ll calculate the ring-complete common core and verify that each marked connection point has a bond leaving the core in all five structures.",
+   "command": "cat > core.py <<'PY'\nimport json\nfrom rdkit import Chem\nfrom vecura import struct\nss={k:Chem.MolToSmiles(Chem.MolFromSmiles(json.load(open(f'exs/opsin-{k}.json'))['smiles'])) for k in ('3','61','65','77','150')}\nprint(ss);r=struct.scaffold(ss);print(json.dumps(r,indent=2,default=str));json.dump(r,open('core.json','w'),default=str)\nPY\npython core.py",
+   "returncode": 0,
+   "output_chars": 1002,
+   "output_preview": "{'3': 'CC(C)n1c2c(c3c(N)ncnc31)-c1noc(C3CC3)c1C(=O)N(CCO)C2', '61': 'CC1Cc2c(c3c(N)ncnc3n2C(C)C)-c2noc(C3CC3)c2C1O', '65': 'CC(C)n1c2c(c3c(N)ncnc31)-c1noc(C3CC3)c1[C@H](O)[C@@H](C)C2', '77': 'CC(C)n1c2c(c3c(N)ncnc31)-c1cc3cc(Cl)ccc3n1C(=O)NC2', '150': 'CC1(n2c3c(c4c(N)ncnc42)-c2noc(C4CC4)c2[C@H](O)CC3)CC1'}\n{\n  \"scaffold\": \"*c1c(*)n(*)c2ncnc(N)c12\",\n  \"core_atoms\": 10,\n  \"attachment_points\": 3,\n  \"partial_attachment_points\": {},\n  \"stereocentres_cleared\": [],\n  \"matched\": [\n    \"150\",\n    \"3\",\n    \"61\",\n    \"65\",\n    \"77\"\n  ],\n  \"unmatched\": [],\n  \"unparsed\": [],\n  \"mcs_timed_out\": false,\n  \"m"
+  }
+ ],
+ "n_steps": 14,
+ "final_answer": "`[*]c1c([*])n([*])c2ncnc(N)c12`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

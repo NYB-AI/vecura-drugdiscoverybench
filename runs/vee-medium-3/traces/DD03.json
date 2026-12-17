@@ -1,0 +1,54 @@
+{
+ "task": "DD03",
+ "dataset_task_id": "69b03699a937c74c3ac4222a",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor is bound in 7RT2 and how its charge is recorded.",
+   "command": "curl -sL https://files.rcsb.org/download/7RT2.cif -o e.cif; grep -E 'covale|inhibitor|MRTX|NON-POLYMER|non-polymer' e.cif |head -35; cat /vecura/docs/apis/kb-ligand-charge.md |head -65",
+   "returncode": 0,
+   "output_chars": 1041,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n_citation.title                     'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.' \n2 non-polymer syn \"GUANOSINE-5'-DIPHOSPHATE\" 443.201   1   ?       ?                         ? ? \n3 non-polymer syn 'MAGNESIUM ION' 24.305    1   ?       ?                         ? ? \n4 non-polymer syn \n5 non-polymer syn GLYCEROL 92.094    1   ?       ?                         ? ? \n6 non-polymer syn 1,2-ETHANEDIOL 62.068    1   ?       ?                         ? ? \n7NL non-polymer         . \nEDO non-polymer         . 1,2-ETHANEDIOL 'ETHYLENE GLYCOL'               'C2 H"
+  },
+  {
+   "step": 2,
+   "t_s": 5.1,
+   "tool": "bash",
+   "intent": "I’ll check the inhibitor’s ionizable groups at the reported crystallization pH.",
+   "command": "grep -A4 -E '^7NL non-polymer|_exptl_crystal_grow.pH' e.cif|head -20; python - <<'PY'\nfrom vecura import struct\nprint(struct.ligand_charge('7RT2',ccd='7NL'))\nPY\ncurl -sL https://files.rcsb.org/ligands/download/7NL.cif -o l.cif; grep -A1 SMILES l.cif|tail -20",
+   "returncode": 0,
+   "output_chars": 1743,
+   "output_preview": "7NL non-polymer         . \n;4-(4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-8-fluoro-2-{[(2R,4R,7aS)-2-fluorotetrahydro-1H-pyrrolizin-7a(5H)-yl]methoxy}pyrido[4,3-d]pyrimidin-7-yl)naphthalen-2-ol\n;\n?                               'C31 H32 F2 N6 O2'  558.622 \nALA 'L-peptide linking' y ALANINE ?                               'C3 H7 N O2'        89.093  \n--\n_exptl_crystal_grow.pH              ? \n_exptl_crystal_grow.pressure        ? \n_exptl_crystal_grow.pressure_esd    ? \n_exptl_crystal_grow.seeding         ? \n_exptl_crystal_grow.seeding_ref     ? \n{'pdb_id': '7RT2', 'ligand': '7NL', 'chain': 'A"
+  },
+  {
+   "step": 3,
+   "t_s": 10.0,
+   "tool": "bash",
+   "intent": "I’ll distinguish unspecified atomic charges from explicit zeros and check the expected protonation state.",
+   "command": "grep '^HETATM.* 7NL ' e.cif|head -4; grep -iE 'pH [0-9]|pH=' e.cif|head; python - <<'PY'\nfrom dimorphite_dl import protonate_smiles\nfrom rdkit import Chem\ns='Oc1cc2ccccc2c(c1)c3ncc4c(nc(OC[C@@]56CCCN5C[C@H](F)C6)nc4c3F)N7C[C@H]8CC[C@@H](C7)N8'\nfor p in (7,7.5,8):\n for m in protonate_smiles(s,ph_min=p,ph_max=p,precision=0): print(p,Chem.GetFormalCharge(Chem.MolFromSmiles(m)),m)\nPY",
+   "returncode": 0,
+   "output_chars": 784,
+   "output_preview": "HETATM 1371 C  C1    . 7NL D 4 .   ? 2.533   3.134   -24.902 1.00 13.37 ? 203 7NL A C1    1 \nHETATM 1372 C  C2    . 7NL D 4 .   ? 1.715   4.204   -24.531 1.00 14.35 ? 203 7NL A C2    1 \nHETATM 1373 C  C4    . 7NL D 4 .   ? 3.566   5.286   -23.738 1.00 17.16 ? 203 7NL A C4    1 \nHETATM 1374 C  C6    . 7NL D 4 .   ? 3.894   3.209   -24.555 1.00 15.90 ? 203 7NL A C6    1 \n_exptl_crystal_grow.pdbx_details    '28% PEG8000, 100 mM sodium citrate, pH 5.0, 200 mM ammonium acetate' \n7 2 Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)[NH2+]5)nc(OC[C@@]45CCC[NH+]4C[C@H](F)C5)nc3c2F)c2ccccc2c1\n7.5 1 [O-]c1cc(-c2ncc3"
+  },
+  {
+   "step": 4,
+   "t_s": 14.2,
+   "tool": "bash",
+   "intent": "I’ll calculate the predicted net charge at the crystal’s pH of 5.0.",
+   "command": "python - <<'PY'\nfrom dimorphite_dl import protonate_smiles\nfrom rdkit import Chem\ns='Oc1cc2ccccc2c(c1)c3ncc4c(nc(OC[C@@]56CCCN5C[C@H](F)C6)nc4c3F)N7C[C@H]8CC[C@@H](C7)N8';print([(x,Chem.GetFormalCharge(Chem.MolFromSmiles(x))) for x in protonate_smiles(s,ph_min=5,ph_max=5,precision=0)])\nPY",
+   "returncode": 0,
+   "output_chars": 104,
+   "output_preview": "[('Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)[NH2+]5)nc(OC[C@@]45CCC[NH+]4C[C@H](F)C5)nc3c2F)c2ccccc2c1', 2)]\n"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "+2",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

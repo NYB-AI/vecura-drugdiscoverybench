@@ -1,0 +1,34 @@
+{
+ "task": "DD01",
+ "dataset_task_id": "69b025e20c10fe76b7aaf812",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the historical treatment arms and count each patient once, since the survival data record two outcomes per patient.",
+   "command": "curl -Ls https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/master/csv/survival/colon.csv -o colon.csv; curl -Ls https://stat.ethz.ch/R-manual/R-devel/library/survival/html/colon.html | sed 's/<[^>]*>/ /g' | grep -iE 'levamisole|Moertel|patients' | head -20; python - <<'PY'\nimport pandas as pd\nx=pd.read_csv('colon.csv').drop_duplicates('id');print(x.rx.value_counts());print((100*x.rx.value_counts()/len(x)).round(1));print(100*x.rx.str.contains('Lev').mean(),100*3/10)\nPY\nvecura lit.search --query 'Moertel levamisole fluorouracil adjuvant therapy 1990' | head -c 3500",
+   "returncode": 0,
+   "output_chars": 3040,
+   "output_preview": "adjuvant chemotherapy for colon cancer. Levamisole is a low-toxicity\nstudy:   1 for all patients \nThe main report is found in Moertel (1990).  This data set is closest\nto that of the final report in Moertel (1991).\n JA Laurie, CG Moertel, TR Fleming, HS Wieand, JE Leigh, J Rubin,\nlevamisole and the combination of levamisole and fluorouracil:\n CG Moertel, TR Fleming, JS MacDonald, \nLevamisole and fluorouracil for adjuvant therapy of \n CG Moertel,  TR Fleming,  JS MacDonald, DG Haller, JA Laurie, CM Tangen,\nMaillard, Fluorouracil plus Levamisole as an effective adjuvant\nrx\nObs        315\nLev    "
+  },
+  {
+   "step": 2,
+   "t_s": 8.6,
+   "tool": "bash",
+   "intent": "I’ll verify the trial allocation against the original abstract and calculate the absolute percentage-point difference.",
+   "command": "curl -Ls https://pubmed.ncbi.nlm.nih.gov/2300087/ | grep -i 'randomly assigned' | head -c 2000; python - <<'PY'\nprint((310+304),len(__import__('pandas').read_csv('colon.csv').id.unique()),round(abs(100*614/929-30),1))\nPY",
+   "returncode": 0,
+   "output_chars": 13,
+   "output_preview": "614 929 36.1\n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "**NO — 30.0% in your dataset versus 66.1% in `survival::colon`.** The absolute difference is **36.1 percentage points**, exceeding the 10.0-point threshold.\n\nPooling all stages and counting patients who received **at least one non-cytotoxic anticancer agent**, your dataset had 3 of 10 patients: 2 received bevacizumab and 1 received cetuximab. In the historical dataset, 614 of 929 unique patients were assigned levamisole, an immunomodulator: 310 received it alone and 304 received it with 5-FU. The 315 observation patients remain in the denominator. This historical percentage reflects trial allocation, not a population prescribing rate. [1](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/colon.html) [2](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/master/csv/survival/colon.csv)\n\n## References\n1. *survival*: Chemotherapy for Stage B/C colon cancer — https://stat.ethz.ch/R-manual/R-devel/library/survival/html/colon.html\n2. *survival::colon* patient and outcome records — https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/master/csv/survival/colon.csv",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

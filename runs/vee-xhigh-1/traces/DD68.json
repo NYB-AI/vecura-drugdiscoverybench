@@ -1,0 +1,54 @@
+{
+ "task": "DD68",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0184",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor is modeled in chain A of 2PIY and whether the deposition specifies its charge.",
+   "command": "cat /vecura/docs/apis/kb-ligand-charge.md && curl -fsSL https://files.rcsb.org/download/2PIY.cif -o 2PIY.cif && python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('2PIY.cif').sole_block()\nfor cat in ['_struct.','_chem_comp.','_pdbx_nonpoly_scheme.','_struct_conn.','_exptl_crystal_grow.','_citation.']:\n t=b.find_mmcif_category(cat); print(t.tags); print('\\n'.join(str(list(r)) for r in t if cat!='_pdbx_nonpoly_scheme.' or 'HOH' not in list(r)))\nPY",
+   "returncode": 0,
+   "output_chars": 7157,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n<gemmi.cif.Table.Row: _struct.entry_id _struct.title _struct.pdbx_model_details _struct.pdbx_CASP_flag _struct.pdbx_model_type_details>\n['2PIY', ';CRYSTAL STRUCTURE OF ACTIVATED PORCINE PANCREATIC CARBOXYPEPTIDASE B (S)-2-(3-Aminomethyl-phenyl)-3-{hydroxy-[(R)-2-methyl-1-(3-phenyl-propane-1-sulfonylamino)-propyl]-phosphinoyl}-propionic acid {ZK 528} COMPLEX\\n;', '?', 'N', '?']\n<gemmi.cif.Table.Row: _chem_comp.id _chem_comp.type _chem_comp.mon_nstd_flag _chem_comp.name _chem_comp.pdbx_synonyms _chem_comp.formula _chem_comp.formula_weight>\n['528', 'non-polymer', '.', \"'(2S)-2-[3-(AMINOMETHYL)PHE"
+  },
+  {
+   "step": 2,
+   "t_s": 11.8,
+   "tool": "bash",
+   "intent": "I’ll compare the reference ligand with its chain A contacts to see which groups gain or lose a proton on binding.",
+   "command": "curl -fsSL https://files.rcsb.org/ligands/download/528.cif -o 528.cif; python - <<'PY'\nfrom vecura import struct\nprint(struct.ligand_charge('2PIY',ccd='528'))\nimport gemmi, numpy as np\nfrom scipy.spatial.distance import cdist\nb=gemmi.cif.read('2PIY.cif').sole_block(); c=gemmi.cif.read('528.cif').sole_block()\nprint(c.find_value('_chem_comp.formula')); print(list(map(list,c.find_mmcif_category('_pdbx_chem_comp_descriptor.'))))\nrows=b.find('_atom_site.',['auth_asym_id','auth_comp_id','auth_seq_id','auth_atom_id','Cartn_x','Cartn_y','Cartn_z','type_symbol','pdbx_formal_charge']); arr=[list(r) for r in rows if r[0]=='A']; lig=[r for r in arr if r[1]=='528']; print('charge values',set(r[-1] for r in lig),'element set',set(r[-2] for r in lig)); prot=[r for r in arr if r[1]!='528' and r[-2] in ['O','N','ZN','S']];\ndef xyz(l): return np.array([r[4:7] for r in l],float)\nld=cdist(xyz(lig),xyz(lig)); pd=cdist(xyz(lig),xyz(prot));\nfor i,r in enumerate(lig):\n if r[-2] in ['N','O','P','S']: print(r[3],[(lig[j][3],round(ld[i,j],3)) for j in np.where((ld[i]>0)&(ld[i]<1.95))[0]], [(' '.join(prot[j][1:4]),round(pd[i,j],2)) for j in np.where(pd[i]<3.5)[0]])\nfrom dimorphite_dl import protonate_smiles\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors\nsm=[row[-1] for row in c.find_mmcif_category('_pdbx_chem_comp_descriptor.') if row[1]=='SMILES_CANONICAL'][0]; sm=gemmi.cif.as_string(sm); print(sm); sts=protonate_smiles(sm,ph_min=6.5,ph_max=6.5,precision=0); print([(s,rdMolDescriptors.CalcMolFormula(Chem.MolFromSmiles(s))) for s in sts]);\nPY",
+   "returncode": 0,
+   "output_chars": 2780,
+   "output_preview": "{'pdb_id': '2PIY', 'ligand': '528', 'chain': 'A', 'seq': 401, 'heavy_atoms': 33, 'formal_charge': 0, 'charged_atoms': {}, 'formal_charge_source': \"_atom_site.pdbx_formal_charge, this entry's own per-atom values\"}\n\"C23 H33 N2 O6 P S\"\n[['528', 'SMILES', 'ACDLabs', '10.04', '\"O=S(=O)(NC(C(C)C)P(=O)(O)CC(c1cccc(c1)CN)C(=O)O)CCCc2ccccc2\"'], ['528', 'SMILES_CANONICAL', 'CACTVS', '3.341', '\"CC(C)[C@H](N[S](=O)(=O)CCCc1ccccc1)[P@@](O)(=O)C[C@H](C(O)=O)c2cccc(CN)c2\"'], ['528', 'SMILES', 'CACTVS', '3.341', '\"CC(C)[CH](N[S](=O)(=O)CCCc1ccccc1)[P](O)(=O)C[CH](C(O)=O)c2cccc(CN)c2\"'], ['528', 'SMILES_CANONI"
+  },
+  {
+   "step": 3,
+   "t_s": 20.6,
+   "tool": "bash",
+   "intent": "I’ll cross-check the binding interpretation against the authors’ paper and verify the net formula from the assigned groups.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nurl='https://pubmed.ncbi.nlm.nih.gov/18219114/';r=requests.get(url,timeout=20);print(r.status_code);s=BeautifulSoup(r.text,'html.parser'); a=s.select_one('#abstract');print(' '.join(a.stripped_strings)[:2700] if a else '')\nfrom collections import Counter\nf=Counter(C=23,H=33,N=2,O=6,P=1,S=1);changes={'carboxylic acid':-1,'phosphinic acid':-1,'benzylamine':1}; f['H']+=sum(changes.values()); print('bound formula',dict(f),'net charge',sum(changes.values()))\nPY",
+   "returncode": 0,
+   "output_chars": 84,
+   "output_preview": "203\n\nbound formula {'C': 23, 'H': 32, 'N': 2, 'O': 6, 'P': 1, 'S': 1} net charge -1\n"
+  },
+  {
+   "step": 4,
+   "t_s": 26.5,
+   "tool": "bash",
+   "intent": "I’ll check whether the authors describe the inhibitor’s charge directly or whether it must be inferred from the structure.",
+   "command": "python - <<'PY'\nimport requests\nfrom xml.etree import ElementTree as ET\nu='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi';r=requests.get(u,params={'db':'pubmed','id':'18219114','retmode':'xml'},timeout=15);print(r.status_code);print(' '.join(''.join(i.itertext()) for i in ET.fromstring(r.content).findall('.//AbstractText'))[:3500]);\nPY",
+   "returncode": 0,
+   "output_chars": 1617,
+   "output_preview": "200\nThis article reports the crystal structures of inhibitors of the functional form of thrombin-activatable fibrinolysis inhibitor (TAFIa). In vivo experiments indicate that selective inhibitors of TAFIa would be useful in the treatment of heart attacks. Since TAFIa rapidly degrades in solution, the homologous protein porcine pancreatic carboxypeptidase B (pp-CpB) was used in these crystallography studies. Both TAFIa and pp-CpB are zinc-based exopeptidases that are specific for basic residues. The final development candidate, BX 528, is a potent inhibitor of TAFIa (2 nM) and has almost no mea"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "$\\boxed{\\mathrm{C}_{23}\\mathrm{H}_{32}\\mathrm{N}_{2}\\mathrm{O}_{6}\\mathrm{P}\\mathrm{S}^{-}}$ is the protein-bound Hill formula of **BX 528** (PDB ligand `528`, residue 401 in author-assigned chain A of 2PIY), excluding counterions. [1](https://www.rcsb.org/structure/2PIY)\n\nThe protonation state is inferred from the binding environment at pH 6.5: the carboxylate contacting Arg145 and the zinc-binding phosphinate each carry $-1$, while the protonated primary amine forms a salt bridge with Asp255 and carries $+1$. The sulfonamide remains neutral, giving the inhibitor a net charge of $-1$. [1](https://www.rcsb.org/structure/2PIY) [2](https://pubmed.ncbi.nlm.nih.gov/18219114/)\n\n## References\n1. RCSB PDB: 2PIY — https://www.rcsb.org/structure/2PIY\n2. Structures of potent selective peptide mimetics bound to carboxypeptidase B — https://pubmed.ncbi.nlm.nih.gov/18219114/",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

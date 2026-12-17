@@ -1,0 +1,150 @@
+{
+ "task": "DD16",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5e9",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which Open Targets release was available by April 5 and how it identifies bipolar disorder.",
+   "command": "cat /vecura/docs/apis/kb-opentargets.md | head -120; cat /srv/shared/MANIFEST.tsv | head -50; python - <<'PY'\nimport requests\nu='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/'\nr=requests.get(u);print(r.status_code,r.text[-5000:])\nPY",
+   "returncode": 0,
+   "output_chars": 5072,
+   "output_preview": "[platform documentation omitted: kb-opentargets.md]\nname\tbytes\tmodified\nuniprot/human_reviewed.fasta\t13671780\t2026-10-28\n200 R]\"></td><td><a href=\"21.02/\">21.02/</a></td><td align=\"right\">2021-02-15 12:32  </td><td align=\"right\">  - </td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/folder.gif\" alt=\"[DIR]\"></td><td><a href=\"21.04/\">21.04/</a></td><td align=\"right\">2021-04-28 20:37  </td><td align=\"right\">  - </td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/folder.gif\" alt=\"[DIR]\"></td><td><a href=\"21.06/\">21.06/</a></td><td align=\"right\">2021-06-30 01:53  </td><td align=\"right\">  - </td><td>&nbsp;</td></tr>\n<tr><td v"
+  },
+  {
+   "step": 2,
+   "t_s": 7.2,
+   "tool": "bash",
+   "intent": "I’ll locate the March 2026 association tables and resolve the disease name to its database identifier.",
+   "command": "python - <<'PY'\nimport requests,re\nb='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/'\nprint(re.findall('href=\"([^\"]+)\"',requests.get(b).text)[-150:]);q='{ search(queryString:\"bipolar disorder\",entityNames:[\"disease\"],page:{index:0,size:4}) {hits{id name}}}'\nprint(requests.post('https://api.platform.opentargets.org/api/v4/graphql',json={'query':q}).text[:1000]);print(requests.get('https://www.ebi.ac.uk/chembl/api/data/status.json').text[:1000])\nPY",
+   "returncode": 0,
+   "output_chars": 1833,
+   "output_preview": "['?C=N;O=D', '?C=M;O=A', '?C=S;O=A', '?C=D;O=A', '/pub/databases/opentargets/platform/26.03/', 'association_by_datasource_direct/', 'association_by_datasource_indirect/', 'association_by_datatype_direct/', 'association_by_datatype_indirect/', 'association_overall_direct/', 'association_overall_indirect/', 'biosample/', 'clinical_indication/', 'clinical_report/', 'clinical_target/', 'colocalisation/', 'credible_set/', 'disease/', 'disease_hpo/', 'disease_phenotype/', 'drug_mechanism_of_action/', 'drug_molecule/', 'drug_warning/', 'enhancer_to_gene/', 'evidence_cancer_biomarkers/', 'evidence_can"
+  },
+  {
+   "step": 3,
+   "t_s": 18.6,
+   "tool": "bash",
+   "intent": "I’ll check how the archived scores are partitioned so I can rank targets for the parent disorder rather than either subtype alone.",
+   "command": "python - <<'PY'\nimport requests,re\nfor t in ['association_overall_indirect','association_overall_direct']:\n u='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/'+t+'/';s=requests.get(u).text;print(t,len(s),s[900:1800],s[-800:]);open(t+'.txt','w').write(s)\nPY\nvecura help data",
+   "returncode": 0,
+   "output_chars": 3470,
+   "output_preview": "[platform tool help omitted: data]\nassociation_overall_indirect 46098 d><td align=\"right\">2026-03-23 12:30  </td><td align=\"right\">  0 </td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/unknown.gif\" alt=\"[   ]\"></td><td><a href=\"part-00000-[id]-c000.snappy.parquet\">part-00000-[id]-c000.snappy.parquet</a></td><td align=\"right\">2026-03-23 12:30  </td><td align=\"right\"> 15M</td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/unknown.gif\" alt=\"[   ]\"></td><td><a href=\"part-00001-[id]-c000.snappy.parquet\">part-0000"
+  },
+  {
+   "step": 4,
+   "t_s": 79.0,
+   "tool": "bash",
+   "intent": "I’ll check for a release-specific query service and a versioned source for the drug measurements.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nq='{meta{dataVersion{year month}} disease(efoId:\"MONDO_0004985\"){associatedTargets(page:{index:0,size:4}){rows{score target{id approvedSymbol proteinIds{id source}}}}}}'\ndef f(h):\n try: print(h,requests.post('https://'+h+'/api/v4/graphql',json={'query':q},timeout=12).text[:1200])\n except Exception as e: print(h,str(e)[:150])\nwith concurrent.futures.ThreadPoolExecutor(4) as ex:list(ex.map(f,['api.platform.opentargets.org','api.platform-archive.opentargets.org','api.platform-archive-26-03.opentargets.org','api.platform-26-03.opentargets.org']))\nPY\nvecura data.catalog > cat.json; head -c 2800 cat.json",
+   "returncode": 0,
+   "output_chars": 3874,
+   "output_preview": "api.platform-26-03.opentargets.org HTTPSConnectionPool(host='api.platform-26-03.opentargets.org', port=443): Max retries exceeded with url: /api/v4/graphql (Caused by ProxyError('Unable\napi.platform-archive-26-03.opentargets.org HTTPSConnectionPool(host='api.platform-archive-26-03.opentargets.org', port=443): Max retries exceeded with url: /api/v4/graphql (Caused by ProxyError\napi.platform-archive.opentargets.org HTTPSConnectionPool(host='api.platform-archive.opentargets.org', port=443): Max retries exceeded with url: /api/v4/graphql (Caused by ProxyError('Unab\napi.platform.opentargets.org {\"d"
+  },
+  {
+   "step": 5,
+   "t_s": 90.6,
+   "tool": "bash",
+   "intent": "I’ll inspect the archived score files and check what information ChEMBL retains about the release in which an assay appeared.",
+   "command": "cat > arch.py <<'PY'\nimport requests,re,pyarrow.parquet as pq,pyarrow as pa\nfrom concurrent.futures import ThreadPoolExecutor\nT='association_overall_indirect'; U='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/'+T+'/'\nns=re.findall('href=\"([^\"]+parquet)\"',open(T+'.txt').read());\ndef get(n):\n r=requests.get(U+n,timeout=60);r.raise_for_status();return pq.ParquetFile(pa.BufferReader(r.content))\nif __name__=='__main__':\n p=get(ns[0]);print(p.schema,p.metadata.num_row_groups);print([(p.metadata.row_group(i).column(0).statistics.min,p.metadata.row_group(i).column(0).statistics.max) for i in range(p.metadata.num_row_groups)]);print(p.read().slice(0,6))\nPY\npython arch.py\npython - <<'PY'\nimport requests\nu='https://www.ebi.ac.uk/chembl/api/data/activity.json';r=requests.get(u,params=dict(target_chembl_id='CHEMBL217',standard_type='IC50',standard_units='nM',standard_relation='=',order_by='standard_value',limit=30)).json();print(r['page_meta']);print([(x['molecule_pref_name'],x['standard_value'],x['molecule_chembl_id']) for x in r['activities']]);print(r['activities'][0]);\nPY",
+   "returncode": 0,
+   "output_chars": 7312,
+   "output_preview": "<pyarrow._parquet.ParquetSchema object at 0x7a0850166580>\nrequired group field_id=-1 spark_schema {\n  optional binary field_id=-1 diseaseId (String);\n  optional binary field_id=-1 targetId (String);\n  required binary field_id=-1 aggregationType (String);\n  required binary field_id=-1 aggregationValue (String);\n  optional double field_id=-1 associationScore;\n  optional int64 field_id=-1 evidenceCount;\n  required group field_id=-1 timeseries (List) {\n    repeated group field_id=-1 list {\n      required group field_id=-1 element {\n        optional int32 field_id=-1 year;\n        required double f"
+  },
+  {
+   "step": 6,
+   "t_s": 114.4,
+   "tool": "bash",
+   "intent": "I’ll test whether the archive supports reading just the identifier and score columns needed for the ranking.",
+   "command": "python - <<'PY'\nfrom arch import *\np=get(ns[0]);print([(x.path_in_schema,x.dictionary_page_offset,x.data_page_offset,x.total_compressed_size) for x in [p.metadata.row_group(0).column(i) for i in range(6)]]);r=requests.get(U+ns[2],headers={'Range':'bytes=0-499999'});print(r.status_code,len(r.content),r.headers.get('content-range'))\nPY\ncat /vecura/docs/apis/kb-batch.md | head -20\npython - <<'PY'\nimport requests\nfor s in ['https://chembl36.dpu.me.uk/chembl.json','https://chembl36.dpu.me.uk/chembl/activities.json?_size=1','https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/']:\n try:r=requests.get(s,timeout=10);print(r.status_code,r.text[:200])\n except:pass\nPY",
+   "returncode": 0,
+   "output_chars": 1442,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 7,
+   "t_s": 201.3,
+   "tool": "bash",
+   "intent": "I’ll rank the archived bipolar-disorder associations and check the approval and assay records for the preliminary D2 receptor candidates.",
+   "command": "cat > rank.py <<'PY'\nfrom arch import *\nimport tempfile,pyarrow.compute as pc,pandas as pd,os\nD='MONDO_0004985'\ndef rank(n):\n def ran(x):\n  r=requests.get(U+n,headers={'Range':'bytes='+x},timeout=35);r.raise_for_status();return r\n for retry in range(3):\n  try:\n   r=ran('-65536');sz=int(r.headers['Content-Range'].split('/')[-1]);\n   with tempfile.TemporaryFile() as f:\n    f.seek(sz-len(r.content));f.write(r.content);f.flush();p=pq.ParquetFile(f);end=max(p.metadata.row_group(i).column(4).data_page_offset+p.metadata.row_group(i).column(4).total_compressed_size for i in range(p.metadata.num_row_groups));r=ran('0-'+str(end));f.seek(0);f.write(r.content);f.flush();t=p.read(columns=['diseaseId','targetId','associationScore']);return t.filter(pc.equal(t['diseaseId'],D)).to_pandas()\n  except Exception as e:\n   if retry==2: raise\nwith ThreadPoolExecutor(8) as ex: df=pd.concat(ex.map(rank,ns));df=df.sort_values('associationScore',ascending=False);df.to_csv('ranks.csv',index=False);print(len(df),df.head())\nPY\nnohup python rank.py >rank.log 2>&1 &\npython - <<'PY'\nimport requests\nb='https://www.ebi.ac.uk/chembl/api/data/'\nfor path in ['molecule/CHEMBL267930.json','document/CHEMBL1122967.json','assay/CHEMBL671743.json']:\n j=requests.get(b+path).json();print({k:v for k,v in j.items() if k in ['pref_name','first_approval','max_phase','usan_year','doi','title','pubmed_id','confidence_score','relationship_type','assay_organism','description','patent_id']})\nPY\ncat rank.log",
+   "returncode": 0,
+   "output_chars": 627,
+   "output_preview": "{'first_approval': None, 'max_phase': '2.0', 'pref_name': 'SPIPERONE', 'usan_year': 1966}\n{'doi': '10.1021/jm00382a002', 'patent_id': None, 'pubmed_id': 3156993, 'title': 'Novel photoaffinity label for the dopamine D2 receptor: synthesis of 4-azido-5-iodo-2-methoxy-N-[1-(phenylmethyl)-4-piperidinyl] benzamide (iodoazidoclebopride, IAC) and the corresponding 125I-labeled analogue (125IAC).'}\n{'assay_organism': 'Canis lupus familiaris', 'confidence_score': 8, 'description': 'Antagonist required to inhibit Dopamine receptor D2 photoinactivation by 50% with Iodazidoclebopride using [3H]spiperone',"
+  },
+  {
+   "step": 8,
+   "t_s": 215.5,
+   "tool": "bash",
+   "intent": "I’ll look for a queryable copy of ChEMBL 36 and check the status of the archived target ranking.",
+   "command": "cat rank.log; ls -lh ranks*; python - <<'PY'\nimport requests,concurrent.futures\nurls=['https://www.ebi.ac.uk/chembl/api/data/chembl_release.json','https://chembl36.dpu.me.uk','https://www.ebi.ac.uk/chembl/api/data/document/CHEMBL1122967.json','https://www.ebi.ac.uk/chembl/api/data/assay/CHEMBL671743.json','https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/','https://www.bindingdb.org/rwd/bind/chemsearch/marvin/SDFdownload.jsp?download_file=/rwd/bind/downloads/BindingDB_All_202604_tsv.zip']\ndef f(u):\n try:\n  r=requests.get(u,stream=True,timeout=10);print(u,r.status_code, next(r.iter_content(1700))[:1700])\n except Exception as e:print(str(e)[:200])\nwith concurrent.futures.ThreadPoolExecutor(6) as ex:list(ex.map(f,urls))\nPY",
+   "returncode": 0,
+   "output_chars": 5692,
+   "output_preview": "ls: cannot access 'ranks*': No such file or directory\nHTTPSConnectionPool(host='chembl36.dpu.me.uk', port=443): Max retries exceeded with url: / (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 403 Forbidden')))\nhttps://www.ebi.ac.uk/chembl/api/data/document/CHEMBL1122967.json 200 b'{\"abstract\": \"\", \"authors\": \"Neumeyer JL, Guan JH, Niznik HB, Dumbrille-Ross A, Seeman P, Padmanabhan S, Elmaleh DR.\", \"chembl_release\": {\"chembl_release\": \"CHEMBL_1\", \"creation_date\": \"2009-09-03\"}, \"contact\": null, \"doc_type\": \"PUBLICATION\", \"document_chembl_id\": \"CHEMBL11229"
+  },
+  {
+   "step": 9,
+   "t_s": 235.8,
+   "tool": "bash",
+   "intent": "I’ll verify the species and assay descriptions behind the lowest D2 values rather than assuming each was measured on the human receptor.",
+   "command": "cat rank.log; ps -ef|grep rank.py|cut -c1-120; cat > ck.py <<'PY'\nimport requests,pandas as pd\nb='https://www.ebi.ac.uk/chembl/api/data/'\ndef api(p,**kw):\n r=requests.get(b+p+'.json',params=kw);r.raise_for_status();return r.json()\ndef check(t):\n df=pd.DataFrame(api('activity',target_chembl_id=t,standard_type='IC50',standard_units='nM',standard_relation='=',order_by='standard_value',limit=50)['activities']);\n for key,tab,root,cols in [('assay_chembl_id','assay','assays',['assay_organism','confidence_score']),('molecule_chembl_id','molecule','molecules',['max_phase','first_approval']),('document_chembl_id','document','documents',['chembl_release','doi','pubmed_id'])]:\n  d=pd.DataFrame(api(tab,**{key+'__in':','.join(df[key].unique()),'limit':100,'only':','.join([key]+cols)})[root]);df=df.merge(d,on=key,how='left')\n df.to_json(t+'.json',orient='records');print(df[['standard_value','molecule_pref_name','max_phase','assay_organism','confidence_score','data_validity_comment','assay_chembl_id','doi']].head(30).to_string(index=False))\nif __name__=='__main__':import sys;check(sys.argv[1])\nPY\npython ck.py CHEMBL217; cat rank.log",
+   "args": {
+    "timeout": 10000
+   },
+   "returncode": 0,
+   "output_chars": 5213,
+   "output_preview": "10009       4837       1  6 12:38 ?        00:00:02 python rank.py\n10009       4960    4959  0 12:39 ?        00:00:00 bash -lc cat rank.log; ps -ef|grep rank.py|cut -c1-120; cat > ck.py \n10009       4965    4960  0 12:39 ?        00:00:00 grep rank.py\nstandard_value       molecule_pref_name max_phase         assay_organism  confidence_score data_validity_comment assay_chembl_id                            doi\n         3E-10                SPIPERONE       2.0 Canis lupus familiaris                 8 Outside typical range    CHEMBL671743            10.1021/jm00382a002\n          1E-9 R-N-PROPYLNO"
+  },
+  {
+   "step": 10,
+   "t_s": 252.7,
+   "tool": "bash",
+   "intent": "I’ll verify the haloperidol assay endpoint and approval year in case D2 is also the top target in the dated release.",
+   "command": "python - <<'PY'\nimport json\nfor r in json.load(open('CHEMBL217.json')):\n if r['standard_value']=='0.16':print({k:r[k] for k in ['assay_description','pubmed_id','activity_id','chembl_release','first_approval','canonical_smiles','potential_duplicate']})\nPY\ncat rank.log; ls -l ranks*; ps -p 4837 -o stat,etime,cmd\ncurl -sL --max-time 25 'https://platform-docs.opentargets.org/associations' | grep -o -m2 '.\\{20\\}indirect.\\{100\\}' |head -c 600",
+   "returncode": 0,
+   "output_chars": 1754,
+   "output_preview": "{'assay_description': 'Antagonist activity at recombinant human D2 receptor expressed in CHOK1 cells assessed as inhibition of quinpirole-induced beta arrestin2 recruitment preincubated for 30 mins followed by quinpirole addition and measured after 90 mins by coelenterazine-based beta-galactosidase reporter gene assay', 'pubmed_id': 31021617.0, 'activity_id': 19231548, 'chembl_release': {'chembl_release': 'CHEMBL_28', 'creation_date': '2021-01-15'}, 'first_approval': 1967.0, 'canonical_smiles': 'O=C(CCCN1CCC(O)(c2ccc(Cl)cc2)CC1)c1ccc(F)cc1', 'potential_duplicate': 1}\n{'assay_description': 'Ant"
+  },
+  {
+   "step": 11,
+   "t_s": 260.2,
+   "tool": "bash",
+   "intent": "I’ll confirm the ChEMBL cutoff release and retrieve the primary D2 assay citation while the archive ranking completes.",
+   "command": "python - <<'PY'\nfrom ck import api\nprint(api('chembl_release',limit=50)['chembl_releases'][-4:]);print(api('document/CHEMBL1122967')['title']);import requests\nfrom bs4 import BeautifulSoup\nfor u in ['https://pubmed.ncbi.nlm.nih.gov/25126833/','https://www.ebi.ac.uk/chembl/api/data/target/CHEMBL217.json']:\n r=requests.get(u);print(r.status_code, BeautifulSoup(r.content,'html.parser').title if 'pubmed' in u else r.json()['target_components'][0]['accession'])\nPY\ncat rank.log; ls -lh ranks*",
+   "returncode": 2,
+   "output_chars": 585,
+   "output_preview": "[{'chembl_release': 'CHEMBL_34', 'creation_date': '2024-03-28'}, {'chembl_release': 'CHEMBL_35', 'creation_date': '2024-12-01'}, {'chembl_release': 'CHEMBL_36', 'creation_date': '2025-07-28'}, {'chembl_release': 'CHEMBL_37', 'creation_date': '2026-05-01'}]\nNovel photoaffinity label for the dopamine D2 receptor: synthesis of 4-azido-5-iodo-2-methoxy-N-[1-(phenylmethyl)-4-piperidinyl] benzamide (iodoazidoclebopride, IAC) and the corresponding 125I-labeled analogue (125IAC).\n203 <title>pubmed.ncbi.nlm.nih.gov</title>\n200 P14416\nls: cannot access 'ranks*': No such file or directory\n"
+  },
+  {
+   "step": 12,
+   "t_s": 277.0,
+   "tool": "bash",
+   "intent": "I’ll cross-check the association identifiers in individual archive partitions and verify the D2 publication title.",
+   "command": "python - <<'PY'\nfrom arch import *\nimport pyarrow.compute as pc\nfor i,p in zip([0,50,140],ThreadPoolExecutor(3).map(get,[ns[k] for k in [0,50,140]])):\n t=p.read(columns=['diseaseId','targetId','associationScore']);r=t.filter(pc.equal(t['diseaseId'],'MONDO_0004985'));print(i,len(r),r.sort_by([('associationScore','descending')]).slice(0,1).to_pylist())\nfrom ck import api\nprint(api('document',pubmed_id=25126833)['documents'][0]['title'])\nPY\ncat rank.log; test -f ranks.csv && head -6 ranks.csv",
+   "returncode": 1,
+   "output_chars": 2460,
+   "output_preview": "0 25 [{'diseaseId': 'MONDO_0004985', 'targetId': 'ENSG00000213619', 'associationScore': 0.2599424894437428}]\n50 24 [{'diseaseId': 'MONDO_0004985', 'targetId': 'ENSG00000160194', 'associationScore': 0.25957246454773747}]\n140 24 [{'diseaseId': 'MONDO_0004985', 'targetId': 'ENSG00000182606', 'associationScore': 0.27759930582427905}]\nDesign, synthesis, and structure-activity relationship studies of a series of [4-(4-carboxamidobutyl)]-1-arylpiperazines: insights into structural features contributing to dopamine D3 versus D2 receptor subtype selectivity.\nTraceback (most recent call last):\n  File \"/"
+  },
+  {
+   "step": 13,
+   "t_s": 317.5,
+   "tool": "bash",
+   "intent": "I’ll complete the ranking across all archive partitions, keeping only the rows for bipolar disorder.",
+   "command": "cat > all.py <<'PY'\nfrom arch import *\nimport pyarrow.compute as pc,pandas as pd,os\nos.makedirs('parts',exist_ok=True)\ndef f(n):\n dest='parts/'+n[:10]+'.csv';\n if os.path.exists(dest):return\n for k in range(3):\n  try:\n   p=get(n);t=p.read(columns=['diseaseId','targetId','associationScore']);t.filter(pc.equal(t['diseaseId'],'MONDO_0004985')).to_pandas().to_csv(dest,index=False);return\n  except Exception as e:\n   if k==2: print(n,str(e),flush=True)\nwith ThreadPoolExecutor(8) as ex:list(ex.map(f,ns))\nfrom glob import glob\nfs=glob('parts/*.csv');d=pd.concat(map(pd.read_csv,fs)).sort_values('associationScore',ascending=False);print(len(fs),len(d),d.head());d.to_csv('ranks.csv',index=False)\nPY\npython all.py",
+   "args": {
+    "timeout": 600000
+   },
+   "returncode": 0,
+   "output_chars": 327,
+   "output_preview": "143 3296         diseaseId         targetId  associationScore\n16  MONDO_0004985  ENSG00000149295          0.720708\n4   MONDO_0004985  ENSG00000136531          0.712884\n4   MONDO_0004985  ENSG00000082701          0.623400\n19  MONDO_0004985  ENSG00000178394          0.611539\n3   MONDO_0004985  ENSG00000102468          0.607814\n"
+  }
+ ],
+ "n_steps": 13,
+ "final_answer": "1. **Highest-ranked protein: dopamine D2 receptor (DRD2; UniProt P14416).** In Open Targets release **26.03**, the release available on April 5, 2026, DRD2 ranked **1st of 3,296 targets** for bipolar disorder (`MONDO_0004985`), with an overall association score of **0.720708**. This uses the disease-page ranking, which includes both direct evidence and evidence from disease subtypes. [1](https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_indirect/) [2](https://platform-docs.opentargets.org/associations)\n\n2. **Approved drug with the lowest measured human DRD2 $\\mathrm{IC}_{50}$ I found in ChEMBL: haloperidol (CHEMBL54), 0.16 nM.** Haloperidol was first approved in 1967. The measurement was a **functional antagonist** result: haloperidol inhibited pergolide-induced arrestin recruitment in cells expressing the long isoform of human DRD2. The result was already recorded in ChEMBL 21, before the cutoff. [3](https://www.ebi.ac.uk/chembl/api/data/molecule/CHEMBL54.json) [4](https://www.ebi.ac.uk/chembl/api/data/activity/14996282.json)\n\nThe **human** qualifier matters here: sorting the ChEMBL target record by $\\mathrm{IC}_{50}$ alone returns smaller numbers, but the smallest entries came from **dog** receptor assays mapped to the human target by homology. The 0.16 nM value is an assay-specific potency, not a ranking of clinical effectiveness in bipolar disorder. [5](https://www.ebi.ac.uk/chembl/api/data/assay/CHEMBL671743.json) [6](https://www.ebi.ac.uk/chembl/api/data/assay/CHEMBL671063.json)\n\n## References\n1. Open Targets 26.03 — archived overall association scores, including indirect evidence — https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_indirect/\n2. Open Targets — direct and indirect target–disease associations — https://platform-docs.opentargets.org/associations\n3. ChEMBL — haloperidol compound and approval record — https://www.ebi.ac.uk/chembl/api/data/molecule/CHEMBL54.json\n4. ChEMBL — haloperidol activity against human D2L, activity 14996282 — https://www.ebi.ac.uk/chembl/api/data/activity/14996282.json\n5. ChEMBL — canine D2 antagonist assay CHEMBL671743 — https://www.ebi.ac.uk/chembl/api/data/assay/CHEMBL671743.json\n6. ChEMBL — canine D2 agonist assay CHEMBL671063 — https://www.ebi.ac.uk/chembl/api/data/assay/CHEMBL671063.json",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 50.0,
+  "solved": false
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "task": "DD41",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c62b",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how the PDB records chain identities, then search for human PD-1 complexes that meet your crystallographic criteria.",
+   "command": "vecura help pdb; cat /vecura/docs/apis/kb-batch.md | head -75",
+   "returncode": 0,
+   "output_chars": 7772,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 9.9,
+   "tool": "bash",
+   "intent": "I’ll identify entries containing PD-L1 or PD-L2 and check how many distinct protein chains each entry contains.",
+   "command": "cat > q.py <<'PY'\nfrom vecura import pdb\nimport json\nids=pdb.ids(uniprot='Q15116',max_resolution=3.0,method='X-RAY DIFFRACTION'); print(ids,flush=True)\ne=pdb.entries(ids, fields='''rcsb_id struct { title } exptl { method } rcsb_entry_info { resolution_combined } rcsb_accession_info { initial_release_date } polymer_entities { rcsb_polymer_entity { pdbx_description } entity_poly { type pdbx_seq_one_letter_code_can } rcsb_polymer_entity_container_identifiers { uniprot_ids auth_asym_ids } }''');json.dump(e,open('e.json','w'));print(type(e),str(e)[:500]);\nfor x in e:\n if x['rcsb_accession_info']['initial_release_date'][:10]<'2024-12-31' and len(x['polymer_entities'])==2:print(x['rcsb_id'],x['struct']['title'],[p['rcsb_polymer_entity']['pdbx_description'] for p in x['polymer_entities']])\nPY\npython q.py",
+   "returncode": 0,
+   "output_chars": 1934,
+   "output_preview": "['3RRQ', '4ZQK', '5B8C', '5GGS', '5IUS', '5JXE', '5WT9', '6HIG', '6J14', '6J15', '6JBT', '6JJP', '6K0Y', '6ROY', '6ROZ', '6UMT', '6UMU', '6UMV', '6XKR', '7CU5', '7E9B', '7VUX', '7WSL', '8EQ6', '8GY5', '8U31', '8U32', '9EHT', '9HK1', '9Q8L']\n<class 'list'> [{'rcsb_id': '3RRQ', 'struct': {'title': 'Crystal structure of the extracellular domain of human PD-1'}, 'exptl': [{'method': 'X-RAY DIFFRACTION'}], 'rcsb_entry_info': {'resolution_combined': [2.1]}, 'rcsb_accession_info': {'initial_release_date': '2012-05-16T00:00:00Z'}, 'polymer_entities': [{'rcsb_polymer_entity': {'pdbx_description': 'Prog"
+  },
+  {
+   "step": 3,
+   "t_s": 25.1,
+   "tool": "bash",
+   "intent": "I’ll align the deposited PD-1 sequences to UniProt Q15116 to distinguish substitutions from terminal truncations and expression tags.",
+   "command": "curl -fsSL https://rest.uniprot.org/uniprotkb/Q15116.json -o wt.json; python - <<'PY'\nimport json\nfrom Bio import Align\nu=json.load(open('wt.json'));wt=u['sequence']['value'];print('other cross-references:', [(r['id'],r['properties'][1]['value']) for r in u['uniProtKBCrossReferences'] if r['database']=='PDB' and r['id'] not in {x['rcsb_id'] for x in json.load(open('e.json'))}]);\nfor x in json.load(open('e.json')):\n p=x['polymer_entities'];\n if not any('ligand' in a['rcsb_polymer_entity']['pdbx_description'].lower() for a in p):continue\n print(x['rcsb_id'],x['rcsb_entry_info'],x['rcsb_accession_info'],len(p));\n if len(p)!=2:continue\n for a in p:\n  if 'Q15116' not in (a['rcsb_polymer_entity_container_identifiers']['uniprot_ids'] or []):continue\n  alg=Align.PairwiseAligner(mode='local',match_score=3,mismatch_score=-1,open_gap_score=-6,extend_gap_score=-1);al=alg.align(wt,a['entity_poly']['pdbx_seq_one_letter_code_can'])[0];idx=al.indices;print([(wt[i],i+1,al.query[j]) for i,j in idx.T if min(i,j)>=0 and wt[i]!=al.query[j]]);print(al)\nPY",
+   "returncode": 0,
+   "output_chars": 2632,
+   "output_preview": "other cross-references: [('2M2D', '-'), ('5GGR', '3.30 A'), ('6R5G', '-'), ('7BXA', '3.32 A'), ('7CGW', '3.20 A'), ('7WVM', '3.40 A'), ('8AS0', '3.50 A'), ('9W43', '2.96 A')]\n4ZQK {'resolution_combined': [2.45]} {'initial_release_date': '2015-11-04T00:00:00Z'} 2\n[('C', np.int64(93), 'S')]\ntarget           32 NPPTFSPALLVVTEGDNATFTCSFSNTSESFVLNWYRMSPSNQTDKLAAFPEDRSQPGQD\n                  0 ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||\nquery             0 NPPTFSPALLVVTEGDNATFTCSFSNTSESFVLNWYRMSPSNQTDKLAAFPEDRSQPGQD\n\ntarget           92 CRFRVTQLPNGRDFHMSVVRARRNDSGTYLCGAISLAPKAQIKESL"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "**4ZQK** is the only qualifying PDB ID. This 2.45 Å X-ray structure, released November 4, 2015, contains exactly two unique protein chains: human PD-1 and human PD-L1. The deposited PD-1 chain has one substitution, **C93S**, relative to UniProt Q15116. [1](https://www.rcsb.org/structure/4ZQK) [2](https://www.uniprot.org/uniprotkb/Q15116/entry)\n\n## References\n1. RCSB PDB 4ZQK: Human PD-1 in complex with PD-L1 — https://www.rcsb.org/structure/4ZQK\n2. UniProt Q15116: Human programmed cell death protein 1 — https://www.uniprot.org/uniprotkb/Q15116/entry",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

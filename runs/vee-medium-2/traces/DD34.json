@@ -1,0 +1,64 @@
+{
+ "task": "DD34",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c616",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll find the discovery paper and check how it reports the four LIMK potency measurements.",
+   "command": "vecura lit.search --query 'MDI-114215' > lit.json; head -c 6200 lit.json; cat /vecura/docs/apis/kb-fulltext.md | head -85",
+   "returncode": 0,
+   "output_chars": 1357,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n{\n \"query\": \"MDI-114215\",\n \"papers\": [\n  {\n   \"pmid\": \"39711116\",\n   \"title\": \"Discovery of MDI-114215: A Potent and Selective LIMK Inhibitor To Treat Fragile X Syndrome.\",\n   \"authors\": [\n    \"Baldwin AG\",\n    \"Foley DW\",\n    \"Collins R\",\n    \"Lee H\",\n    \"Jones DH\",\n    \"Wahab B\",\n    \"Waters L\",\n    \"Pedder J\",\n    \"Paine M\",\n    \"Feng GJ\",\n    \"Privitera L\",\n    \"Ashall-Kelly A\",\n    \"Thomas C\",\n    \"Gillespie JA\",\n    \"Schino L\",\n    \"Belelli D\",\n    \"Rocha C\",\n    \"Maussion G\",\n    \"Krahn AI\",\n    \"Durcan TM\",\n    \"Elkins JM\",\n    \"Lambert JJ\",\n    \"Atack JR\",\n    \"Ward SE\"\n   ],\n   \"jou"
+  },
+  {
+   "step": 2,
+   "t_s": 10.3,
+   "tool": "bash",
+   "intent": "I’ll locate the full-text assay tables and the authors’ supporting files so I can match each potency row to a structure.",
+   "command": "python - <<'PY'\nimport requests\nfor url in ['https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=39711116&format=json','https://api.figshare.com/v2/articles?resource_doi=10.1021/acs.jmedchem.4c02694']:\n r=requests.get(url); print(r.status_code,r.text[:4000]);\n if 'figshare' in url and r.ok:open('fig.json','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 2694,
+   "output_preview": "200 {\"status\":\"ok\",\"response-date\":\"2026-12-01 09:31:05\",\"request\":{\"warnings\":[\"query param `email` is missing.\",\"query param `tool` is missing.\"],\"format\":\"json\",\"ids\":[\"39711116\"],\"echo\":\"ids=39711116&format=json\",\"versions\":\"no\",\"showaiid\":\"no\",\"idtype\":\"pmid\"},\"records\":[{\"doi\":\"10.1021/acs.jmedchem.4c02694\",\"pmcid\":\"PMC11726654\",\"pmid\":39711116,\"requested-id\":\"39711116\"}]}\n200 [{\"id\": 28081504, \"title\": \"Discovery of MDI-114215:\\nA Potent and Selective LIMK\\nInhibitor To Treat Fragile X Syndrome\", \"doi\": \"10.1021/acs.jmedchem.4c02694.s002\", \"handle\": \"\", \"url\": \"https://api.figshare.com/"
+  },
+  {
+   "step": 3,
+   "t_s": 16.1,
+   "tool": "bash",
+   "intent": "I’ll check the table headings and missing-value notation before selecting compounds for the regressions.",
+   "command": "curl -sL 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=11726654&retmode=xml' > paper.xml; python - <<'PY'\nfrom lxml import etree as E\nimport json,requests\nfor j in json.load(open('fig.json')):\n f=requests.get(j['url']).json()['files']; print([(i['name'],i['size']) for i in f]);\n for i in f:open(i['name'],'wb').write(requests.get(i['download_url']).content)\nx=E.parse('paper.xml');\nfor t in x.xpath('//table-wrap'):print(' '.join(''.join(t.itertext()).split())[:1000])\nPY",
+   "returncode": 0,
+   "output_chars": 2324,
+   "output_preview": "[('jm4c02694_si_002.pdf', 14462347)]\n[('jm4c02694_si_001.csv', 4154)]\nTable 1LIMK1/2 Inhibitory Activities of 57 and 5-Substituted-N-pyridyl Analogues 71–79daThe phosphorylation of cofilin was assessed by mass spectrometry following an enzymatic assay.bpIC50 is the negative logarithm of the IC50 value.cMean of two independent experiments. nd, not determined.dData are reported as mean ± SEM of at least 3 independent experiments.\nTable 2LIMK1/2 Inhibitory Activities of MDI-65658 (74) and Analogues 80–86bapIC50 is the negative logarithm of the IC50 value. nd, not determined.bData are reported as "
+  },
+  {
+   "step": 4,
+   "t_s": 30.9,
+   "tool": "bash",
+   "intent": "I’ll compare the supporting CSV with the paper, keeping ordinary enzymatic assays distinct from PAK-phosphorylated assays.",
+   "command": "cat jm4c02694_si_001.csv | head -60; pdftotext -layout jm4c02694_si_002.pdf si.txt; grep -inE 'nanoBRET|enzymatic pIC|Table S' si.txt | head -80; python - <<'PY'\nfrom lxml import etree as E\nx=E.parse('paper.xml');\nfor t in x.xpath('//table-wrap')[:2]:print(E.tostring(t,encoding='unicode')[:1400]);\nfor p in x.xpath('//p[contains(.,\"NanoBRET\") or contains(.,\"nanoBRET\")]')[:13]:print(' '.join(''.join(p.itertext()).split())[:2400]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "﻿Compound,Smiles,cLogD,TPSA,Enzymatic,,,,Binding affinity,,NanoBRET,,AlphaLISA,Human microsomal Clint,Rat microsomal Clint,Caco-2,,Aq. Solubility,fubrain/fuplasma,IV Dose,Clint,VD,T½,AUCinf,\"B:P/Kp,uu\",PO/IP dosing,,,,Kinome S35,hERG IC50,CYP1A2 IC50,CYP3A4,CYP2C9,CYP2C19,CYP2D6,CEREP\r\n,,,(Å),pIC50,,,,pKd,,pIC50,,pIC50,(µL/min/mg),(µL/min/mg),Papp A:B (x 10-6 cm/s),ER,\"(µM, pH 7)\",(%),(mg/kg),(mL/min/kg),(L/kg),(h),(h.ng/mL),,Route,Cmax,Tmax,F,,(µM),(µM),(µM),(µM),(µM),(µM),(#hits ≥ 50% ctrl @ 10 µM)\r\n,,,,LIMK1,LIMK2,PAK,PAK,LIMK1,LIMK2,LIMK1,LIMK2,p-cofilin,,,,,,,,,,,,,,(ng/mL),(h),(%),,,,,,,"
+  },
+  {
+   "step": 5,
+   "t_s": 37.4,
+   "tool": "bash",
+   "intent": "I’ll omit each complete compound in turn and check whether the paper and CSV give the same winner despite one differing NanoBRET value.",
+   "command": "python - <<'PY'\nimport csv,numpy as np\nfrom rdkit import Chem\nfrom scipy.stats import linregress\nrows=[]\nfor r in list(csv.reader(open('jm4c02694_si_001.csv',encoding='utf-8-sig')))[4:]:\n if len(r)>11 and all(r[i].strip() not in ('','nd') for i in (4,5,10,11)):\n  rows.append([r[0],Chem.MolToInchiKey(Chem.MolFromSmiles(r[1])),*[float(r[i].split()[0]) for i in (4,5,10,11)]])\nprint(rows); a=np.array([r[2:] for r in rows]);\nfor v in [5.63,5.86]:\n a[-1,3]=v\n for i,r in enumerate(rows):\n  x,y,b,c=np.delete(a,i,axis=0).T;print(v,r[:2],*[round(linregress(s,t).rvalue**2,8) for s,t in [(x,b),(y,c)]])\nPY",
+   "returncode": 0,
+   "output_chars": 1145,
+   "output_preview": "[['8', 'LDRRHGDZPHJXTG-UHFFFAOYSA-N', 7.25, 7.6, 6.78, 6.74], ['9', 'HQDBONKFHNHOIU-UHFFFAOYSA-N', 7.52, 7.8, 7.3, 7.11], ['19', 'RXSCURXNWIHEAV-UHFFFAOYSA-N', 7.7, 7.57, 7.34, 7.3], ['20', 'NKMIRBFLDMLQBX-UHFFFAOYSA-N', 7.07, 7.42, 7.41, 7.11], ['50', 'XPZWPLPLIDCHDF-UHFFFAOYSA-N', 6.86, 7.68, 6.61, 6.88], ['54', 'CSBDCFBMYSMSMK-UHFFFAOYSA-N', 5.33, 7.07, 5.69, 5.63]]\n5.63 ['8', 'LDRRHGDZPHJXTG-UHFFFAOYSA-N'] 0.88846205 0.6655594\n5.63 ['9', 'HQDBONKFHNHOIU-UHFFFAOYSA-N'] 0.82463034 0.65668511\n5.63 ['19', 'RXSCURXNWIHEAV-UHFFFAOYSA-N'] 0.82055369 0.70507963\n5.63 ['20', 'NKMIRBFLDMLQBX-UHFFFAOY"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "**NKMIRBFLDMLQBX-UHFFFAOYSA-N** is the standard InChIKey of compound **86** in the paper (compound **20** in the supporting CSV). [1](https://doi.org/10.1021/acs.jmedchem.4c02694) [2](https://doi.org/10.1021/acs.jmedchem.4c02694.s001)\n\nSix compounds had means for all four required assays. Omitting compound 86 gave the highest $R^2$ for both five-compound fits: **0.9608 for LIMK1** and **0.7694 for LIMK2**, using the paper’s NanoBRET means and the nonphosphorylated enzymatic LIMK means. The CSV reports a different LIMK2 NanoBRET mean for compound 55 (5.63 rather than 5.86); using it changes the maximum LIMK2 $R^2$ to **0.8053** but leaves compound 86 as the unique winner. [1](https://doi.org/10.1021/acs.jmedchem.4c02694) [2](https://doi.org/10.1021/acs.jmedchem.4c02694.s001)\n\n## References\n1. Baldwin et al. Discovery of MDI-114215: A Potent and Selective LIMK Inhibitor To Treat Fragile X Syndrome — https://doi.org/10.1021/acs.jmedchem.4c02694\n2. Supporting information: compound structures and assay data (CSV) — https://doi.org/10.1021/acs.jmedchem.4c02694.s001",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

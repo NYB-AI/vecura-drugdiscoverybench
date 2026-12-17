@@ -1,0 +1,64 @@
+{
+ "task": "DD41",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c62b",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how the PDB represents PD-1, its ligand partners, and sequence differences so I can apply your filters to the deposited chains.",
+   "command": "vecura help pdb; cat /vecura/docs/apis/kb-batch.md | head -100; ls /vecura/docs/apis | grep -E 'pdb|uniprot'",
+   "returncode": 0,
+   "output_chars": 7810,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 9.2,
+   "tool": "bash",
+   "intent": "I’ll retrieve human PD-1 X-ray entries and the UniProt reference sequence, then check which entries contain an endogenous ligand.",
+   "command": "cat > pdsearch.py <<'PY'\nfrom vecura import pdb\nfrom concurrent.futures import ThreadPoolExecutor\nimport json,requests\n\ndef structures():\n ids=pdb.ids(uniprot='Q15116',max_resolution=3.0,method='X-RAY DIFFRACTION');print('ids',ids,flush=True);json.dump(ids,open('ids.json','w'))\n fields='''rcsb_id struct { title } exptl { method } rcsb_entry_info { resolution_combined polymer_entity_count_protein } rcsb_accession_info { initial_release_date } polymer_entities { rcsb_id rcsb_polymer_entity { pdbx_description } rcsb_polymer_entity_container_identifiers { uniprot_ids auth_asym_ids } entity_poly { type pdbx_seq_one_letter_code_can rcsb_mutation_count } rcsb_entity_source_organism { scientific_name } }'''\n data=pdb.entries(ids,fields=fields);json.dump(data,open('entries.json','w'));print('entries',len(data),str(data)[:900])\ndef uni():\n r=requests.get('https://rest.uniprot.org/uniprotkb/Q15116.json');r.raise_for_status();data=r.json();json.dump(data,open('pd1.json','w'));print('uniprot',data['sequence']['value'],[c.get('texts') for c in data['comments'] if c['commentType']=='FUNCTION'],flush=True)\nwith ThreadPoolExecutor(2) as ex:\n for x in [ex.submit(f) for f in [structures,uni]]:x.result()\nPY\npython pdsearch.py",
+   "returncode": 0,
+   "output_chars": 3556,
+   "output_preview": "uniprot MQIPQAPWPVVWAVLQLGWRPGWFLDSPDRPWNPPTFSPALLVVTEGDNATFTCSFSNTSESFVLNWYRMSPSNQTDKLAAFPEDRSQPGQDCRFRVTQLPNGRDFHMSVVRARRNDSGTYLCGAISLAPKAQIKESLRAELRVTERRAEVPTAHPSPSPRPAGQFQTLVVGVVGGLLGSLVLLVWVLAVICSRAARGTIGARRTGQPLKEDPSAVPVFSVDYGELDFQWREKTPEPPVPCVPEQTEYATIVFPSGMGTSSPARRGSADGPRSAQPLRPEDGHCSWPL [[{'evidences': [{'evidenceCode': 'ECO:0000269', 'source': 'PubMed', 'id': '21276005'}, {'evidenceCode': 'ECO:0000269', 'source': 'PubMed', 'id': '26602187'}, {'evidenceCode': 'ECO:0000269', 'source': 'PubMed', 'id': '31754127'}, {'evidenceCode': 'ECO:0000269', 'source': 'PubMed', 'id': '32184441'}, {'"
+  },
+  {
+   "step": 3,
+   "t_s": 15.9,
+   "tool": "bash",
+   "intent": "I’ll inspect the protein identities and release dates, keeping repeated copies of the same chain distinct from additional protein types.",
+   "command": "python - <<'PY'\nimport json\nfor e in json.load(open('entries.json')):\n print(e['rcsb_id'],e['rcsb_entry_info']['resolution_combined'][0],e['rcsb_accession_info']['initial_release_date'][:10],e['struct']['title'],[(p['rcsb_polymer_entity']['pdbx_description'],p['rcsb_polymer_entity_container_identifiers']['uniprot_ids'],p['entity_poly']['rcsb_mutation_count']) for p in e['polymer_entities']])\nPY",
+   "returncode": 0,
+   "output_chars": 6075,
+   "output_preview": "3RRQ 2.1 2012-05-16 Crystal structure of the extracellular domain of human PD-1 [('Programmed cell death protein 1', ['Q15116'], 1)]\n4ZQK 2.45 2015-11-04 Structure of the complex of human programmed death-1 (PD-1) and its ligand PD-L1. [('Programmed cell death protein 1', ['Q15116'], 1), ('Programmed cell death 1 ligand 1', ['Q9NZQ7'], 0)]\n5B8C 2.146 2016-10-26 High resolution structure of the human PD-1 in complex with pembrolizumab Fv [('Programmed cell death protein 1', ['Q15116'], 1), ('Pembrolizumab heavy chain variable region (PemVH)', None, 0), ('Pembrolizumab light chain variable regio"
+  },
+  {
+   "step": 4,
+   "t_s": 27.7,
+   "tool": "bash",
+   "intent": "I’ll compare the ligand-bound PD-1 sequences directly with Q15116 and cross-check the candidate list against UniProt’s PDB records.",
+   "command": "cat > check_pd.py <<'PY'\nimport json\nfrom vecura import uniprot\nfrom Bio.Align import PairwiseAligner\nref=json.load(open('pd1.json')); wt=ref['sequence']['value']; entries=json.load(open('entries.json'))\na=PairwiseAligner(mode='local',match_score=3,mismatch_score=-1,open_gap_score=-8,extend_gap_score=-1)\nfor e in entries:\n ids=[p['rcsb_polymer_entity_container_identifiers']['uniprot_ids'] or [] for p in e['polymer_entities']];ids=[i for z in ids for i in z]\n if not any(i in ids for i in ['Q9NZQ7','Q9BQ51']):continue\n p=next(p for p in e['polymer_entities'] if 'Q15116' in (p['rcsb_polymer_entity_container_identifiers']['uniprot_ids'] or []));seq=p['entity_poly']['pdbx_seq_one_letter_code_can'];al=a.align(wt,seq)[0]; mut=[f'{wt[i]}{i+1}{seq[j]}' for i,j in al.indices.T if i>=0 and j>=0 and wt[i]!=seq[j]];print(e['rcsb_id'],p['rcsb_polymer_entity_container_identifiers'],e['rcsb_accession_info'],e['rcsb_entry_info'],e['exptl'],mut);print(al)\nprint('UniProt PDB crossrefs under cutoff',[(x['id'],x['properties']) for x in ref['uniProtKBCrossReferences'] if x['database']=='PDB' and x['id'] not in {e['rcsb_id'] for e in entries} and 'X-ray' in str(x) and any(d['key']=='Resolution' and d['value'].split()[0].replace('.','').isdigit() and float(d['value'].split()[0])<3 for d in x['properties'])]);\nPY\npython check_pd.py",
+   "returncode": 0,
+   "output_chars": 2497,
+   "output_preview": "4ZQK {'uniprot_ids': ['Q15116'], 'auth_asym_ids': ['B']} {'initial_release_date': '2015-11-04T00:00:00Z'} {'resolution_combined': [2.45], 'polymer_entity_count_protein': 2} [{'method': 'X-RAY DIFFRACTION'}] ['C93S']\ntarget           32 NPPTFSPALLVVTEGDNATFTCSFSNTSESFVLNWYRMSPSNQTDKLAAFPEDRSQPGQD\n                  0 ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||\nquery             0 NPPTFSPALLVVTEGDNATFTCSFSNTSESFVLNWYRMSPSNQTDKLAAFPEDRSQPGQD\n\ntarget           92 CRFRVTQLPNGRDFHMSVVRARRNDSGTYLCGAISLAPKAQIKESLRAELRVTERRAE\n                 60 .||||||||||||||||||||||||||||||||||||||||"
+  },
+  {
+   "step": 5,
+   "t_s": 41.2,
+   "tool": "bash",
+   "intent": "I’ll also search from the PD-L1 and PD-L2 side to catch any complexes indexed under the ligand rather than the receptor.",
+   "command": "cat > cross.py <<'PY'\nfrom vecura import pdb\nfrom concurrent.futures import ThreadPoolExecutor\nimport json\nwith ThreadPoolExecutor(2) as ex: ids=set().union(*ex.map(lambda a:pdb.ids(uniprot=a,method='X-RAY DIFFRACTION',max_resolution=3.0),['Q9NZQ7','Q9BQ51']))\nes=pdb.entries(sorted(ids),fields='''rcsb_id struct { title } rcsb_entry_info { resolution_combined polymer_entity_count_protein } rcsb_accession_info { initial_release_date } polymer_entities { rcsb_polymer_entity { pdbx_description } rcsb_polymer_entity_container_identifiers { uniprot_ids } entity_poly { type pdbx_seq_one_letter_code_can } }''');json.dump(es,open('ligentries.json','w'))\nfrom Bio.Align import PairwiseAligner\nwt=json.load(open('pd1.json'))['sequence']['value'];a=PairwiseAligner(mode='local',match_score=3,mismatch_score=-2,open_gap_score=-10,extend_gap_score=-1)\nfor e in es:\n if e['rcsb_entry_info']['polymer_entity_count_protein']!=2 or e['rcsb_accession_info']['initial_release_date'][:10]>='2024-12-31' or min(e['rcsb_entry_info']['resolution_combined'])>=3:continue\n for p in e['polymer_entities']:\n  acc=p['rcsb_polymer_entity_container_identifiers']['uniprot_ids'] or [];seq=p['entity_poly']['pdbx_seq_one_letter_code_can'];\n  if not any(i in acc for i in ['Q9NZQ7','Q9BQ51']) and a.score(wt,seq)>160:print(e['rcsb_id'],e['struct']['title'],acc,a.score(wt,seq))\nprint('ligand-side entries',len(es))\nPY\npython cross.py",
+   "returncode": 0,
+   "output_chars": 285,
+   "output_preview": "4ZQK Structure of the complex of human programmed death-1 (PD-1) and its ligand PD-L1. ['Q15116'] 349.0\n5IUS Crystal structure of human PD-L1 in complex with high affinity PD-1 mutant ['Q15116'] 312.0\n6UMT High-affinity human PD-1 PD-L2 complex ['Q15116'] 319.0\nligand-side entries 70\n"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "- **4ZQK** — Human PD-1 bound to human PD-L1, the only two protein entities in the crystal. The X-ray structure has a resolution of **2.45 Å** and was released on **November 4, 2015**. PD-1 chain B has one substitution relative to UniProt Q15116: **C93S**. [1](https://www.rcsb.org/structure/4ZQK) [2](https://www.uniprot.org/uniprotkb/Q15116/entry)\n\n## References\n1. RCSB PDB: 4ZQK, structure of human PD-1 in complex with PD-L1 — https://www.rcsb.org/structure/4ZQK\n2. UniProt: Q15116, human programmed cell death protein 1 — https://www.uniprot.org/uniprotkb/Q15116/entry",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

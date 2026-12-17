@@ -1,0 +1,93 @@
+{
+ "task": "DD75",
+ "dataset_task_id": "6a172cd01d78a1a5ec9f5bc7",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how ChEMBL records lymphoma approvals and which affinity predictor supports MPNN-CNN.",
+   "command": "vecura platform.info routing | head -c 1500; vecura models.search --query 'MPNN-CNN'; cat /srv/shared/MANIFEST.tsv | head -80; vecura help data",
+   "returncode": 0,
+   "output_chars": 9790,
+   "output_preview": "[platform tool help omitted: data]\n{\n \"kb_version\": 1,\n \"topic\": \"routing\",\n \"body\": \"# Which option to recommend\\n\\n| The user wants | Recommend |\\n|---|---|\\n| One known calculation with inputs ready | Run that tool (directly, or through the agent) |\\n| A repeatable multi-step pipeline that matches an existing workflow | That workflow |\\n| Questions, planning, explaining a tool, light reading of results | A free mode |\\n| Complex multi-step work, long context, heavy interpretation of results | Vee, and say that it uses tokens |\\n| Free allowance used up | Switch to Vee, or wait for the reset (give the reset time) |\\n| Balance"
+  },
+  {
+   "step": 2,
+   "t_s": 14.0,
+   "tool": "bash",
+   "intent": "I’ll look for the published MPNN-CNN checkpoint and check the release and lymphoma indication fields in ChEMBL.",
+   "command": "vecura models.search --query 'DeepPurpose drug target binding affinity' | jq -r '.results[].name'; vecura web.search --query '\"MPNN-CNN\" binding affinity Kd predict web server' | head -c 5000; python - <<'PY'\nimport requests\nb='https://www.ebi.ac.uk/chembl/api/data/'\nfor x,p in [('status',{}),('drug_indication',{'max_phase_for_ind':4,'mesh_heading__icontains':'lymphoma','limit':1000})]:\n r=requests.get(b+x+'.json',params=p);print(r.status_code,r.text[:600]);open(x+'.json','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 5949,
+   "output_preview": "DeepPurpose\nDTIGN\nGEMS\nLigTMap\nAutoDock-Vina\nSPRINT (panspecies-dti)\nDynamicBind\nPocketGen\nP2PXML\nmechmap\nEquiBind\nAEV-PLIG\nPepMLM\nNesso-1\nBALM\n{\n \"query\": \"\\\"MPNN-CNN\\\" binding affinity Kd predict web server\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"Improved Prediction Of Ligand-Protein Binding Affinities By Meta-Modeling\",\n   \"url\": \"https://arxiv.org/html/2310.03946v3\",\n   \"snippet\": \"### Deep Learning DeepPurpose library We used the Python library, DeepPurpose, for deep learning of binding affinities of ligand-target complexes ⁵⁷ . It offers a framework for vario"
+  },
+  {
+   "step": 3,
+   "t_s": 21.4,
+   "tool": "bash",
+   "intent": "I’ll inspect the affinity model’s supported inputs and group the approved lymphoma records by parent drug.",
+   "command": "vecura models.get --model_id deeppurpose > model.json; head -c 12000 model.json; python - <<'PY'\nimport json\nj=json.load(open('drug_indication.json'));print(j['page_meta']); print(j['drug_indications'][0].keys());print(len(set(x['parent_molecule_chembl_id'] for x in j['drug_indications'])))\nPY\nvecura help chembl.molecules; vecura help workflows",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform tool help omitted]"
+  },
+  {
+   "step": 4,
+   "t_s": 30.9,
+   "tool": "bash",
+   "intent": "I’ll check lymphoma subtype records as well as the broad lymphoma term, so the screen doesn’t miss a subtype-specific steroid.",
+   "command": "jq '.operation_inputs.predict_drug_target_interaction|map({id,type,guidance,options:(if .id==\"pretrained_model\" then .options else null end)})' model.json; cat > get.py <<'PY'\nimport requests as r,json\nb='https://www.ebi.ac.uk/chembl/api/data/'\ndef get(x,**p):\n a=r.get(b+x+'.json',params=dict(limit=1000,**p));a.raise_for_status();return a.json()\nj=json.load(open('drug_indication.json'))['drug_indications']+get('drug_indication',max_phase_for_ind=4,efo_term__icontains='lymphoma')['drug_indications'];json.dump(j,open('ind.json','w'));ids=sorted({x['parent_molecule_chembl_id'] for x in j}|{x['molecule_chembl_id'] for x in j});ms=get('molecule',molecule_chembl_id__in=','.join(ids),only='pref_name,molecule_chembl_id,molecule_structures,molecule_type,atc_classifications')['molecules'];json.dump(ms,open('ms.json','w'));print([(m['pref_name'],m['molecule_chembl_id']) for m in ms if m['molecule_type']=='Small molecule'])\nPY\npython get.py; curl -s 'https://rest.uniprot.org/uniprotkb/P06537.json' -o gr.json; jq '{name:.uniProtkbId,seq:.sequence.length,audit:.entryAudit}' gr.json; vecura workflows.catalog --query 'drug target interaction' --limit 5 | head -c 3500",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[\n  {\n    \"id\": \"pretrained_model\",\n    \"type\": \"SelectSearchInput\",\n    \"guidance\": {\n      \"tooltip\": \"Pretrained DTI model. Format: drug_encoder_target_encoder_dataset. Metrics sourced from dataset.py (DeepPurpose): BindingDB default uses Kd (process_BindingDB y='Kd'); _IC50 variant uses IC50; DAVIS…\"\n    },\n    \"options\": [\n      {\n        \"label\": \"MPNN_CNN_BindingDB — pKd\",\n        \"value\": \"MPNN_CNN_BindingDB\"\n      },\n      {\n        \"label\": \"MPNN_CNN_BindingDB_IC50 — pIC50\",\n        \"value\": \"MPNN_CNN_BindingDB_IC50\"\n      },\n      {\n        \"label\": \"MPNN_CNN_DAVIS — pKd (recommende"
+  },
+  {
+   "step": 5,
+   "t_s": 42.6,
+   "tool": "bash",
+   "intent": "I’ll distinguish the listed steroids from their salts and ester forms, and check the clinical target assigned to each.",
+   "command": "python - <<'PY'\nimport json,re,requests\nj=json.load(open('ind.json'));ms=json.load(open('ms.json')); steroids=[m for m in ms if re.search('CORT|METHASONE|PREDNI|CINOLONE',m['pref_name'])];ids=[m['molecule_chembl_id'] for m in steroids];print([(m['pref_name'],m['molecule_chembl_id'],[(x['parent_molecule_chembl_id'],x['mesh_heading']) for x in j[:150] if x['molecule_chembl_id']==m['molecule_chembl_id']]) for m in steroids]);a=requests.get('https://www.ebi.ac.uk/chembl/api/data/mechanism.json',params={'molecule_chembl_id__in':','.join(ids),'limit':1000}).json()['mechanisms'];print([(x['molecule_chembl_id'],x['mechanism_of_action'],x['target_chembl_id']) for x in a]);json.dump(steroids,open('steroids.json','w'))\nPY\njq '.operation_inputs.predict_drug_target_interaction[1:3]' model.json; jq -r '.sequence.value' gr.json; jq -r '.[]|[.pref_name,.molecule_chembl_id,.molecule_structures.canonical_smiles]|@tsv' steroids.json",
+   "returncode": 0,
+   "output_chars": 4734,
+   "output_preview": "[('PREDNISONE', 'CHEMBL635', [('CHEMBL635', 'Lymphoma')]), ('PREDNISOLONE', 'CHEMBL131', [('CHEMBL131', 'Lymphoma')]), ('DEXAMETHASONE', 'CHEMBL384467', [('CHEMBL384467', 'Lymphoma')]), ('HYDROCORTISONE', 'CHEMBL389621', [('CHEMBL389621', 'Lymphoma')]), ('CORTISONE ACETATE', 'CHEMBL1650', [('CHEMBL1650', 'Lymphoma')]), ('METHYLPREDNISOLONE SODIUM SUCCINATE', 'CHEMBL1201081', [('CHEMBL1201265', 'Lymphoma')]), ('METHYLPREDNISOLONE HEMISUCCINATE', 'CHEMBL1201265', []), ('DEXAMETHASONE PHOSPHORIC ACID', 'CHEMBL1201302', []), ('METHYLPREDNISOLONE ACETATE', 'CHEMBL1364144', [('CHEMBL1364144', 'Lymph"
+  },
+  {
+   "step": 6,
+   "t_s": 60.1,
+   "tool": "collect_model_inputs",
+   "intent": "All eight approved steroid records point to the glucocorticoid receptor. I’ve selected their exact ChEMBL structures and the full 792-residue mouse receptor for the MPNN-CNN screen.",
+   "args": {
+    "tool_id": "deeppurpose",
+    "operation": "predict_drug_target_interaction",
+    "prefilled": {
+     "dti_mode": "drug_screening",
+     "target_sequence": "MDSKESLAPPGRDEVPSSLLGRGRGSVMDLYKTLRGGATVKVSASSPSVAAASQADSKQQRILLDFSKGSASNAQQQQQQQQQQQQQQQQQPQPDLSKAVSLSMGLYMGETETKVMGNDLGYPQQGQLGLSSGETDFRLLEESIANLNRSTSRPENPKSSTPAAGCATPTEKEFPQTHSDPSSEQQNRKSQPGTNGGSVKLYTTDQSTFDILQDLEFSAGSPGKETNESPWRSDLLIDENLLSPLAGEDDPFLLEGDVNEDCKPLILPDTKPKIQDTGDTILSSPSSVALPQVKTEKDDFIELCTPGVIKQEKLGPVYCQASFSGTNIIGNKMSAISVHGVSTSGGQMYHYDMNTASLSQQQDQKPVFNVIPPIPVGSENWNRCQGSGEDNLTSLGAMNFAGRSVFSNGYSSPGMRPDVSSPPSSSSTATGPPPKLCLVCSDEASGCHYGVLTCGSCKVFFKRAVEGQHNYLCAGRNDCIIDKIRRKNCPACRYRKCLQAGMNLEARKTKKKIKGIQQATAGVSQDTSENANKTIVPAALPQLTPTLVSLLEVIEPEVLYAGYDSSVPDSAWRIMTTLNMLGGRQVIAAVKWAKAIPGFRNLHLDDQMTLLQYSWMFLMAFALGWRSYRQASGNLLCFAPDLIINEQRMTLPCMYDQCKHMLFISTELQRLQVSYEEYLCMKTLLLLSSVPKEGLKSQELFDEIRMTYIKELGKAIVKREGNSSQNWQRFYQLTKLLDSMHDVVENLLSYCFQTFLDKSMSIEFPEMLAEIITNQIPKYSNGNIKKLLFHQK",
+     "drug_smiles_list": [
+      "C[C@]12C=CC(=O)C=C1CC[C@@H]1[C@@H]2C(=O)C[C@@]2(C)[C@H]1CC[C@]2(O)C(=O)CO",
+      "C[C@]12C=CC(=O)C=C1CC[C@@H]1[C@@H]2[C@@H](O)C[C@@]2(C)[C@H]1CC[C@]2(O)C(=O)CO",
+      "C[C@@H]1C[C@H]2[C@@H]3CCC4=CC(=O)C=C[C@]4(C)[C@@]3(F)[C@@H](O)C[C@]2(C)[C@@]1(O)C(=O)CO",
+      "C[C@]12CCC(=O)C=C1CC[C@@H]1[C@@H]2[C@@H](O)C[C@@]2(C)[C@H]1CC[C@]2(O)C(=O)CO",
+      "CC(=O)OCC(=O)[C@@]1(O)CC[C@H]2[C@@H]3CCC4=CC(=O)CC[C@]4(C)[C@H]3C(=O)C[C@@]21C",
+      "C[C@H]1C[C@@H]2[C@H]([C@@H](O)C[C@@]3(C)[C@H]2CC[C@]3(O)C(=O)COC(=O)CCC(=O)[O-])[C@@]2(C)C=CC(=O)C=C12.[Na+]",
+      "CC(=O)OCC(=O)[C@@]1(O)CC[C@H]2[C@@H]3C[C@H](C)C4=CC(=O)C=C[C@]4(C)[C@H]3[C@@H](O)C[C@@]21C",
+      "C[C@@H]1C[C@H]2[C@@H]3CCC4=CC(=O)C=C[C@]4(C)[C@@]3(F)[C@@H](O)C[C@]2(C)[C@@]1(O)C(=O)COP(=O)([O-])[O-].[Na+].[Na+]"
+     ],
+     "pretrained_model": "MPNN_CNN_BindingDB",
+     "convert_log_scale": true
+    }
+   },
+   "returncode": null,
+   "output_chars": 2184,
+   "output_preview": "\"Command(update={'ui_request': {'kind': 'collect_model_inputs', 'open_id': 'call_afcc208a374543f79b6d21aa989b4cc7', 'tool_id': 'deeppurpose', 'operation': 'predict_drug_target_interaction', 'prefilled': {'pretrained_model': 'MPNN_CNN_BindingDB', 'dti_mode': 'drug_screening', 'convert_log_scale': True, 'target_sequence': 'MDSKESLAPPGRDEVPSSLLGRGRGSVMDLYKTLRGGATVKVSASSPSVAAASQADSKQQRILLDFSKGSASNAQQQQQQQQQQQQQQQQQPQPDLSKAVSLSMGLYMGETETKVMGNDLGYPQQGQLGLSSGETDFRLLEESIANLNRSTSRPENPKSSTPAAGCATPTEKEFPQTHSDPSSEQQNRKSQPGTNGGSVKLYTTDQSTFDILQDLEFSAGSPGKETNESPWRSDLLIDENLLSPLAGEDDPFLLEGDVNEDCKPLILPDTKPKIQDT"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "",
+ "outcome": "form",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

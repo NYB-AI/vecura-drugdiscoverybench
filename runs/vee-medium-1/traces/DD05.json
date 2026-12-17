@@ -1,0 +1,120 @@
+{
+ "task": "DD05",
+ "dataset_task_id": "69b03699a937c74c3ac4222c",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which structural databases annotate RNA quadruplexes and how they classify isomerases.",
+   "command": "ls /vecura/docs/apis |grep -E 'nakb|pdb|rna'; cat /vecura/docs/apis/*nakb* | head -150",
+   "returncode": 0,
+   "output_chars": 2268,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.7,
+   "tool": "bash",
+   "intent": "I’ll search both quadruplex annotation fields, keeping assemblies that also contain DNA so mixed complexes aren’t missed.",
+   "command": "cat > q.py <<'PY'\nimport requests,json\nu='https://www.nakb.org/node/solr/nakb/select'\ndef q(s):\n r=requests.get(u,params={'q':s,'rows':5000,'wt':'json'});r.raise_for_status();return r.json()['response']\nif __name__=='__main__':\n d=q('method:EM AND (onquadro:[* TO *] OR NAKBna:*quadruplex*)');print(d['numFound']);json.dump(d['docs'],open('all.json','w'));print(d['docs'][0]);\nPY\npython q.py | cut -c1-8000",
+   "returncode": 0,
+   "output_chars": 4390,
+   "output_preview": "589\n{'BGSUpdb': True, 'DOI': '10.1093/nar/gkad014', 'EMmethod': 'SINGLE PARTICLE', 'NAKBna': ['nastructure > quadruplex'], 'NAKBna.entityannot': ['quadruplex', 'quadruplex'], 'NAKBna.entityids': ['1', '2'], 'NAKBnaList': ['quadruplex', 'structure'], 'NAKBnasum': ['quadruplex'], 'PMID': '36715343', 'allnts': ['DA', 'DC', 'DG', 'DT'], 'assembly_content': ['1:A|2:B'], 'assembly_max': 1, 'assembly_nachains': [2], 'assembly_oligomer': ['dimeric(2)'], 'assembly_operation': ['1'], 'assembly_provenance': ['author defined'], 'assembly_symmetry': ['.'], 'author.identifier_orcid': ['0000-0002-6283-3249',"
+  },
+  {
+   "step": 3,
+   "t_s": 21.9,
+   "tool": "bash",
+   "intent": "I’ll separate entries with an isomerase annotation from those that only have a quadruplex annotation.",
+   "command": "python - <<'PY'\nimport json,collections\nD=json.load(open('all.json'));print(collections.Counter(d['polyclass'] for d in D));\nfor d in D:\n if d['released']>'2026-02-28' or 'RNA' not in d['polyclass'] or 'Protein' not in d['polyclass']: continue\n if 'isomerase' in str({k:v for k,v in d.items() if k in ['enzymeclass','NAKBprot','polymer.description','title']}).lower(): print(d['pdbid'],d['title'],d.get('enzymeclass'),d.get('NAKBna'),d.get('onquadro'))\nprint([(k,v) for k,v in next(d for d in D if 'isomerase' in str(d.get('polymer.description')).lower()).items() if 'enz' in k.lower() or 'ec'==k.lower() or 'NAKBprot'==k])\nPY",
+   "args": {
+    "timeout": 10000
+   },
+   "returncode": 0,
+   "output_chars": 951,
+   "output_preview": "Counter({'Protein/RNA': 514, 'Protein/DNA/RNA': 63, 'Protein/DNA': 8, 'RNA': 3, 'DNA': 1})\n7D6Z Molecular model of the cryo-EM structure of 70S ribosome in complex with peptide deformylase and trigger factor ['3.5.1.88', '5.2.1.8'] ['function > makesprotein > ribosomalrna', 'function > makesprotein > trna'] ['798']\n8ZFI Structure of E.coli ribosome in complex with an engineered arrest peptide and trigger factor ['5.2.1.8'] ['function > makesprotein > ribosomalrna', 'function > makesprotein > trna'] ['1413']\n9WNR Structure of E.coli ribosome in complex with an engineered arrest peptide and trig"
+  },
+  {
+   "step": 4,
+   "t_s": 30.1,
+   "tool": "bash",
+   "intent": "I’ll check all class-5 enzyme codes and identify the RNA residues behind each quadruplex cross-reference.",
+   "command": "python - <<'PY'\nimport json\nfor d in json.load(open('all.json')):\n if any(x.startswith('5.') for x in d.get('enzymeclass',[])) and 'RNA' in d['polyclass']:print(d['pdbid'],d['released'],d['title'],d.get('resolution'),d.get('onquadro'),d.get('PMID'),d.get('emdbids'),d.get('g4x3dna'),d.get('NAKBprot'))\nPY\ncurl -Ls https://www.nakb.org/atlas=7D6Z |grep -ioE '.{0,110}(onquadro|g4.x3dna).{0,150}'|head; date -u +%F",
+   "returncode": 0,
+   "output_chars": 884,
+   "output_preview": "7D6Z 2021-04-07 Molecular model of the cryo-EM structure of 70S ribosome in complex with peptide deformylase and trigger factor [3.4] ['798'] None ['EMD-30598'] None ['enzyme > hydrolase', 'enzyme > isomerase', 'structural > ribonucleoprotein > ribosome']\n8P7Y 2024-11-20 Mycoplasma pneumoniae 70S ribosome with second S4 protein on large subunit [3.7] ['1318'] 39668257 ['EMD-17135'] None ['structural > ribonucleoprotein > ribosome']\n8ZFI 2025-06-18 Structure of E.coli ribosome in complex with an engineered arrest peptide and trigger factor [2.9] ['1413'] None ['EMD-60061'] None ['enzyme > isome"
+  },
+  {
+   "step": 5,
+   "t_s": 37.7,
+   "tool": "bash",
+   "intent": "I’ll verify the extra enzyme-code hit by checking which molecule the code belongs to and whether it is actually modeled.",
+   "command": "python - <<'PY'\nimport json\nfor d in json.load(open('all.json')):\n if d['pdbid'] in ['8P7Y','7D6Z','8ZFI','9WNR']:\n  print(d['pdbid'],d['enzymeclass'],d['enzymeentities']);print([(i,n,c) for i,n,c in zip(d['polymer.entity_id'],d['polymer.description'],d['polymer.authorchains']) if i in d['enzymeentities'] or 'RNA' in n]); print({k:v for k,v in d.items() if 'qu' in k and not 'seq' in k})\nPY\ncurl -Ls 'https://onquadro.cs.put.poznan.pl' | head -c 2000; ls /vecura/docs/apis|grep -i quad",
+   "returncode": 1,
+   "output_chars": 2042,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 6,
+   "t_s": 47.6,
+   "tool": "bash",
+   "intent": "I’ll look up the tetrad composition directly in ONQUADRO to distinguish canonical G-quadruplexes from other RNA quadruplex motifs.",
+   "command": "curl -Ls https://onquadro.cs.put.poznan.pl/main.839b5be4e1c86b2c2fb6.js -o on.js; python - <<'PY'\nimport re\ns=open('on.js').read();print(re.findall(r'.{0,60}(?:api/|\\.get\\(|apiUrl|quadruplex/).{0,100}',s)[-120:])\nPY",
+   "args": {
+    "timeout": 10000
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "['rEach(function(e){var t=function e(t){if(!t)return 1;var i=r.get(t);if(i)return i;var o=t.parentNode;return i=n.has(o)?o:l.has(o)?1:e(o),r.set(t,i),i}(e);1!==t&&n.ge', '(){return e.processLeaveNode(t)})}function cu(e,t,n){var l=n.get(e);if(!l)return!1;var r=t.get(e);return r?l.forEach(function(e){return r.add(e)}):t.set(e,l),n.delet', '!(e&&t&&t.data&&t.data.animation)){var r=this._rendererCache.get(l);return r||(r=new Pu(\"\",l,this.engine),this._rendererCache.set(l,r)),r}var i=t.id,o=t.id+\"-\"+this.', 'm();t.maybeSetNormalizedName(l,r),t.headers.has(r)?t.headers.get(r).push(i):t.headers.set(r"
+  },
+  {
+   "step": 7,
+   "t_s": 56.3,
+   "tool": "bash",
+   "intent": "I’ll compare the residue-level tetrad records across the four candidate structures.",
+   "command": "cat > tet.py <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests,json\ndef task(i):\n u='https://onquadro.cs.put.poznan.pl/api/Tetrad/GetTetradSummariesByPdbId?pdbId='+i;r=requests.get(u);print(i,r.status_code,r.text[:1500]);open(i+'.json','w').write(r.text)\nlist(ThreadPoolExecutor().map(task,['7D6Z','8P7Y','8ZFI','9WNR']))\nPY\npython tet.py",
+   "returncode": 0,
+   "output_chars": 40,
+   "output_preview": "7D6Z 400 \n9WNR 400 \n8P7Y 400 \n8ZFI 400 \n"
+  },
+  {
+   "step": 8,
+   "t_s": 63.6,
+   "tool": "bash",
+   "intent": "I’ll check ONQUADRO’s full quadruplex records for the nucleotide identities and chain assignments.",
+   "command": "python - <<'PY'\nimport re\ns=open('on.js').read();print(sorted(set(re.findall('api/(?:Quadruplex|Tetrad)/[^\"?]+',s))));print(re.findall(r'.{0,50}baseUrl=.{0,125}',s)[-12:]);\nPY\ncurl -siL 'https://onquadro.cs.put.poznan.pl/api/Quadruplex/GetQuadruplexById?id=798' |head -c 1500; curl -Ls https://www.nakb.org/annotations.html |grep -ioE '.{0,40}onquadro.{0,80}'|head",
+   "returncode": 0,
+   "output_chars": 4027,
+   "output_preview": "['api/Quadruplex/GetIons', 'api/Quadruplex/GetListOfQuadruplex', 'api/Quadruplex/GetNucleotideChiValues', 'api/Quadruplex/GetQuadruplex3dVisualizationMethod', 'api/Quadruplex/GetQuadruplexById', 'api/Quadruplex/GetQuadruplexLoops', 'api/Quadruplex/GetQuadruplexSummariesByPdbId', 'api/Quadruplex/GetQuadruplexes', 'api/Quadruplex/GetStructures', 'api/Tetrad/GetIons', 'api/Tetrad/GetListOfTetrads', 'api/Tetrad/GetListOfTetradsInHelix', 'api/Tetrad/GetOtherTetradsInTheSamePdb', 'api/Tetrad/GetOtherTetradsInTheSameQuadruplex', 'api/Tetrad/GetTetradById', 'api/Tetrad/GetTetradNucleotides', 'api/Tetr"
+  },
+  {
+   "step": 9,
+   "t_s": 81.9,
+   "tool": "bash",
+   "intent": "I’ll check whether each annotation describes the same stacked RNA motif or a different one.",
+   "command": "python - <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests\nbase='https://onquadro.cs.put.poznan.pl/api/'\ndef f(i):\n d=requests.get(base+'Quadruplex/GetQuadruplexById',params={'id':i}).json(); t=requests.get(base+'Tetrad/GetListOfTetrads',params={'id':i}).json();print(i,{k:v for k,v in d.items() if len(str(v))<80},str(t)[:1500])\nlist(ThreadPoolExecutor().map(f,[798,1318,1413,1500]))\nPY",
+   "returncode": 0,
+   "output_chars": 4782,
+   "output_preview": "798 {'id': '798', 'public_id': 'pdb_000007d6z-assembly1-q-6ffa9017ec2a', 'basename': 'pdb_000007d6z-assembly1-q-6ffa9017ec2a', 'onzmClass': 'Mp-', 'pdbIdentifier': '7d6z', 'pdb_public_id': 'pdb_000007d6z-assembly1', 'pdbId': 746, 'assemblyId': 1, 'molecule': 'RNA', 'sequence': 'GCAUCGCG', 'typeOfStrands': 'unimolecular', 'type': 'Irregular', 'numberOfTetrads': 2, 'experiment': 'Other', 'tetrads': [2241, 2242], 'pdbDeposition': '2021-04-07', 'loopTopology': None, 'tetradCombination': 'VIII'} [{'id': 2241, 'public_id': 'pdb_000007d6z-assembly1-t-72991a39ab47', 'sequence': 'GCAU', 'onzClass': 'N-"
+  },
+  {
+   "step": 10,
+   "t_s": 90.3,
+   "tool": "bash",
+   "intent": "I’ll map the tetrads to their ribosomal RNA chains and verify the trigger-factor species and accessions.",
+   "command": "python - <<'PY'\nimport json,requests,concurrent.futures\nD={d['pdbid']:d for d in json.load(open('all.json'))};\ndef f(args):\n i,id=args;d=D[i];r=requests.get('https://onquadro.cs.put.poznan.pl/api/Tetrad/GetTetradNucleotides',params={'id':id}).json();print(i,str(r)[:900],[(k,str(v)[-350:]) for k,v in d.items() if 'uniprot' in k][:3]); j=d['polymer.description'].index('Trigger factor');print(i,d['polymer.source'][j]);a=requests.get(f'https://data.rcsb.org/rest/v1/core/polymer_entity/{i}/'+d['polymer.entity_id'][j]).json();print(i,a['rcsb_polymer_entity_container_identifiers'].get('uniprot_ids'))\nlist(concurrent.futures.ThreadPoolExecutor().map(f,zip(['7D6Z','8P7Y','8ZFI','9WNR'],[2241,3491,3707,3922])))\nPY",
+   "returncode": 0,
+   "output_chars": 1832,
+   "output_preview": "8P7Y {'n1_full_name': '5.G1115', 'n1_short_name': 'G', 'n1_chi': -113.11055, 'n1_glycosidic_bond': 'anti', 'n2_full_name': '5.C1125', 'n2_short_name': 'C', 'n2_chi': -150.68222, 'n2_glycosidic_bond': 'anti', 'n3_full_name': '5.A1255', 'n3_short_name': 'A', 'n3_chi': -103.862854, 'n3_glycosidic_bond': 'anti', 'n4_full_name': '5.U1116', 'n4_short_name': 'U', 'n4_chi': -139.453873, 'n4_glycosidic_bond': 'anti'} []\n8P7Y Mycoplasmoides pneumoniae M129\n7D6Z {'n1_full_name': 'f.G1124', 'n1_short_name': 'G', 'n1_chi': -94.05196, 'n1_glycosidic_bond': 'anti', 'n2_full_name': 'f.C1149', 'n2_short_name':"
+  }
+ ],
+ "n_steps": 10,
+ "final_answer": "**Four cryo-EM structures released by 28 February 2026 match.** All four are bacterial 70S ribosomes. In each, the **16S rRNA** forms an irregular, two-layer quadruplex, and the complex contains **trigger factor**, a peptidyl-prolyl cis–trans isomerase (EC 5.2.1.8). The two stacked tetrads are **G–C–A–U** and **C–G–C–G**. If you meant specifically a **G-quadruplex** formed by stacked guanine tetrads, none of the four qualifies. [1](https://onquadro.cs.put.poznan.pl/quadruplex/798) [2](https://onquadro.cs.put.poznan.pl/quadruplex/1318) [3](https://onquadro.cs.put.poznan.pl/quadruplex/1413) [4](https://onquadro.cs.put.poznan.pl/quadruplex/1500)\n\n| PDB ID | Organism | PDB release | EM resolution | 16S rRNA chain | Trigger-factor chain (UniProt) |\n|---|---|---|---:|---|---|\n| **7D6Z** [5](https://www.rcsb.org/structure/7D6Z) | *Escherichia coli* | 7 Apr 2021 | 3.4 Å | `f` | `h` (P0A850) |\n| **8P7Y** [6](https://www.rcsb.org/structure/8P7Y) | *Mycoplasma pneumoniae* M129 | 20 Nov 2024 | 3.7 Å | `5` | `X` (P75454) |\n| **8ZFI** [7](https://www.rcsb.org/structure/8ZFI) | *Escherichia coli* | 18 Jun 2025 | 2.9 Å | `A` | `V` (P0A850) |\n| **9WNR** [8](https://www.rcsb.org/structure/9WNR) | *Escherichia coli* | 22 Oct 2025 | 2.76 Å | `A` | `V` (P0A850) |\n\nI counted distinct PDB entries, used author chain IDs, and interpreted “the protein is an isomerase” to mean that **at least one modeled protein in the assembly is an isomerase**. This establishes that trigger factor and the RNA quadruplex are present in the same structure, not that trigger factor binds the quadruplex directly.\n\n## References\n1. ONQUADRO — RNA quadruplex in 7D6Z — https://onquadro.cs.put.poznan.pl/quadruplex/798\n2. ONQUADRO — RNA quadruplex in 8P7Y — https://onquadro.cs.put.poznan.pl/quadruplex/1318\n3. ONQUADRO — RNA quadruplex in 8ZFI — https://onquadro.cs.put.poznan.pl/quadruplex/1413\n4. ONQUADRO — RNA quadruplex in 9WNR — https://onquadro.cs.put.poznan.pl/quadruplex/1500\n5. RCSB PDB 7D6Z — 70S ribosome with peptide deformylase and trigger factor — https://www.rcsb.org/structure/7D6Z\n6. RCSB PDB 8P7Y — *M. pneumoniae* 70S ribosome with a second S4 protein on the large subunit — https://www.rcsb.org/structure/8P7Y\n7. RCSB PDB 8ZFI — *E. coli* ribosome with an engineered arrest peptide and trigger factor — https://www.rcsb.org/structure/8ZFI\n8. RCSB PDB 9WNR — *E. coli* ribosome with an engineered arrest peptide and trigger factor — https://www.rcsb.org/structure/9WNR",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

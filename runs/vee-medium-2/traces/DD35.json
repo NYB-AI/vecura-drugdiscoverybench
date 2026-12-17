@@ -1,0 +1,54 @@
+{
+ "task": "DD35",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c617",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look for the Gilgamesh application by publication date, then check its CYP2D6 assay table and the structure of the highest-inhibition compound.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md | head -80; vecura web.search --query 'Gilgamesh Pharmaceuticals February 26 2026 mood disorders CYP2D6 US patent application 2026/ February 26' ",
+   "returncode": 0,
+   "output_chars": 5499,
+   "output_preview": "[platform documentation omitted: kb-patent-chemistry.md]\n \"query\": \"Gilgamesh Pharmaceuticals February 26 2026 mood disorders CYP2D6 US patent application 2026/ February 26\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"US20260055059A1 - METHODS OF TREATING MOOD DISORDERS\",\n   \"url\": \"https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20260055059\",\n   \"snippet\": \"METHODS OF TREATING MOOD DISORDERS US 2026/0055059 A1 · Patent application publication (utility) · Published 2026-02-26 * Application: 19/374,544, filed 2025-10-30 * Assignee: Gilgamesh Pharmaceuticals, Inc. (North Chicago, IL, US) * Inventors: Andrew Car"
+  },
+  {
+   "step": 2,
+   "t_s": 9.7,
+   "tool": "bash",
+   "intent": "I’ll extract the assay rows from US 2026/0055059 A1 and check which concentration the reported percentages refer to.",
+   "command": "curl -Ls https://patents.google.com/patent/US20260055059A1/en -o pat.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('pat.html'),'lxml'); t=s.get_text(' ',strip=True); import re\nfor m in list(re.finditer('CYP2D6|CYP 2D6',t,re.I))[:16]:print(t[m.start()-200:m.end()+400]);\nfor table in s.select('table'): \n text=table.get_text(' ',strip=True)\n if '2D6' in text: print(text[:3500]);\nopen('pat.txt','w').write(t)\nPY",
+   "returncode": 0,
+   "output_chars": 2247,
+   "output_preview": " generally exhibited limited inhibition of CYPs. At most of the CYPs tested, Compounds 2 and 4 exhibited the least inhibition. In particular, Compounds 2 and 4 showed substantially less inhibition of CYP2D6 than their ethylpropyl analogs Compounds 1 and 3, respectively. Test Compounds. Compounds 3 and 4 were prepared as described above. All other compounds were commercially obtained. HLM Incubations. Pooled HLM from adult male and female donors (Corning 452117) were used. Microsomal incubations were carried out in multi-well plates. Liver microsomal incubation aliquots contained 1) PBS (100 mM"
+  },
+  {
+   "step": 3,
+   "t_s": 18.3,
+   "tool": "bash",
+   "intent": "I’ll check the patent’s identity for Compound 1 and distinguish its percentage result from the parenthesized IC₅₀ values.",
+   "command": "python - <<'PY'\nimport re\ns=open('pat.txt').read();\nfor pat in ['Compound 1','ethyl-N','ethylpropyl','EPT','58.6']:\n print(pat); ms=list(re.finditer(pat,s,re.I)); print('\\n'.join(s[m.start()-110:m.end()+140] for m in ms[:8]))\nPY",
+   "returncode": 0,
+   "output_chars": 5981,
+   "output_preview": "Compound 1\nood disorder by administering to a subject in need thereof an effective amount of ethylpropyltryptamine (EPT; Compound 1) or a pharmaceutically acceptable salt thereof. In other embodiments provided are methods and compositions for treating a mood disorder by \ncrosomes (HLM), with the results summarized in Table 1. Compound 2 exhibited greater metabolic stability than Compound 1, N,N-dimethyltryptamine (DMT), 5-methoxy-N,N-dimethyltryptamine (5-MeO-DMT), and psilocin in this model. Compound 4 exhibited metabolic sta\nTable 2. Compound 2 exhibited metabolic stability greater than its "
+  },
+  {
+   "step": 4,
+   "t_s": 26.1,
+   "tool": "bash",
+   "intent": "I’ll verify the neutral structures and canonical SMILES for both the highest row overall and the highest row labeled by name.",
+   "command": "python - <<'PY'\nimport requests\nfrom rdkit import Chem\nfor n,sm in [('ethylpropyltryptamine','CCN(CCC)CCc1c[nH]c2ccccc12'),('psilocin','CN(C)CCc1c[nH]c2cccc(O)c12')]:\n r=requests.get('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+n+'/property/SMILES/JSON');print(r.status_code,r.text[:600]);print(Chem.MolToSmiles(Chem.MolFromSmiles(sm)))\ns=open('pat.txt').read();i=s.index('58.6 37.1');print(s[i-500:i])\nPY",
+   "returncode": 0,
+   "output_chars": 849,
+   "output_preview": "200 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 74405184,\n        \"SMILES\": \"CCCN(CC)CCC1=CNC2=CC=CC=C21\"\n      }\n    ]\n  }\n}\n\nCCCN(CC)CCc1c[nH]c2ccccc12\n200 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 4980,\n        \"SMILES\": \"CN(C)CCC1=CNC2=C1C(=CC=C2)O\"\n      }\n    ]\n  }\n}\n\nCN(C)CCc1c[nH]c2cccc(O)c12\nem mass spectrometry (LC-MS/MS) method. Percent inhibition by test compounds or control inhibitors was calculated by comparing the metabolite formation in the presence of the inhibitor compared to the metabolite formation in the absence of the inhibito"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "**Psilocin** has the highest CYP2D6 inhibition among the compounds listed **by name** in Table 8: **13.7% at 10 µM**, versus 5.8% for DMT and 4.4% for 5-MeO-DMT. The distinction matters: the highest percentage *overall* is **58.6%** for the numbered entry **Compound 1**, identified elsewhere in the application as ethylpropyltryptamine. [1](https://patents.google.com/patent/US20260055059A1/en)\n\n**Psilocin canonical SMILES** (neutral form, RDKit; PubChem CID 4980) [2](https://pubchem.ncbi.nlm.nih.gov/compound/4980):  \n`CN(C)CCc1c[nH]c2cccc(O)c12`\n\n## References\n1. Gilgamesh Pharmaceuticals, *Methods of Treating Mood Disorders*, US 2026/0055059 A1, published 26 February 2026, Table 8 — https://patents.google.com/patent/US20260055059A1/en\n2. PubChem, Psilocin, CID 4980 — https://pubchem.ncbi.nlm.nih.gov/compound/4980",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

@@ -1,0 +1,79 @@
+{
+  "medium_default": {
+    "runs": 3,
+    "solved_per_run": [
+      61,
+      60,
+      59
+    ],
+    "pass_rate_pct_mean": 73.17,
+    "pass_rate_sd_pct": 1.22
+  },
+  "xhigh": {
+    "runs": 3,
+    "solved_per_run": [
+      62,
+      66,
+      63
+    ],
+    "pass_rate_sd_pct": 2.54,
+    "pass_rate_pct_mean": 77.64
+  },
+  "by_capability_pass_rate_pct": {
+    "cheminformatics": {
+      "tasks": 10,
+      "medium_mean": 96.7,
+      "xhigh_mean": 100.0
+    },
+    "database_screening": {
+      "tasks": 14,
+      "medium_mean": 71.4,
+      "xhigh_mean": 71.4
+    },
+    "molecular_biology": {
+      "tasks": 7,
+      "medium_mean": 38.1,
+      "xhigh_mean": 52.4
+    },
+    "patent_mining": {
+      "tasks": 13,
+      "medium_mean": 69.2,
+      "xhigh_mean": 69.2
+    },
+    "sar_affinity": {
+      "tasks": 7,
+      "medium_mean": 66.7,
+      "xhigh_mean": 66.7
+    },
+    "structural_reasoning": {
+      "tasks": 19,
+      "medium_mean": 93.0,
+      "xhigh_mean": 100.0
+    },
+    "target_id_genetics": {
+      "tasks": 12,
+      "medium_mean": 52.8,
+      "xhigh_mean": 61.1
+    }
+  },
+  "solved_in_all_3_medium": 54,
+  "solved_in_at_least_1_of_3_medium": 66,
+  "never_solved_in_3_medium": [
+    "DD06",
+    "DD12",
+    "DD16",
+    "DD18",
+    "DD23",
+    "DD27",
+    "DD32",
+    "DD34",
+    "DD35",
+    "DD36",
+    "DD37",
+    "DD38",
+    "DD40",
+    "DD42",
+    "DD49",
+    "DD75"
+  ]
+}

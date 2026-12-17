@@ -1,0 +1,94 @@
+{
+ "task": "DD70",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01ab",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the paper’s human plasma binding data and use the rat IV half-life to resolve any tie.",
+   "command": "ls -lh uploads; pdftotext -layout uploads/Chuang_et_al_2021.pdf paper.txt; pdfinfo uploads/Chuang_et_al_2021.pdf | head -24; grep -inE 'free fraction|protein binding|fraction unbound|plasma binding|unbound|half-life|t1/2|Table [0-9]' paper.txt | head -160",
+   "returncode": 0,
+   "output_chars": 6687,
+   "output_preview": "total 2.4M\n-rw------- 1 10343 10343 2.4M Dec 10 06:05 Chuang_et_al_2021.pdf\n-rw------- 1 10343 10343  152 Dec 10 06:05 MANIFEST.tsv\nTitle:           Discovery of Aficamten (CK-274), a Next-Generation Cardiac Myosin Inhibitor for the Treatment of Hypertrophic Cardiomyopathy\nSubject:         J. Med. Chem. 2021.64:14142-14152\nAuthor:          Chihyuan Chuang, Scott Collibee, Luke Ashcraft, Wenyue Wang, Mark Vander Wal, Xiaolin Wang, Darren T. Hwee, Yangsong Wu, Jingying Wang, Eva R. Chin, Peadar Cremin, Jeanelle Zamora, James Hartman, Julia Schaletzky, Eddie Wehri, Laura A. Robertson, Fady I. Mal"
+  },
+  {
+   "step": 2,
+   "t_s": 4.5,
+   "tool": "bash",
+   "intent": "I’ll compare the values in the human column and check how the paper defines percent unbound.",
+   "command": "sed -n '233,402p' paper.txt; sed -n '68,91p' paper.txt; head -22 paper.txt",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "as the N-phenyl from the pyrrolidine ring of blebbistatin.\nAccording to this model, the oxadiazole of 12 may be able to\nform an H-bond with a backbone N−H from alanine 463 in\ncardiac myosin and allow for the ethyl substituent of 12 to\noccupy a similar space as the methyl substituent of blebbistatin.\nCompound 12 displayed an approximately 20× potency\nimprovement compared to 4 (IC50 values of 1.0 and 19.1\nμM, respectively) and provided a new core to optimize drug-                 Figure 3. (A1) Chemical structure for blebbistatin. (A2)\nlike properties.                                            "
+  },
+  {
+   "step": 3,
+   "t_s": 11.3,
+   "tool": "bash",
+   "intent": "I’ll recover Table 6 from the page image so I can check both the assay values and the structures drawn beside them.",
+   "command": "sed -n '289,327p;346,376p' paper.txt; python - <<'PY'\nimport fitz\nD=fitz.open('uploads/Chuang_et_al_2021.pdf')\nfor i,p in enumerate(D):\n print(i+1,p.get_text()[:60].replace('\\n',' '),len(p.get_images()))\n if i in [4,5]:\n  p.get_pixmap(matrix=fitz.Matrix(3,3)).save(f'p{i+1}.png'); print('images:', [(im[0],im[2:4],list(p.get_image_rects(im[0]))) for im in p.get_images()])\nPY\ntesseract p6.png stdout 2>/dev/null | head -100",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "vivo clearance in rat (r) (in vivo rat clearance/free fraction in rats). ePPB = plasma protein binding, % unbound, rat (r).\n\nTable 5. Exploration of the 5-Position of the Oxadiazole Ring\n\n\n\n\n                                  IC50       CLint (r)a            CLint (h)a           PPB (r)b         PPB (h)b              solubilityc           cLogP\n       #             R           (μM)       (mL/min/kg)           (mL/min/kg)           (% free)         (% free)                (μM)                (ACD)\n    21         H                 >39            -                      -                   -       "
+  },
+  {
+   "step": 4,
+   "t_s": 25.5,
+   "tool": "bash",
+   "intent": "I’ll check the small-print entries in the final column and look for the authors’ full chemical name for the leading compound.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -80; sed -n '358,378p;559,584p' paper.txt; python - <<'PY'\nimport fitz\nD=fitz.open('uploads/Chuang_et_al_2021.pdf'); p=D[5]; p.get_pixmap(matrix=fitz.Matrix(7,7),clip=fitz.Rect(65,145,565,405)).save('tab6.png'); \nPY\ntesseract tab6.png stdout --psm 6 2>/dev/null; curl -LsS --max-time 25 'https://api.figshare.com/v2/articles?resource_doi=10.1021/acs.jmedchem.1c01290' -o figshare.json; python - <<'PY'\nimport json\ntry:\n for a in json.load(open('figshare.json')):print(a['title'],a['id'],a['doi'])\nexcept Exception as e: print(e,open('figshare.json').read()[:150])\nPY",
+   "returncode": 0,
+   "output_chars": 5696,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\npredicted to enable once a day dosing and reaching steady\nstate plasma concentrations within two weeks in humans\n(Table 6). All compounds within this set demonstrated good\nbiochemical potency and low clearance in human microsomes,\nbut signiﬁcant diﬀerences were observed in rat pharmacoki-\nnetics. Aﬁcamten showed a balance of desirable biochemical\nactivity and rat PK and was selected for pharmacokinetic\ncharacterization in additional preclinical species. Rat bioavail-\nability was reduced for the free pyrazole analogue of aﬁcamten\n(32) as well as the oxazole (29 and 31) and diazine (34 and\n35) a"
+  },
+  {
+   "step": 5,
+   "t_s": 35.8,
+   "tool": "bash",
+   "intent": "I’ll check the supporting files for a structure record to confirm the ring connectivity and stereochemistry.",
+   "command": "sed -n '584,607p' paper.txt; python - <<'PY'\nimport requests,json,concurrent.futures\nfrom pathlib import Path\nfrom requests.adapters import HTTPAdapter\nids=[a['id'] for a in json.load(open('figshare.json'))];\ndef get(id):\n a=requests.get(f'https://api.figshare.com/v2/articles/{id}',timeout=15).json()\n for f in a['files']:\n  print(id,f['name'],f['size'],f['downloadUrl']);\n  if f['size']<10_000_000:\n   r=requests.get(f['downloadUrl'],timeout=25);print(r.status_code,len(r.content),r.content[:40]);Path(f['name']).write_bytes(r.content)\nwith concurrent.futures.ThreadPoolExecutor(4) as e: list(e.map(get,ids))\nPY\nls -lh | head -35",
+   "returncode": 0,
+   "output_chars": 3452,
+   "output_preview": "    ASSOCIATED CONTENT                                                       Eddie Wehri − Cytokinetics, Inc., South San Francisco,\n*\nsı Supporting Information                                                      California 94080, United States; Present Address: The\nThe Supporting Information is available free of charge at                      Center for Emerging and Neglected Diseases, University\nhttps://pubs.acs.org/doi/10.1021/acs.jmedchem.1c01290.                         of California Berkeley, 344A Li Ka Shing, Berkeley,\n                                                                    "
+  },
+  {
+   "step": 6,
+   "t_s": 44.3,
+   "tool": "bash",
+   "intent": "I’ll retrieve the experimental supplement and locate the entry for compound 34, which has the highest human unbound value in Table 6.",
+   "command": "python - <<'PY'\nimport requests,json,concurrent.futures\nfrom pathlib import Path\nids=[a['id'] for a in json.load(open('figshare.json'))];\ndef get(id):\n a=requests.get(f'https://api.figshare.com/v2/articles/{id}',timeout=18).json()\n for f in a['files']:\n  print(id,f['name'],f['size'],f.get('download_url'));\n  if id==16734771 or f['name'].endswith(('.sdf','.smi','.csv')):\n   r=requests.get(f['download_url'],timeout=30);print(r.status_code,len(r.content),r.content[:25]);Path(f['name']).write_bytes(r.content)\nwith concurrent.futures.ThreadPoolExecutor(4) as e: list(e.map(get,ids))\nPY\nfor x in *001.pdf; do pdftotext -layout \"$x\" supp.txt; done; grep -n -B 2 -A 3 -E '\\(34\\)|\\(35\\)|\\(38\\)|\\(39\\)' supp.txt | head -45",
+   "returncode": 0,
+   "output_chars": 2357,
+   "output_preview": "16734780 jm1c01290_si_004.pdb 1028891 https://ndownloader.figshare.com/files/30975264\n16734771 jm1c01290_si_001.pdf 684609 https://ndownloader.figshare.com/files/30975255\n16734774 jm1c01290_si_002.pdf 1101163 https://ndownloader.figshare.com/files/30975258\n16734777 jm1c01290_si_003.csv 2779 https://ndownloader.figshare.com/files/30975261\n200 2779 b'Compound number / name,SM'\n200 684609 b'%PDF-1.5\\r%\\xc8\\xc8\\xc8\\xc8\\xc8\\xc8\\xc8\\r1 0 obj'\n2239-\n2240-(R)-N-(5-(5-Ethyl-1,2,4-oxadiazol-3-yl)-2,3-dihydro-1H-inden-1-yl)pyridazine-4-\n2241:carboxamide (34). To a solution of pyridazine-4-carboxylic acid"
+  },
+  {
+   "step": 7,
+   "t_s": 58.7,
+   "tool": "bash",
+   "intent": "I’ll canonicalize the authors’ SMILES with RDKit, verify the stereocenter, and double-check the winning percentage for a decimal point.",
+   "command": "python - <<'PY'\nimport csv\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors\nf='jm1c01290_si_003.csv'; rows=list(csv.reader(open(f,encoding='utf-8-sig'))); print(rows[:2]);\nfor row in rows:\n if row and row[0].strip() in ('34','30'):\n  mol=Chem.MolFromSmiles(row[1]);print('raw',row,'canonical',Chem.MolToSmiles(mol),'CIP',Chem.FindMolChiralCenters(mol),rdMolDescriptors.CalcMolFormula(mol))\nimport pymupdf as fitz\np=fitz.open('uploads/Chuang_et_al_2021.pdf')[5]; p.get_pixmap(matrix=fitz.Matrix(9,9),clip=fitz.Rect(519,169,554,419)).save('human.png');\nPY\ntesseract human.png stdout --psm 6 2>/dev/null; tesseract tab6.png stdout --psm 6 tsv 2>/dev/null | grep -E '31$|29$|20$' | tail -20; ls -l jm*",
+   "returncode": 0,
+   "output_chars": 969,
+   "output_preview": "[['Compound number / name', 'SMILES', 'CDMF IC15 (uM)', 'CDMF IC50 (uM)'], ['1', 'O=C(N1CCC2=CC(C3=NOC(CC)=N3)=CC=C12)COC4=CC=CC=C4', '0.9', '2.7']]\nraw ['30', 'O=C(N[C@H]1C2=C(C=C(C3=NOC(CC)=N3)C=C2)CC1)C4=NN(C)N=N4', '0.3', '0.9'] canonical CCc1nc(-c2ccc3c(c2)CC[C@H]3NC(=O)c2nnn(C)n2)no1 CIP [(3, 'R')] C16H17N7O2\nraw ['34', 'CCC1=NC(C(C=C2)=CC(CC3)=C2[C@@H]3NC(C4=CC=NN=C4)=O)=NO1', '0.5', '1.5'] canonical CCc1nc(-c2ccc3c(c2)CC[C@H]3NC(=O)c2ccnnc2)no1 CIP [(13, 'R')] C18H17N5O2\n5\n8\n9\n0\n0\n4\n1\n2\n2\n7\n9\n3\n5\t1\t1\t1\t6\t1\t202\t378\t61\t43\t96.978157\t29\n5\t1\t1\t1\t9\t6\t1259\t531\t56\t40\t96.977333\t20\n5\t1\t1\t1\t9\t12\t"
+  },
+  {
+   "step": 8,
+   "t_s": 72.0,
+   "tool": "bash",
+   "intent": "I’ll make one final comparison of the reported human free fractions across Tables 5 and 6 to verify whether a tie-break is needed.",
+   "command": "python - <<'PY'\nimport pymupdf as fitz\np=fitz.open('uploads/Chuang_et_al_2021.pdf')[5]; p.get_pixmap(matrix=fitz.Matrix(8,8),clip=fitz.Rect(493,169,546,420)).save('human_full.png')\nPY\ntesseract human_full.png stdout --psm 6 2>/dev/null; python - <<'PY'\n# Human PPB % free, distinct compounds measured in Tables 5 and 6; aficamten appears in both.\nt5={'17':14,'aficamten':9.5,'22':5.6,'24':5.7,'26':12};t6={'aficamten':9.5,'29':18,'30':29,'31':10,'32':20,'33':8.4,'34':31,'35':9.2,'36':12,'37':17,'38':4.9,'39':5.3}; rows=t5|t6\nprint(sorted(rows.items(),key=lambda kv:-kv[1])[:4]); print('tie count:',sum(x==max(rows.values()) for x in rows.values()))\nPY",
+   "returncode": 0,
+   "output_chars": 103,
+   "output_preview": "9.5\n18\n29\n10\n20\n8.4\n31\n9.2\n12\n17\n4.9\n5.3\n[('34', 31), ('30', 29), ('32', 20), ('29', 18)]\ntie count: 1\n"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "**Compound 34** had the highest free fraction in human plasma (**31% unbound**; Table 6, p. 14147). There was no tie, so the rat IV half-life was not needed. [1](https://doi.org/10.1021/acs.jmedchem.1c01290)\n\nRDKit canonical SMILES: `CCc1nc(-c2ccc3c(c2)CC[C@H]3NC(=O)c2ccnnc2)no1` [2](https://doi.org/10.1021/acs.jmedchem.1c01290.s003)\n\n## References\n1. Chuang et al. *Discovery of Aficamten (CK-274)*, Table 6 — https://doi.org/10.1021/acs.jmedchem.1c01290\n2. Chuang et al. Supporting Information: compound SMILES, entry 34 — https://doi.org/10.1021/acs.jmedchem.1c01290.s003",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

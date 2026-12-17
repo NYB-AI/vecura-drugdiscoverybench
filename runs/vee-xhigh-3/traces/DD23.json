@@ -1,0 +1,64 @@
+{
+ "task": "DD23",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f9",
+ "capability": "sar_affinity",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the identity and stereochemistry of the crystallized ligand before comparing the four inhibitors.",
+   "command": "cat /vecura/docs/apis/kb-cocrystal-analogs.md; vecura help struct; curl -fsSL https://files.rcsb.org/download/7SLX.cif -o 7SLX.cif; grep -Ei 'covale|_struct.title|_citation.title|_citation.pdbx_database_id_DOI' 7SLX.cif | head -25",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 10.0,
+   "tool": "bash",
+   "intent": "I’ll match the four structures to the published inhibitor series and identify the pocket around the bound nitrile.",
+   "command": "grep -E 'NON-POLYMER|database_id_PubMed' 7SLX.cif | head -30; cat /vecura/docs/apis/kb-fulltext.md | head -70; python - <<'PY'\nfrom rdkit import Chem\nimport json\ns={'A':'O=C(N1CCCCC1)C2=CN=C(NC3(C4=CN=CN=C4)CC3)N=C2','B':'O=C(C(C=N1)=CN=C1NC2(CC2)C3=CN=CN=C3)N4CCC[C@H](C4)C#N','C':'O=C(C(C=N1)=CN=C1NC2(CC2)C3=CN=CN=C3)N4CCC[C@@H](C4)C#N','D':'CS(=O)([C@@H](C1)CCCN1C(C(C=N2)=CN=C2NC3(CC3)C4=CN=CN=C4)=O)=O'}\nfor k,v in s.items():\n m=Chem.MolFromSmiles(v);print(k,Chem.MolToSmiles(m),Chem.MolToInchiKey(m),Chem.FindMolChiralCenters(m))\njson.dump(s,open('comp.json','w'))\nPY\nvecura help chembl | head -100",
+   "returncode": 0,
+   "output_chars": 400,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md; platform tool help omitted: chembl]\n_citation.pdbx_database_id_PubMed   34967602 \n\nA O=C(c1cnc(NC2(c3cncnc3)CC2)nc1)N1CCCCC1 VOUQAHAFVBDVGU-UHFFFAOYSA-N []\nB N#C[C@@H]1CCCN(C(=O)c2cnc(NC3(c4cncnc4)CC3)nc2)C1 CDTXEVWHMGPGKZ-ZDUSSCGKSA-N [(22, 'R')]\nC N#C[C@H]1CCCN(C(=O)c2cnc(NC3(c4cncnc4)CC3)nc2)C1 CDTXEVWHMGPGKZ-CYBMUJFWSA-N [(22, 'S')]\nD CS(=O)(=O)[C@@H]1CCCN(C(=O)c2cnc(NC3(c4cncnc4)CC3)nc2)C1 PLDVVTCRXXIJNN-OAHLLOKOSA-N [(3, 'R')]"
+  },
+  {
+   "step": 3,
+   "t_s": 21.4,
+   "tool": "bash",
+   "intent": "I’ll compare how the piperidine substituents fit against the same protein atoms and ordered waters in 7SLX.",
+   "command": "python - <<'PY'\nimport gemmi,json\nfrom vecura import struct\nb=gemmi.cif.read_file('7SLX.cif').sole_block();print(list(zip(b.find_values('_pdbx_entity_nonpoly.comp_id'),b.find_values('_pdbx_entity_nonpoly.name'))))\nccd=next((x[0] for x in zip(b.find_values('_pdbx_entity_nonpoly.comp_id'),b.find_values('_pdbx_entity_nonpoly.name')) if 'pyrimid' in x[1].lower()),'');print(ccd,flush=True)\np=struct.pocket('7SLX',ccd=ccd);print(str(p)[:600]);json.dump(p,open('pocket.json','w'))\ns=struct.place('7SLX',json.load(open('comp.json')),ccd=ccd);json.dump(s,open('place.json','w'));print(str(s)[:4000])\nPY",
+   "returncode": 0,
+   "output_chars": 3631,
+   "output_preview": "[('NAG', '2-acetamido-2-deoxy-beta-D-glucopyranose'), ('9SS', \"'(3R)-1-(2-{[1-(pyrimidin-5-yl)cyclopropyl]amino}pyrimidine-5-carbonyl)piperidine-3-carbonitrile'\"), ('NA', \"'SODIUM ION'\"), ('HOH', 'water')]\n9SS\n{'pdb_id': '7SLX', 'ligand': '9SS', 'chain': 'A', 'seq': 502, 'ligand_heavy_atoms': 26, 'other_bound_components': [{'ccd': 'NAG', 'chain': 'A', 'heavy_atoms': 14}, {'ccd': 'NAG', 'chain': 'A', 'heavy_atoms': 14}], 'chosen_because': 'you asked for it', 'contact_cutoff': 4.5, 'ordered_waters_in_contact': 6, 'contacts': [{'chain': 'A', 'residue': 'MET', 'seq': 218, 'distance': 1.97, 'ligand"
+  },
+  {
+   "step": 4,
+   "t_s": 21.4,
+   "tool": "bash",
+   "intent": "I’ll check the primary publication and its assay records for measurements on these exact stereoisomers.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures,json\nurls={'chem':'https://www.ebi.ac.uk/chembl/api/data/document.json?pubmed_id=34967602','pmc':'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=34967602&format=json','pubmed':'https://data.rcsb.org/rest/v1/core/pubmed/7SLX','fig':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facs.jmedchem.1c01849','openalex':'https://api.openalex.org/works/doi:10.1021/acs.jmedchem.1c01849'}\ndef f(it):\n k,u=it\n try:\n  r=requests.get(u,timeout=25);open(k+'.json','w').write(r.text); d=r.json();print(k,(str(d)[:2400] if k!='openalex' else str(d.get('locations'))[:1800]))\n except Exception as e:print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor(5) as ex:list(ex.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 8574,
+   "output_preview": "pmc {'status': 'ok', 'response-date': '2026-12-09 23:57:11', 'request': {'warnings': ['query param `email` is missing.', 'query param `tool` is missing.'], 'format': 'json', 'ids': ['34967602'], 'echo': 'ids=34967602&format=json', 'versions': 'no', 'showaiid': 'no', 'idtype': 'pmid'}, 'records': [{'pmid': 34967602, 'requested-id': '34967602', 'status': 'error', 'errmsg': 'Identifier not found in PMC'}]}\npubmed {'rcsb_id': '34967602', 'rcsb_pubmed_container_identifiers': {'pubmed_id': 34967602}, 'rcsb_pubmed_doi': '10.1021/acs.jmedchem.1c01849', 'rcsb_pubmed_abstract_text': 'A diaryl ketone ser"
+  },
+  {
+   "step": 5,
+   "t_s": 83.2,
+   "tool": "bash",
+   "intent": "I’ll match the assay values by chemical structure so the two nitrile stereoisomers aren’t confused.",
+   "command": "python - <<'PY'\nimport json,concurrent.futures,requests\nfrom rdkit import Chem\nfrom vecura import chembl\nkeys={Chem.MolToInchiKey(Chem.MolFromSmiles(v)):k for k,v in json.load(open('comp.json')).items()}\ndef ch():\n rows=chembl.activities(document_chembl_id='CHEMBL5046251');json.dump(rows,open('act.json','w'));print('Doc activities',len(rows));\n for r in rows:\n  if not r['canonical_smiles']:continue\n  k=Chem.MolToInchiKey(Chem.MolFromSmiles(r['canonical_smiles']));\n  if k in keys:print(keys[k],r['molecule_chembl_id'],r['target_pref_name'],r['standard_type'],r['standard_relation'],r['standard_value'],r['standard_units'],r['assay_chembl_id'])\ndef si():\n v=requests.get('https://api.figshare.com/v2/articles/17705794',timeout=20).json();print('SI',v['files']);\n for f in v['files']:\n  r=requests.get(f['downloadUrl'] if 'downloadUrl' in f else f['download_url'],timeout=25);open(f['name'],'wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor(2) as ex:\n for r in [ex.submit(ch),ex.submit(si)]:r.result()\nPY",
+   "returncode": 0,
+   "output_chars": 2539,
+   "output_preview": "SI [{'id': 32406043, 'name': 'jm1c01849_si_002.csv', 'size': 2313, 'is_link_only': False, 'download_url': 'https://ndownloader.figshare.com/files/32406043', 'supplied_md5': '75d2cd91b48de955f8778579ab6c72c2', 'computed_md5': '75d2cd91b48de955f8778579ab6c72c2', 'mimetype': 'text/plain'}]\nDoc activities 261\nA CHEMBL5093642 ADMET Ratio = 3.2 None CHEMBL5047668\nA CHEMBL5093642 ADMET Fu = 0.00918 None CHEMBL5047669\nA CHEMBL5093642 Pantetheinase IC50 = 12.6 nM CHEMBL5047674\nB CHEMBL5094835 Pantetheinase IC50 = 52.0 nM CHEMBL5047674\nC CHEMBL5090602 Pantetheinase IC50 = 1200.0 nM CHEMBL5047674\nD CHEMB"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "D>A>B>C",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 25.0,
+  "solved": false
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "task": "DD41",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c62b",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll search the PDB for human PD-1 crystal structures and check their protein partners, release dates, and resolutions.",
+   "command": "vecura help pdb; cat /vecura/docs/apis/kb-batch.md | head -70",
+   "returncode": 0,
+   "output_chars": 7515,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.6,
+   "tool": "bash",
+   "intent": "I’ll distinguish unique protein entities from repeated crystal chains and identify the entries containing PD-L1 or PD-L2.",
+   "command": "cat > findp.py <<'PY'\nfrom vecura import pdb\nimport json\nids=pdb.ids(uniprot='Q15116',method='X-RAY DIFFRACTION',max_resolution=3.0);print(ids,flush=True)\nf='''rcsb_id struct { title } exptl { method } rcsb_entry_info {resolution_combined} rcsb_accession_info {initial_release_date} polymer_entities {rcsb_polymer_entity {pdbx_description pdbx_mutation} entity_poly {type pdbx_seq_one_letter_code_can} rcsb_polymer_entity_container_identifiers {uniprot_ids auth_asym_ids}}'''\ne=pdb.entries(ids,fields=f);json.dump(e,open('meta','w'));print(str(e)[:1000])\nPY\npython findp.py",
+   "returncode": 0,
+   "output_chars": 1242,
+   "output_preview": "['3RRQ', '4ZQK', '5B8C', '5GGS', '5IUS', '5JXE', '5WT9', '6HIG', '6J14', '6J15', '6JBT', '6JJP', '6K0Y', '6ROY', '6ROZ', '6UMT', '6UMU', '6UMV', '6XKR', '7CU5', '7E9B', '7VUX', '7WSL', '8EQ6', '8GY5', '8U31', '8U32', '9EHT', '9HK1', '9Q8L']\n[{'rcsb_id': '3RRQ', 'struct': {'title': 'Crystal structure of the extracellular domain of human PD-1'}, 'exptl': [{'method': 'X-RAY DIFFRACTION'}], 'rcsb_entry_info': {'resolution_combined': [2.1]}, 'rcsb_accession_info': {'initial_release_date': '2012-05-16T00:00:00Z'}, 'polymer_entities': [{'rcsb_polymer_entity': {'pdbx_description': 'Programmed cell dea"
+  },
+  {
+   "step": 3,
+   "t_s": 17.9,
+   "tool": "bash",
+   "intent": "I’ll compare each qualifying PD-1 construct with UniProt Q15116, counting substitutions rather than terminal tags or truncations.",
+   "command": "curl -s https://rest.uniprot.org/uniprotkb/Q15116.fasta > wt; python - <<'PY'\nimport json\nfrom Bio import Align\nwt=''.join(open('wt').read().splitlines()[1:]); a=Align.PairwiseAligner(mode='local',match_score=3,mismatch_score=-2,open_gap_score=-12,extend_gap_score=-1)\nfor e in json.load(open('meta')):\n p=e['polymer_entities'];d=e['rcsb_accession_info']['initial_release_date'][:10];r=e['rcsb_entry_info']['resolution_combined'][0]; print(e['rcsb_id'],r,d,e['struct']['title'])\n if len(p)==2 and d<'2024-12-31' and r<3:\n  print([x['rcsb_polymer_entity'] for x in p]); x=next(x for x in p if 'Q15116' in (x['rcsb_polymer_entity_container_identifiers']['uniprot_ids'] or []));s=x['entity_poly']['pdbx_seq_one_letter_code_can'];i,j=a.align(wt,s)[0].indices;print([f'{wt[m]}{m+1}{s[n]}' for m,n in zip(i,j) if min(m,n)>=0 and wt[m]!=s[n]])\nPY",
+   "returncode": 0,
+   "output_chars": 3864,
+   "output_preview": "3RRQ 2.1 2012-05-16 Crystal structure of the extracellular domain of human PD-1\n4ZQK 2.45 2015-11-04 Structure of the complex of human programmed death-1 (PD-1) and its ligand PD-L1.\n[{'pdbx_description': 'Programmed cell death 1 ligand 1', 'pdbx_mutation': None}, {'pdbx_description': 'Programmed cell death protein 1', 'pdbx_mutation': 'C93S'}]\n['C93S']\n5B8C 2.146 2016-10-26 High resolution structure of the human PD-1 in complex with pembrolizumab Fv\n5GGS 1.997 2016-11-09 PD-1 in complex with pembrolizumab Fab\n5IUS 2.889 2016-09-28 Crystal structure of human PD-L1 in complex with high affinity"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "- **4ZQK** — human PD-1 bound to PD-L1; X-ray resolution **2.45 Å**, released **November 4, 2015**. PD-1 and PD-L1 are the only two unique protein chains, and PD-1 has one substitution relative to UniProt Q15116: **C93S**. [1](https://www.rcsb.org/structure/4ZQK)\n\n## References\n1. RCSB PDB 4ZQK: Structure of the complex of human programmed death-1 (PD-1) and its ligand PD-L1 — https://www.rcsb.org/structure/4ZQK",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

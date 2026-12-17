@@ -1,0 +1,204 @@
+{
+ "task": "DD16",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5e9",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which Open Targets release was current on April 5 and use its bipolar disorder scores to identify the top target.",
+   "command": "cat /vecura/docs/apis/kb-opentargets.md | head -100; cat /srv/shared/MANIFEST.tsv | head -80; curl -Ls https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/ | tail -45",
+   "returncode": 0,
+   "output_chars": 8201,
+   "output_preview": "[platform documentation omitted: kb-opentargets.md]\nname\tbytes\tmodified\nuniprot/human_reviewed.fasta\t13671780\t2026-10-28\n<tr><td valign=\"top\"><img src=\"/icons/folder.gif\" alt=\"[DIR]\"></td><td><a href=\"18.04_DEV/\">18.04_DEV/</a></td><td align=\"right\">2019-07-01 16:57  </td><td align=\"right\">  - </td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/folder.gif\" alt=\"[DIR]\"></td><td><a href=\"18.06/\">18.06/</a></td><td align=\"right\">2019-07-01 08:49  </td><td align=\"right\">  - </td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/folder.gif\" alt=\"[DIR]\"></td><td><a href=\"18.08/\">18.08/</a></td><td align=\"right\">2019-07-01 08:48  "
+  },
+  {
+   "step": 2,
+   "t_s": 38.5,
+   "tool": "bash",
+   "intent": "I’ll locate the March 2026 score tables and check the disease record so the ranking includes bipolar disorder, not just one subtype.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nfor u in ['https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/','https://api.platform.opentargets.org/api/v4/graphql']:\n if 'graphql' in u:\n  q='{search(queryString:\"bipolar disorder\",entityNames:[\"disease\"],page:{index:0,size:5}){hits{id name}}}';print(requests.get(u,params={'query':q}).text[:1500]);continue\n print([a.text for a in BeautifulSoup(requests.get(u).text,'html.parser').select('a')])\nPY\ncurl -sL https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/ | grep 'chembl_3' | tail -6",
+   "returncode": 0,
+   "output_chars": 3737,
+   "output_preview": "['Name', 'Last modified', 'Size', 'Description', 'Parent Directory', 'association_by_datasource_direct/', 'association_by_datasource_indirect/', 'association_by_datatype_direct/', 'association_by_datatype_indirect/', 'association_overall_direct/', 'association_overall_indirect/', 'biosample/', 'clinical_indication/', 'clinical_report/', 'clinical_target/', 'colocalisation/', 'credible_set/', 'disease/', 'disease_hpo/', 'disease_phenotype/', 'drug_mechanism_of_action/', 'drug_molecule/', 'drug_warning/', 'enhancer_to_gene/', 'evidence_cancer_biomarkers/', 'evidence_cancer_gene_census/', 'eviden"
+  },
+  {
+   "step": 3,
+   "t_s": 47.4,
+   "tool": "bash",
+   "intent": "I’ll inspect the archived disease and association files and check which ChEMBL release covers the cutoff.",
+   "command": "for d in disease association_overall_indirect association_overall_direct; do curl -sL https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/$d/ > $d.html; grep -c parquet $d.html; grep parquet $d.html|cut -c 100- | head -2; done; vecura help data; cat /vecura/docs/apis/kb-batch.md | grep -A10 ChEMBL",
+   "returncode": 0,
+   "output_chars": 3345,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 4,
+   "t_s": 75.7,
+   "tool": "bash",
+   "intent": "I’ll resolve the exact bipolar disorder identifier and check for a release-specific copy of the drug activity data.",
+   "command": "vecura data.catalog > cat.json & curl -Ls https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/disease/disease.parquet -o dis.pq; python - <<'PY'\nimport pyarrow.parquet as pq\nx=pq.read_table('dis.pq',columns=['id','name']).to_pandas();print(x[x.name.str.lower().str.contains('bipolar disorder')].head(30))\nPY\nwait; head -c 2800 cat.json; ls /vecura/docs/apis | grep -E 'chembl|open-target'",
+   "returncode": 0,
+   "output_chars": 2254,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 137.9,
+   "tool": "bash",
+   "intent": "I’ll check how the archived association scores are organized and whether the March release can be queried directly.",
+   "command": "cat > rank.py <<'PY'\nfrom bs4 import BeautifulSoup\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests,pyarrow.parquet as pq, pyarrow as pa,sys\nfrom functools import partial\nbase='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/'\ndef files(d):return [base+d+'/'+a['href'] for a in BeautifulSoup(open(d+'.html').read(),'html.parser').select('a[href$=\".parquet\"]')]\nif __name__=='__main__':\n u=files('association_overall_indirect')[0];r=requests.get(u);print(len(r.content));open('sample.pq','wb').write(r.content);f=pq.ParquetFile('sample.pq');print(f.schema);x=f.read().to_pandas();print(x.head(),x.diseaseId.nunique(),(x.diseaseId=='MONDO_0004985').sum())\nPY\npython rank.py & python - <<'PY'\nimport requests\nq='{disease(efoId:\"MONDO_0004985\"){name associatedTargets(page:{size:4,index:0}){rows{target{approvedSymbol id} score}}} meta{dataVersion{year month}}}'\nfor h in ['api.platform.opentargets.org','api.march2026.platform.opentargets.org']:\n try:print(h,requests.post('https://'+h+'/api/v4/graphql',json={'query':q},timeout=12).text[:1300])\n except Exception as e: print(str(e)[:300])\nPY\nwait",
+   "returncode": 0,
+   "output_chars": 1792,
+   "output_preview": "api.platform.opentargets.org {\"data\":{\"disease\":{\"name\":\"bipolar disorder\",\"associatedTargets\":{\"rows\":[{\"target\":{\"approvedSymbol\":\"DRD2\",\"id\":\"ENSG00000149295\"},\"score\":0.7261789404273324},{\"target\":{\"approvedSymbol\":\"SCN2A\",\"id\":\"ENSG00000136531\"},\"score\":0.7187359105217513},{\"target\":{\"approvedSymbol\":\"HTR1A\",\"id\":\"ENSG00000178394\"},\"score\":0.6165410997570009},{\"target\":{\"approvedSymbol\":\"GSK3B\",\"id\":\"ENSG00000082701\"},\"score\":0.6149279128138855}]}},\"meta\":{\"dataVersion\":{\"year\":\"26\",\"month\":\"09\"}}}}\nHTTPSConnectionPool(host='api.march2026.platform.opentargets.org', port=443): Max retries "
+  },
+  {
+   "step": 6,
+   "t_s": 177.4,
+   "tool": "bash",
+   "intent": "I’ll rank the March association records and check the lowest reported drug potencies for the leading candidate.",
+   "command": "cat > scan.py <<'PY'\nfrom rank import *\nimport pandas as pd\nD='MONDO_0004985'; cols=['diseaseId','targetId','associationScore']\ndef work(u):\n for j in range(3):\n  try:\n   b=requests.get(u,timeout=60).content; x=pq.read_table(pa.BufferReader(b),columns=cols,filters=[('diseaseId','=',D)]).to_pandas();return x\n  except Exception as e: print('retry',u[-75:],str(e)[:70],flush=True)\n raise Exception(u)\nfor d in ['association_overall_indirect','association_overall_direct']:\n with ThreadPoolExecutor(8) as ex: x=pd.concat(ex.map(work,files(d))).sort_values('associationScore',ascending=False);x.to_csv(d+'.csv',index=False); print(d,len(x),x.head(),flush=True)\nPY\nnohup python scan.py > scan.log 2>&1 &\npython - <<'PY'\nimport requests\nu='https://www.ebi.ac.uk/chembl/api/data';print(requests.get(u+'/status.json').text[:650]);print(requests.get(u+'/target.json',params={'target_components__accession':'P14416','target_type':'SINGLE PROTEIN','only':'target_chembl_id,pref_name'}).text[:900]);\nPY\ncurl -Ls https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/ | grep -Ei 'release|chemreps' | tail -8",
+   "returncode": 0,
+   "output_chars": 1216,
+   "output_preview": "{\"activities\": 24527044, \"chembl_db_version\": \"ChEMBL_37\", \"chembl_release_date\": \"2026-05-01\", \"compound_records\": 3824604, \"disinct_compounds\": 2921148, \"publications\": 101100, \"status\": \"UP\", \"targets\": 18552}\n{\"page_meta\": {\"limit\": 20, \"next\": null, \"offset\": 0, \"previous\": null, \"total_count\": 1}, \"targets\": [{\"pref_name\": \"D(2) dopamine receptor\", \"target_chembl_id\": \"CHEMBL217\"}]}\n  <title>Index of /pub/databases/chembl/ChEMBLdb/releases/chembl_36</title>\n<h1>Index of /pub/databases/chembl/ChEMBLdb/releases/chembl_36</h1>\n<tr><td valign=\"top\"><img src=\"/icons/back.gif\" alt=\"[PARENTDIR]"
+  },
+  {
+   "step": 7,
+   "t_s": 220.5,
+   "tool": "bash",
+   "intent": "I’ll compare exact human-target potency measurements in nanomolar units and check which compounds were already approved.",
+   "command": "cat scan.log | tail -6; cat > act.py <<'PY'\nimport requests,sys,pandas as pd\nfrom concurrent.futures import ThreadPoolExecutor\nu='https://www.ebi.ac.uk/chembl/api/data/'\nt=sys.argv[1];p={'target_chembl_id':t,'standard_type':'IC50','standard_units':'nM','standard_relation':'=','standard_value__gt':'0','order_by':'standard_value','limit':150};r=requests.get(u+'activity.json',params=p).json();print(r['page_meta']);x=pd.DataFrame(r['activities']);x.to_pickle(t+'.pkl');\ndef m(ids):return requests.get(u+'molecule.json',params={'molecule_chembl_id__in':','.join(ids),'only':'molecule_chembl_id,pref_name,max_phase,first_approval,molecule_structures','limit':1000}).json()['molecules']\nids=x.parent_molecule_chembl_id.unique();y=pd.DataFrame(sum(ThreadPoolExecutor(5).map(m,[ids[i:i+30] for i in range(0,len(ids),30)]),[]));z=x.merge(y,left_on='parent_molecule_chembl_id',right_on='molecule_chembl_id',suffixes=('','_y'));z.to_pickle(t+'join.pkl');print(z[z.max_phase.astype(str).isin(['4','4.0'])][['pref_name','standard_value','activity_id','document_year','data_validity_comment','assay_description']].head(20).to_string(index=False));print(x[['molecule_pref_name','standard_value']].head())\nPY\npython act.py CHEMBL217",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "{'limit': 150, 'next': '/chembl/api/data/activity.json?limit=150&offset=150&target_chembl_id=CHEMBL217&standard_type=IC50&standard_units=nM&standard_relation=%3D&standard_value__gt=0&order_by=standard_value', 'offset': 0, 'previous': None, 'total_count': 1100}\n     pref_name standard_value  activity_id  document_year data_validity_comment                                                                                                                                                                                                                                                                    "
+  },
+  {
+   "step": 8,
+   "t_s": 231.2,
+   "tool": "bash",
+   "intent": "I’ll check whether the smallest database values reflect the units, species, and assay endpoints in the original experiments.",
+   "command": "tail -10 scan.log; ls -lh *csv; python - <<'PY'\nimport pandas as pd,requests\nx=pd.read_pickle('CHEMBL217join.pkl');print(x[['pref_name','standard_value','value','units','max_phase','first_approval','assay_chembl_id','document_chembl_id']].head(30).to_string(index=False));z=x[x.pref_name=='DOPAMINE'].iloc[0]; print(requests.get('https://www.ebi.ac.uk/chembl/api/data/document/'+z.document_chembl_id+'.json').json());print(requests.get('https://www.ebi.ac.uk/chembl/api/data/assay/'+z.assay_chembl_id+'.json').json())\nPY",
+   "returncode": 0,
+   "output_chars": 5403,
+   "output_preview": "ls: cannot access '*csv': No such file or directory\n               pref_name standard_value    value units max_phase  first_approval assay_chembl_id document_chembl_id\n               SPIPERONE          3E-10    3E-10    nM       2.0             NaN    CHEMBL671743      CHEMBL1122967\nR-N-PROPYLNORAPOMORPHINE           1E-9     1E-9    nM       NaN             NaN    CHEMBL671063      CHEMBL1122967\n                     NaN           5E-9     5E-9    nM       NaN             NaN    CHEMBL671743      CHEMBL1122967\n           LEVOSULPIRIDE           2E-8     2E-8    nM       2.0             NaN    "
+  },
+  {
+   "step": 9,
+   "t_s": 241.5,
+   "tool": "bash",
+   "intent": "I’ll verify the receptor species and primary references for the human assays, and check the archived ranking.",
+   "command": "ps -ef | grep scan.py | cut -c1-130; ls -l *csv; tail -10 scan.log; python - <<'PY'\nimport requests\nu='https://www.ebi.ac.uk/chembl/api/data/'\nfor t,par in [('document',{'document_chembl_id__in':'CHEMBL3351252,CHEMBL4396871','only':'title,doi,pubmed_id,chembl_release'}),('assay',{'assay_chembl_id__in':'CHEMBL3372144,CHEMBL4397362','only':'assay_chembl_id,description,relationship_type,confidence_score,assay_organism'})]:print(requests.get(u+t+'.json',params=par).json())\nPY\ncurl -Ls https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/target/ | grep -c parquet",
+   "returncode": 0,
+   "output_chars": 2036,
+   "output_preview": "10037      19106       1  4 14:18 ?        00:00:02 python scan.py\n10037      19407   19406  0 14:19 ?        00:00:00 bash -lc ps -ef | grep scan.py | cut -c1-130; ls -l *csv; tail -10 scan.log; p\n10037      19411   19407  0 14:19 ?        00:00:00 grep scan.py\nls: cannot access '*csv': No such file or directory\n{'documents': [{'chembl_release': {'chembl_release': 'CHEMBL_21', 'creation_date': '2016-02-01'}, 'doi': '10.1021/jm500801r', 'pubmed_id': 25126833, 'title': 'Design, synthesis, and structure-activity relationship studies of a series of [4-(4-carboxamidobutyl)]-1-arylpiperazines: insi"
+  },
+  {
+   "step": 10,
+   "t_s": 280.4,
+   "tool": "bash",
+   "intent": "I’ll look for a second potency source and check the original haloperidol measurements rather than relying only on database annotations.",
+   "command": "ls /vecura/docs/apis | grep -E 'binding|iuphar|fulltext'; cat /vecura/docs/apis/kb-bindingdb.md | head -75; python - <<'PY'\nimport requests\nu='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink.fcgi';r=requests.get(u,params={'dbfrom':'pubmed','db':'pmc','id':'25126833,31021617','retmode':'json'});print(r.text[:1200]);\nPY\ncat scan.log | tail -8; head -4 association_overall_indirect.csv",
+   "returncode": 1,
+   "output_chars": 2167,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 11,
+   "t_s": 290.3,
+   "tool": "bash",
+   "intent": "I’ll compare subnanomolar entries in BindingDB with the drug concentrations reported in the human-receptor papers.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf\nfrom bs4 import BeautifulSoup\ndef f(id):\n b=BeautifulSoup(requests.get('https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_xml/'+id+'/unicode').content,'xml'); txt='\\n'.join(x.get_text(' ',strip=True) for x in b.find_all('text'));open(id+'.txt','w').write(txt);print(id,[(s[:350]) for s in txt.splitlines() if '0.16' in s][:6]);\ndef bd():\n u='https://bindingdb.org/rest/getLigandsByUniprots?uniprot=P14416&cutoff=1&code=0&response=application/json';r=requests.get(u,timeout=50);print('bindingdb',r.status_code,r.text[:220]);open('bd.json','w').write(r.text)\nwith cf.ThreadPoolExecutor(3) as ex: list(ex.map(lambda g:g(),[bd,lambda:f('PMC4148173'),lambda:f('PMC12079613')]))\nPY\nls -lh *csv; tail -10 scan.log",
+   "returncode": 0,
+   "output_chars": 1936,
+   "output_preview": "PMC12079613 []\nPMC4148173 ['compd\\tD3R IC50\\xa0±\\xa0SEM,\\xa0nMa\\tD2R IC50\\xa0±\\xa0SEM,\\xa0nMb\\tselectivity\\t \\tratioc\\t \\t7\\t0.7\\xa0±\\xa00.1\\t6.6\\xa0±\\xa05.1\\t9.4\\t \\t8\\t0.2\\xa0±\\xa00.1\\t91\\xa0±\\xa07\\t455\\t \\t9\\t1.8\\xa0±\\xa00.8\\t60\\xa0±\\xa012\\t33\\t \\t12\\t52\\xa0±\\xa07\\t161\\xa0±\\xa078\\t3.1\\t \\t17\\t409\\xa0±\\xa025\\t248\\xa0±\\xa063\\t0.6\\t \\t25\\t0.6\\xa0±\\xa00.1\\t261\\xa0±\\xa054\\t435\\t \\t26\\t5.6\\xa0±\\xa01.8\\t418\\xa0±\\xa080\\t75\\t \\t27\\t8.5\\xa0±\\xa02.1\\t301\\xa0±\\xa050\\t35\\t \\t29\\t0.4\\xa0±\\xa00.2\\t37\\xa0±\\xa017\\t93\\t \\t30\\t0.3\\xa0±\\xa00.1\\t49\\xa0±\\xa012\\t163\\t \\t31\\t0.3\\xa0±\\xa00.1\\t22\\xa0', 'To a solutio"
+  },
+  {
+   "step": 12,
+   "t_s": 302.0,
+   "tool": "bash",
+   "intent": "I’ll inspect the lowest BindingDB entries and verify the exact haloperidol result in the published data table.",
+   "command": "python - <<'PY'\nimport json,pandas as pd\nx=pd.DataFrame(json.load(open('bd.json'))['getLindsByUniprotsResponse']['affinities']);print(x.affinity_type.value_counts());x=x[x.affinity_type=='IC50'].copy();x['n']=pd.to_numeric(x.affinity,errors='coerce');print(x.sort_values('n').head(22).to_string(index=False)[:5500]); print([l[-450:] for l in open('PMC4148173.txt') if l.startswith('compd\\tD3R IC50')]);\nPY\nps -p 19106 -o pid,etime,rss; tail scan.log; head -3 association_overall_indirect.csv",
+   "returncode": 1,
+   "output_chars": 4821,
+   "output_preview": "affinity_type\nKi      553\nEC50    111\nKd       57\nIC50     34\nName: count, dtype: int64\n                 query monomerid                                                          smile affinity_type affinity     pmid                            doi        n\nD(2) dopamine receptor  50007422                   CCCN1CCc2cccc-3c2[C@H]1Cc1ccc(O)c(O)c-31 |r|          IC50    0.000  3156993            10.1021/jm00382a002 0.000000\nD(2) dopamine receptor  50007422                   CCCN1CCc2cccc-3c2[C@H]1Cc1ccc(O)c(O)c-31 |r|          IC50    0.000  3156993            10.1021/jm00382a002 0.000000\nD(2) dop"
+  },
+  {
+   "step": 13,
+   "t_s": 311.4,
+   "tool": "bash",
+   "intent": "I’ll check the March release’s leading target against its human protein identifiers and verify the drug’s approval record.",
+   "command": "cat scan.log | tail -18; ls -lh *csv; cat /proc/19106/io; python - <<'PY'\nimport pandas as pd\nx=pd.read_pickle('CHEMBL217join.pkl');r=x[x.pref_name=='HALOPERIDOL'].iloc[0];print(r.parent_molecule_chembl_id,r.molecule_structures['canonical_smiles']);\nimport requests\nfor api in ['https://rest.uniprot.org/uniprotkb/P14416.json','https://api.fda.gov/drug/drugsfda.json?search=products.active_ingredients.name.exact:%22HALOPERIDOL%22&limit=1']:\n r=requests.get(api).json();print(r.get('proteinDescription',r.get('results',[{}])[0].get('application_number','')))\nPY",
+   "returncode": 0,
+   "output_chars": 1338,
+   "output_preview": "retry ndirect/part-00036-[id]-c000.snappy.parquet HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries excee\nretry ndirect/part-00036-[id]-c000.snappy.parquet HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries excee\nretry ndirect/part-00036-[id]-c000.snappy.parquet HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries excee\nretry ndirect/part-00037-[id]-c000.snappy.parquet HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max re"
+  },
+  {
+   "step": 14,
+   "t_s": 323.0,
+   "tool": "bash",
+   "intent": "I’ll check the Open Targets release announcement for an archived query service so the score can be verified without relying on the current release.",
+   "command": "vecura web.search --query 'Open Targets 26.03 March 2026 archive 26-03 platform api archived releases URL' | head -c 4700; python - <<'PY'\nimport requests\nu='https://storage.googleapis.com/storage/v1/b/open-targets-data-releases/o';r=requests.get(u,params={'prefix':'26.03/output/association_overall_indirect/','maxResults':1});print(r.status_code,r.text[:1100])\nPY\ntail -3 scan.log",
+   "returncode": 0,
+   "output_chars": 5452,
+   "output_preview": "{\n \"query\": \"Open Targets 26.03 March 2026 archive 26-03 platform api archived releases URL\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"Release notes | Open Targets Platform Documentation\",\n   \"url\": \"https://platform-docs.opentargets.org/release-notes\",\n   \"snippet\": \"Release notes Summary of release highlights for the Open Targets Platform 26.09 Release date 24 September 2026 Contents * Data updates * New product features * Pipeline and technical improvements * Public data source versions * Dataset & schema changes * API changes See also the 26.09 release blog post f"
+  },
+  {
+   "step": 15,
+   "t_s": 334.6,
+   "tool": "bash",
+   "intent": "I’ll check the public cloud copy of the March tables for a lighter way to retrieve just the bipolar disorder scores.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://registry.opendata.aws/open-targets/';t=BeautifulSoup(requests.get(u).text,'html.parser');print(t.get_text(' ',strip=True)[-3500:]);\nimport pyarrow.parquet as pq\nf=pq.ParquetFile('sample.pq');print(f.num_row_groups);g=f.metadata.row_group(0);print([(g.column(i).path_in_schema,g.column(i).total_compressed_size) for i in range(g.num_columns)]);\nPY\nls *csv; tail -4 scan.log; curl -sL https://platform-docs.opentargets.org/data-access | grep -oE '.{0,50}api\\.[^ <]{4,60}' | head -3",
+   "returncode": 0,
+   "output_chars": 4849,
+   "output_preview": "time in the unit of hour between contacts - interarrival_time_hr_noisy; 3. An integer that represents the contact intent - contact_intent. Note that, to balance ... Details → Blue Brain Open Data brain images brain models electrophysiology ion channels life sciences microcircuit modeling and simulation morphological reconstructions Mus musculus neuroscience simulation neuroscience single neuron models The Blue Brain Open Data represents an extensive neuroscience dataset encompassing a diverse range of data types, including experimental, model, and simulation data, along with images and videos "
+  },
+  {
+   "step": 16,
+   "t_s": 351.6,
+   "tool": "bash",
+   "intent": "I’ll test the archive’s partial-file access so I can read the identifiers and scores without downloading unrelated time-series data.",
+   "command": "python - <<'PY'\nfrom rank import *\nu=files('association_overall_indirect')[36];\nfor a in [u,'https://raw.githubusercontent.com/awslabs/open-data-registry/main/datasets/open-targets-platform.yaml','https://raw.githubusercontent.com/awslabs/open-data-registry/main/datasets/opentargets.yaml']:\n try:\n  r=requests.get(a,headers={'Range':'bytes=0-999'} if 'parquet' in a else {},timeout=8);print(r.status_code,len(r.content),r.headers.get('Content-Range'),r.text[:1300] if 'parquet' not in a else '')\n except Exception as e:print(str(e)[:450]);\nPY\ntail -5 scan.log",
+   "returncode": 0,
+   "output_chars": 2193,
+   "output_preview": "HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Read timed out. (read timeout=8)\n404 14 None 404: Not Found\n200 4056 None Name: Open Targets\nDescription: The Open Targets Platform is a comprehensive data integration tool that supports systematic identification and prioritisation of potential therapeutic drug targets. By integrating publicly available datasets including data generated by the Open Targets experimental and informatics research programmes, the Platform provides data and services to assist in the task of therapeutic hypothesis building.\nDocumentation: https://platform-docs.ope"
+  },
+  {
+   "step": 17,
+   "t_s": 367.4,
+   "tool": "bash",
+   "intent": "I’ll locate the same release in Open Targets’ public mirror and verify that it serves the required score columns.",
+   "command": "python - <<'PY'\nimport requests\nfrom rank import *\nb='https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/';r=requests.get(b,params={'list-type':2,'delimiter':'/','max-keys':30});print(r.status_code,r.text[:1700]);u=files('association_overall_indirect')[0].split('platform/')[1];r=requests.get(b+u,headers={'Range':'bytes=-8000'});print(r.status_code,len(r.content),r.headers.get('Content-Range'),r.content[:130]);\nPY\ntail -3 scan.log",
+   "returncode": 0,
+   "output_chars": 957,
+   "output_preview": "200 <?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>open-targets-public-data-releases</Name><Prefix></Prefix><KeyCount>1</KeyCount><MaxKeys>30</MaxKeys><Delimiter>/</Delimiter><IsTruncated>false</IsTruncated><CommonPrefixes><Prefix>platform/</Prefix></CommonPrefixes></ListBucketResult>\n404 400 None b'<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n<Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message><Key>26.03'\nretry ndirect/part-00037-[id]-c000.snappy.parquet HTTPSConnectionPool("
+  },
+  {
+   "step": 18,
+   "t_s": 376.6,
+   "tool": "bash",
+   "intent": "I’ll test the March snapshot on the mirror and read its column metadata before ranking the targets.",
+   "command": "python - <<'PY'\nfrom rank import *\nb='https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/platform/';u=b+files('association_overall_indirect')[0].split('platform/')[1];r=requests.get(u,headers={'Range':'bytes=-8000'});print(r.status_code,len(r.content),r.headers.get('Content-Range'),r.content[:100]);print(requests.get(b.rsplit('platform/',1)[0],params={'list-type':2,'prefix':'platform/26.03/','max-keys':2}).text[:1250]);\nPY\nls *csv; tail -3 scan.log",
+   "returncode": 0,
+   "output_chars": 2042,
+   "output_preview": "206 8000 bytes 15498416-15506415/15506416 b'\\x05\\x0c\\x04\\x07\\x00\\x01\\xae\\x1ck\\x02k\\x02\\xc8\\x00\\xdc\\r\\x01$\\x10\\x92\\x9f\\x93\\x9f\\x94\\x05\\x1c\\x01\\x0e\\x00\\x95\\x15\\n\\x01\\x0e\\x00\\x96\\x05\\x0e\\x00pe<\\x00\\x97\\x05\\x0c\\x01\\x16\\x01\\x04\\x08\\x98\\x9f\\x99\\x05\\x10\\x00\\x02\\x05\\x0e\\x0c\\x04\\x00*4\\x01\\x16\\t\\x04\\x00\\x9a\\x05\\x1a\\t\\x0c\\x08\\x04\\x00\\x9b2\\x0e\\x00\\x08\\x04\\x00\\x9c:\\x10\\x00\\x11(\\t\\x08\\x18]\\x02\\x14\\x04\\x00\\x1f'\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>open-targets-public-data-releases</Name><Prefix>platform/26.03/</Prefix><NextContinuation"
+  },
+  {
+   "step": 19,
+   "t_s": 387.6,
+   "tool": "bash",
+   "intent": "I’ll calculate the disease-page ranking and compare it with the direct-evidence-only ranking in release 26.03.",
+   "command": "kill 19106 2>/dev/null || :; cat > aws.py <<'PY'\nfrom rank import *\nimport pandas as pd,io,os\ncols=['targetId','diseaseId','associationScore']; D='MONDO_0004985'\ndef work(u):\n fn='scorecache/'+u.split('/')[-2]+'_'+u.split('/')[-1][:10]+'.csv';os.makedirs('scorecache',exist_ok=True)\n if os.path.exists(fn):return pd.read_csv(fn)\n u='https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/platform/'+u.split('platform/')[1];r=requests.get(u+'?x=foot',headers={'Range':'bytes=-12000'},timeout=35);r.raise_for_status();size=int(r.headers['Content-Range'].split('/')[-1]);buf=io.BytesIO();buf.seek(size-len(r.content));buf.write(r.content);pf=pq.ParquetFile(buf);g=pf.metadata.row_group(0);c=g.column(4);end=max(0,c.dictionary_page_offset or 0,c.data_page_offset)+c.total_compressed_size; r=requests.get(u+'?x=data',headers={'Range':f'bytes=0-{end}'},timeout=35);r.raise_for_status();buf.seek(0);buf.write(r.content);x=pq.ParquetFile(buf).read(columns=cols).to_pandas().query('diseaseId==@D');x.to_csv(fn,index=False);return x\nfor d in ['association_overall_indirect','association_overall_direct']:\n with ThreadPoolExecutor(8) as ex: x=pd.concat(ex.map(work,files(d))).sort_values('associationScore',ascending=False);print(d,len(x),x.head(7),flush=True);x.to_csv(d+'.csv',index=False)\nPY\npython aws.py",
+   "returncode": 0,
+   "output_chars": 962,
+   "output_preview": "association_overall_indirect 3296               targetId      diseaseId  associationScore\n53388  ENSG00000149295  MONDO_0004985          0.720708\n53697  ENSG00000136531  MONDO_0004985          0.712884\n53497  ENSG00000082701  MONDO_0004985          0.623400\n53627  ENSG00000178394  MONDO_0004985          0.611539\n53820  ENSG00000102468  MONDO_0004985          0.607814\n53667  ENSG00000151577  MONDO_0004985          0.606037\n53546  ENSG00000147246  MONDO_0004985          0.605806\nassociation_overall_direct 3273               targetId      diseaseId  associationScore\n68142  ENSG00000149295  MONDO_"
+  }
+ ],
+ "n_steps": 19,
+ "final_answer": "1. **Highest-scoring target: dopamine D2 receptor** (**DRD2**, UniProt **P14416**). In Open Targets release **26.03**, the release current on April 5, 2026, DRD2 ranked first for bipolar disorder (MONDO_0004985), with an **overall association score of 0.720708**. It also ranked first when only direct disease evidence was counted (0.720704). [1](https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_indirect/) [2](https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_direct/) [3](https://www.uniprot.org/uniprotkb/P14416/entry)\n\n2. **Approved drug with the lowest verified human DRD2 $\\mathrm{IC}_{50}$: haloperidol** (**ChEMBL54**), **0.16 nM**. The primary study reports $0.16 \\pm 0.02$ nM (mean ± SEM) for inhibition of agonist-induced $\\beta$-arrestin recruitment at the human D2 receptor. This is a functional antagonist measurement, not a binding $K_i$ or a clinical dose. [4](https://pmc.ncbi.nlm.nih.gov/articles/PMC4148173/) [5](https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL54)\n\nThe **human** qualifier matters: a numerical sort of the ChEMBL target record alone returns smaller values, including one for dopamine. ChEMBL identifies that experiment as a **canine** receptor photoinactivation assay mapped to human DRD2 by homology, so I excluded it from the human-target comparison. [6](https://www.ebi.ac.uk/chembl/explore/assay/CHEMBL671063)\n\n## References\n1. Open Targets 26.03 — overall associations including indirect disease evidence — https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_indirect/\n2. Open Targets 26.03 — direct overall associations — https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_direct/\n3. UniProt — human dopamine receptor D2 — https://www.uniprot.org/uniprotkb/P14416/entry\n4. Dopamine D3 versus D2 receptor subtype selectivity — functional antagonist measurements — https://pmc.ncbi.nlm.nih.gov/articles/PMC4148173/\n5. ChEMBL — haloperidol — https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL54\n6. ChEMBL — canine D2 receptor photoinactivation assay — https://www.ebi.ac.uk/chembl/explore/assay/CHEMBL671063",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 50.0,
+  "solved": false
+ }
+}

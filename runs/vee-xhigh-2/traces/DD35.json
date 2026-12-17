@@ -1,0 +1,87 @@
+{
+ "task": "DD35",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c617",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look for the Gilgamesh application by publication date, then check its CYP2D6 table and the structure of the top compound.",
+   "command": "pwd; cat /vecura/docs/apis/kb-patent-chemistry.md; vecura help web; ls -la",
+   "returncode": 0,
+   "output_chars": 3056,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.4,
+   "tool": "bash",
+   "intent": "I’ll search the patent index for US applications matching the assignee, date and mood-disorder indication.",
+   "command": "python - <<'PY'\nimport requests\nfrom urllib.parse import urlencode\np={'assignee':'Gilgamesh Pharmaceuticals','country':'US','after':'publication:20260225','before':'publication:20260227'}\nu='https://patents.google.com/xhr/query'\nr=requests.get(u,params={'url':urlencode(p),'exp':''},timeout=25);print(r.status_code,r.text[:8500]);open('patsearch.json','w').write(r.text)\nPY\nvecura web.search --query 'patent \"Gilgamesh\" \"Feb 26, 2026\" compounds treating mood disorders CYP2D6 Gilgamesh Pharmaceuticals' --max_results 7",
+   "args": {
+    "returncode": 0
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "500 \n<!DOCTYPE html>\n<html lang=en>\n  <meta charset=utf-8>\n  <meta name=viewport content=\"initial-scale=1, minimum-scale=1, width=device-width\">\n  <title>Error 500 (Internal Server Error)!!1</title>\n  <style>\n    *{margin:0;padding:0}html,code{font:15px/22px arial,sans-serif}html{background:#fff;color:#222;padding:15px}body{margin:7% auto 0;max-width:390px;min-height:180px;padding:30px 0 15px}* > body{background:url(//www.google.com/images/errors/robot.png) 100% 5px no-repeat;padding-right:205px}p{margin:11px 0 22px;overflow:hidden}ins{color:#777;text-decoration:none}a img{border:0}@media scre"
+  },
+  {
+   "step": 3,
+   "t_s": 17.7,
+   "tool": "bash",
+   "intent": "I found US 2026/0055059 A1. I’ll check the original application for the assay values, including any named comparators.",
+   "command": "curl -Ls --max-time 35 https://patents.google.com/patent/US20260055059A1/en -o patent.html; wc -c patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup as S\nimport re\ns=S(open('patent.html').read(),'lxml');print(s.title);print([(m.get('scheme'),m.get('content')) for m in s.select('meta[name=\"DC.date\"]')]);print([(m.get('scheme'),m.get('content')) for m in s.select('meta[name=\"DC.contributor\"]')]);text=s.get_text('\\n',strip=True);open('patent.txt','w').write(text);hits=list(re.finditer(r'CYP\\s*2D6|P450 Inhibition|Cytochrome P450 Inhibition',text,re.I));print(len(hits));\nfor h in hits[-15:]:print(text[max(0,h.start()-160):h.start()+400].replace('\\n',' '))\nfor i,t in enumerate(s.find_all('table')):\n te=t.get_text(' ',strip=True)\n if re.search(r'2D6|Cytochrome P450',te,re.I):print(i,te[:5000])\nPY",
+   "returncode": 1,
+   "output_chars": 228,
+   "output_preview": "97457 patent.html\nTraceback (most recent call last):\n  File \"<stdin>\", line 3, in <module>\n  File \"<frozen codecs>\", line 322, in decode\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0x8b in position 1: invalid start byte\n"
+  },
+  {
+   "step": 4,
+   "t_s": 24.4,
+   "tool": "bash",
+   "intent": "I’ll extract the CYP2D6 column with its row labels so each percentage stays paired with the right compound.",
+   "command": "file patent.html; gzip -dc patent.html > application.html; python - <<'PY'\nfrom bs4 import BeautifulSoup as S\nimport re\ns=S(open('application.html').read(),'lxml');print(s.title);print([(m.get('scheme'),m.get('content')) for m in s.select('meta[name=\"DC.date\"]')]);print([(m.get('scheme'),m.get('content')) for m in s.select('meta[name=\"DC.contributor\"]')]);text=s.get_text('\\n',strip=True);open('patent.txt','w').write(text);hits=list(re.finditer(r'CYP\\s*2D6|P450 Inhibition|Cytochrome P450 Inhibition',text,re.I));print(len(hits));\nfor h in hits[-12:]:print(text[max(0,h.start()-140):h.start()+520].replace('\\n',' '))\nfor i,t in enumerate(s.find_all('table')):\n te=t.get_text(' ',strip=True)\n if re.search(r'2D6|Cytochrome P450',te,re.I):print(i,te[:5000])\nPY",
+   "returncode": 0,
+   "output_chars": 4049,
+   "output_preview": "patent.html: gzip compressed data, max speed, original size modulo 2^32 610232\n<title>US20260055059A1 - Methods of treating mood disorders \n      - Google Patents</title>\n[('dateSubmitted', '2025-10-30'), (None, '2026-02-26')]\n[('inventor', 'Andrew Carry Kruegel'), ('assignee', 'Gilgamesh Pharmaceuticals Inc')]\n5\nibition of CYPs. Compounds 2 and 4 exhibited the least inhibition. In particular, Compounds 2 and 4 showed substantially less inhibition of CYP2D6 than their ethylpropyl analogs Compounds 1 and 3, respectively. Test Compounds Compounds 3 and 4 were prepared as described above. All oth"
+  },
+  {
+   "step": 5,
+   "t_s": 33.2,
+   "tool": "bash",
+   "intent": "I’ll check how the patent distinguishes named compounds from numbered entries, and percentages from values reported as IC₅₀.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as S\nimport re\ns=S(open('application.html').read(),'lxml');ts=s.find_all('table'); t=ts[23];print(str(t)[:8000]);\nfor i in [0,1,2,20,21,22,23]:print(i, ts[i].get_text(' ',strip=True)[:800]);\nfor term in ['Table 8','ethylpropyltryptamine','(EPT)','Cytochrome P450','Compound 1 (','(Compound 1)','Psilocin']:\n txt=s.select_one('section[itemprop=\"description\"]').get_text(' ',strip=True);print('\\n'+term)\n for m in list(re.finditer(re.escape(term),txt,re.I))[:5]:print(txt[m.start()-140:m.end()+200]);\nPY",
+   "returncode": 0,
+   "output_chars": 7918,
+   "output_preview": "<table align=\"left\" class=\"description-table\" cols=\"6\" colsep=\"0\" rowsep=\"0\" width=\"100%\">\n<tbody><tr class=\"description-tr\">\n<td class=\"description-td\">pound</td>\n<td class=\"description-td\">3A4</td>\n<td class=\"description-td\">2D6</td>\n<td class=\"description-td\">1A2</td>\n<td class=\"description-td\">2C19</td>\n<td class=\"description-td\">2C9</td>\n</tr>\n<tr class=\"description-tr\">\n<td align=\"center\" class=\"description-td\" colspan=\"6\" nameend=\"6\" namest=\"1\" rowsep=\"1\"> </td>\n</tr>\n<tr class=\"description-tr\">\n<td class=\"description-td\">DMT</td>\n<td class=\"description-td\">5.5</td>\n<td class=\"descripti"
+  },
+  {
+   "step": 6,
+   "t_s": 46.0,
+   "tool": "bash",
+   "intent": "I’ll verify the structures of psilocin and Compound 1, since the highest named row and the highest numbered row are different.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup as S\nfrom rdkit import Chem\nfrom urllib.parse import quote\ns=S(open('application.html').read(),'lxml'); tr=s.find_all('table')[23].find_all('tr');rows=[]\nfor row in tr:\n c=[i.get_text(' ',strip=True) for i in row.find_all('td')];\n if len(c)==6 and c[2] and c[2][0].isdigit():rows.append((c[0].replace('5-MeO-','5-MeO-DMT'),float(c[2])))\nprint('Reported CYP2D6 percentages ranked:', sorted(rows,key=lambda r:-r[1]));print('Highest named row:',max((r for r in rows if not r[0][0].isdigit()),key=lambda r:r[1]))\nbase='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/';\ndef f(n):\n u=base+quote(n,safe='')+'/property/SMILES,CanonicalSMILES,InChIKey,MolecularFormula,IUPACName/JSON';r=requests.get(u,timeout=30);print(n,r.status_code,r.text[:1300]);\n if r.ok:\n  j=r.json()['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(j.get('SMILES') or j.get('ConnectivitySMILES'));print(n,'RDKit canonical:',Chem.MolToSmiles(m));\nwith concurrent.futures.ThreadPoolExecutor(2) as ex:list(ex.map(f,['psilocin','N-ethyl-N-propyltryptamine']))\nPY",
+   "returncode": 1,
+   "output_chars": 126,
+   "output_preview": "Traceback (most recent call last):\n  File \"<stdin>\", line 8, in <module>\nValueError: could not convert string to float: '2D6'\n"
+  },
+  {
+   "step": 7,
+   "t_s": 54.4,
+   "tool": "bash",
+   "intent": "I’ll rank just the percentage measurements and verify the canonical SMILES against PubChem.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures,re\nfrom bs4 import BeautifulSoup as S\nfrom rdkit import Chem\nfrom urllib.parse import quote\ns=S(open('application.html').read(),'lxml'); tr=s.find_all('table')[23].find_all('tr');rows=[]\nfor row in tr:\n c=[i.get_text(' ',strip=True) for i in row.find_all('td')];\n if len(c)==6 and re.fullmatch(r'[\\d.]+',c[2]):rows.append((c[0].replace('5-MeO-','5-MeO-DMT'),float(c[2])))\nprint('Reported CYP2D6 percentages ranked:', sorted(rows,key=lambda r:-r[1]));print('Highest named row:',max((r for r in rows if not re.fullmatch(r'\\d+\\*?',r[0])),key=lambda r:r[1]))\nbase='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/';\ndef f(n):\n u=base+quote(n,safe='')+'/property/SMILES,InChIKey,MolecularFormula,IUPACName/JSON';r=requests.get(u,timeout=30);print(n,r.status_code,r.text[:1300]);\n if r.ok:\n  j=r.json()['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(j.get('SMILES') or j.get('ConnectivitySMILES'));print(n,'RDKit canonical:',Chem.MolToSmiles(m));\nwith concurrent.futures.ThreadPoolExecutor(2) as ex:list(ex.map(f,['psilocin','N-ethyl-N-propyltryptamine']))\nPY",
+   "returncode": 0,
+   "output_chars": 931,
+   "output_preview": "Reported CYP2D6 percentages ranked: [('1*', 58.6), ('Psilocin', 13.7), ('2', 11.5), ('DMT', 5.8), ('5-MeO-DMT', 4.4)]\nHighest named row: ('Psilocin', 13.7)\npsilocin 200 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 4980,\n        \"MolecularFormula\": \"C12H16N2O\",\n        \"SMILES\": \"CN(C)CCC1=CNC2=C1C(=CC=C2)O\",\n        \"InChIKey\": \"SPCIYGNTAMCTRO-UHFFFAOYSA-N\",\n        \"IUPACName\": \"3-[2-(dimethylamino)ethyl]-1H-indol-4-ol\"\n      }\n    ]\n  }\n}\n\npsilocin RDKit canonical: CN(C)CCc1c[nH]c2cccc(O)c12\nN-ethyl-N-propyltryptamine 200 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      "
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "**Psilocin** had the highest CYP2D6 inhibition among compounds listed **by name** in Table 8: **13.7% at $10\\,\\mu\\mathrm{M}$**. The higher value of 58.6% belongs to a numbered entry, **Compound 1** (ethylpropyltryptamine). [1](https://patents.google.com/patent/US20260055059A1/en)\n\n**Psilocin canonical SMILES** (PubChem CID 4980): `CN(C)CCC1=CNC2=C1C(=CC=C2)O` [2](https://pubchem.ncbi.nlm.nih.gov/compound/4980)\n\n## References\n1. Gilgamesh Pharmaceuticals, Inc. — *Methods of treating mood disorders*, US 2026/0055059 A1, Example 9, Table 8 (26 February 2026) — https://patents.google.com/patent/US20260055059A1/en\n2. PubChem — Psilocin, CID 4980 — https://pubchem.ncbi.nlm.nih.gov/compound/4980",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

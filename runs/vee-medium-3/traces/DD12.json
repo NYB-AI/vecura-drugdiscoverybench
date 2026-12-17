@@ -1,0 +1,127 @@
+{
+ "task": "DD12",
+ "dataset_task_id": "69b34fde93a696047cbf9c78",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which GPR84 modulators reached human trials and look for alternate development names so each compound appears only once.",
+   "command": "python - <<'PY'\nfrom vecura import web\nfrom concurrent.futures import ThreadPoolExecutor\nqs=['GPR84 agonist antagonist clinical trials compounds GLPG1205 PBI-4050 PBI-4547 GLPG2196 clinical phase GPR84 review','GPR84 antagonists clinical stage 2025 2026 GPR84 agonist clinical trials drug names cancer','GPR84 clinical trials modulators capric acid embelin sodium decanoate GPR84 antagonist clinical drug pipeline']\ndef run(q):\n r=web.search(q);print(str(r)[:11000]);\nwith ThreadPoolExecutor(3) as e:list(e.map(run,qs))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "{'query': 'GPR84 agonist antagonist clinical trials compounds GLPG1205 PBI-4050 PBI-4547 GLPG2196 clinical phase GPR84 review', 'provider': 'parallel', 'results': [{'n': 1, 'title': 'Small-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84 as potential therapeutics - ScienceDirect', 'url': 'https://www.sciencedirect.com/science/article/abs/pii/S0223523426000061', 'snippet': '* Article preview * Recommended articles * Cited by (1) Article preview * Abstract * Introduction * Section snippets * References (144) Highlights * • Outline the structure, function, mechanistic"
+  },
+  {
+   "step": 2,
+   "t_s": 10.4,
+   "tool": "bash",
+   "intent": "I’ll check the trial records for each candidate, including Bayer’s pain program, and distinguish patient studies from healthy-volunteer trials.",
+   "command": "cat > ct.py <<'PY'\nimport requests,concurrent.futures\nqs=['diindolylmethane','PBI-4050 OR fezagepras OR PBI4050 OR setogepram','PBI-4547 OR PBI4547 OR fezagepras','GLPG1205','BAY3178275 OR \"BAY 3178275\"','GPR84','GLPG2196']\ndef run(q):\n try:\n  r=requests.get('https://clinicaltrials.gov/api/v2/studies',params={'query.intr':q,'pageSize':100,'format':'json'},timeout=20);out=[]\n  for x in r.json()['studies']:\n   p=x['protocolSection'];s=p['statusModule']; d=p['designModule']; i=p['identificationModule'];out.append([i['nctId'],str(d.get('phases','')),s['overallStatus'],str(s.get('enrollmentInfo',d.get('enrollmentInfo',{})).get('count')),str(s.get('studyFirstPostDateStruct')),i['briefTitle']]);\n  return q,'\\n'.join(' '.join(x) for x in out)\n except Exception as e:return q,str(e)\nwith concurrent.futures.ThreadPoolExecutor(8) as ex:\n for q,o in ex.map(run,qs):print('\\n',q,'\\n',o)\nPY\npython ct.py | tee ct.out",
+   "returncode": 0,
+   "output_chars": 8596,
+   "output_preview": "\n diindolylmethane \n NCT02483624 ['PHASE1'] TERMINATED 6 {'date': '2015-06-29', 'type': 'ESTIMATED'} 3,3'-Diindolylmethane in Patients With Systemic Lupus Erythematosus\nNCT06535698 ['NA'] COMPLETED 35 {'date': '2024-08-02', 'type': 'ACTUAL'} Evaluating the Effect of a Supplement on Symptoms of Hormonal Imbalance.\nNCT03152097 ['NA'] COMPLETED 13 {'date': '2017-05-12', 'type': 'ACTUAL'} Targeting FMO-Mediated TMAO Formation in Kidney Disease (TMAO) Study\nNCT01612910 ['PHASE2'] WITHDRAWN 0 {'date': '2012-06-06', 'type': 'ESTIMATED'} Oral Microencapsulated Diindolylmethane in Treating Patients Wit"
+  },
+  {
+   "step": 3,
+   "t_s": 18.5,
+   "tool": "bash",
+   "intent": "I’ll check whether other coded antagonists entered humans and verify the intended indication for each first-in-human program.",
+   "command": "cat > w.py <<'PY'\nfrom vecura import web\nimport concurrent.futures,sys\nqs=sys.argv[1:]\ndef f(q):\n a=web.search(q);return q,[(r['title'],r['url'],r.get('snippet','')[:800]) for r in a['results'][:5]]\nwith concurrent.futures.ThreadPoolExecutor(10) as e:\n for q,r in e.map(f,qs):print(q);[print(*x,sep='\\n') for x in r]\nPY\npython w.py 'GPR84 clinical phase GLPG1205 GLPG2196 GLPG0974 GLPG drug GPR84 GLPG phase 1 GLPG' 'BAY 3178275 trial before 2026 Bayer 2023 phase 1 pain antagonist study registry' 'GPR84 antagonist agonist phase 1 pipeline other GPR84 clinical drug names GPR84 inhibitor clinical trial phase 1 2025' 'PBI-4547 phase I indication NASH GPR84 antagonist inverse agonist clinical 2019 chronic kidney disease PBI-4050 patients phase 1b' > w1; grep -E '^https|^.{0,110}$' w1",
+   "returncode": 0,
+   "output_chars": 2691,
+   "output_preview": "GPR84 clinical phase GLPG1205 GLPG2196 GLPG0974 GLPG drug GPR84 GLPG phase 1 GLPG\nhttps://publications.ersnet.org/content/erj/61/3/2201794\nhttps://clinicaltrials.gov/study/NCT04704739?format=json\nGLPG 1205 - AdisInsight\nhttps://adisinsight.springer.com/drugs/800038276\nhttps://www.glpg.com/press-releases/galapagos-initiates-clinical-study-with-glpg0974-the-first-anti-inflammatory-candidate-drug-targeting-gpr43\nGLPG-0974 - Drug Targets, Indications, Patents - Synapse\nhttps://synapse-patsnap-com.sutd.idm.oclc.org/drug/f6701df7b9cb44ed8d19bff79adb539b\nBAY 3178275 trial before 2026 Bayer 2023 phase"
+  },
+  {
+   "step": 4,
+   "t_s": 26.4,
+   "tool": "bash",
+   "intent": "I’ll verify the Chinese BGT clinical programs specifically, since they may not appear in searches of ClinicalTrials.gov under GPR84.",
+   "command": "python w.py 'BGT-004 GPR84 antagonist clinical trial China indications phase 2 before March 2026 BGT-010' 'BGT-004 BGT-010 GPR84 clinical trial ulcerative colitis NASH phase 2 psoriasis atopic dermatitis March 2026' 'GPR84 antagonist clinical trials GLPG PBI BGT 2025 other GPR84 G protein coupled receptor GPR84 phase 1 antagonist Liminal LMNL6511 GAGN' 'PBI-4050 chronic kidney disease phase Ib patients Canada study clinical' > w2; cat w2",
+   "args": {
+    "command_unused": ""
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "BGT-004 GPR84 antagonist clinical trial China indications phase 2 before March 2026 BGT-010\nBGT-004 - Drug Targets, Indications, Patents - Synapse\nhttps://synapse.patsnap.com/drug/e84f2644df9d47abb1826c2c9dbd6513\n## Overview ### Basic Info |Drug Type Small molecule drug | | --- | |Synonyms BGT 010 , BGT-004, BGT-010 \\+ [1] | |Target [GPR84](synapse.patsnap.com/target/028a763b6e324e6faedc3ad94bbe3991) | |Action inhibitors | |Mechanism GPR84 inhibitors(G-protein coupled receptor 84 inhibitors) | |Therapeutic Areas [Immune System Diseases](synapse.patsnap.com/disease/76732dd51f2842799e6843eef8082"
+  },
+  {
+   "step": 5,
+   "t_s": 35.9,
+   "tool": "bash",
+   "intent": "I’ll check dated phase milestones for BGT-004 and look for any additional clinical-stage ligands overlooked by review articles.",
+   "command": "python w.py 'BGT-004 胶囊 II期 首例 给药 2025 2026 溃疡性结肠炎 2026年3月 before:2026-03-26' 'CTR20261027 first enrollment March 2026 BGT-004 March 25 2026 date 首例 入组 BGT-010' 'GLPG GPR84 antagonist phase I GLPG second generation GLPG candidate GLPG1205 GLPG19 Galapagos GPR84 multiple phase 1 GLPG2196 GLPG2938' 'GPR84 clinical drug antagonists agonists PBI-4547 inverse agonist GPR84 fezagepras orthosteric negative allosteric DIM allosteric before:2026-03-26' > w3; cut -c1-620 w3 | head -80; grep -A14 'BAY 3178275 trial' w1 | cut -c1-1100",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "BGT-004 胶囊 II期 首例 给药 2025 2026 溃疡性结肠炎 2026年3月 before:2026-03-26\nBGT-004 - Drug Targets, Indications, Patents - Synapse\nhttps://synapse.patsnap.com/drug/e84f2644df9d47abb1826c2c9dbd6513\n|Active Indication [Dermatitis, Atopic](synapse.patsnap.com/disease/b5068ce40bb1403ab9a02fa97954ebb1) [Colitis, Ulcerative](synapse.patsnap.com/disease/509a094ddb78441eaeeeae867832dfad) [Mild Atopic Dermatitis](synapse.patsnap.com/disease/5931830edf004694b27fec1d915b3784) \\+ [2] | |Inactive Indication \\- | ... ### Related 4 Clinical Trials associated with BGT-004 CTR20262761 / Recruiting Phase 1 评价BGT-004胶囊在健康受试"
+  },
+  {
+   "step": 6,
+   "t_s": 46.3,
+   "tool": "bash",
+   "intent": "I’ll check whether the second Galapagos candidate was tested in humans and verify when the atopic dermatitis study enrolled its first participant.",
+   "command": "sed -n '33,49p' w3; python w.py '\"GPR84\" \"GLPG\" second antagonist \"Phase 1\" GLPG2938 GLPG2196 human clinical compound GLPG GPR84 19' 'GPR84 antagonists clinical trial GLPG2938 GLPG second clinical candidate GLPG dihydropyrimidinoisoquinolinones phase clinical GLPG' 'CTR20261027 first enrolled Mar 2026 受试者 签署 知情同意书 日期 BGT-004 2026-03' 'DIM GPR84 clinical trials indications phase Table 1 PBI-4547 NAFLD DIM March 2026 diindolylmethane psoriasis' > w4; cut -c1-850 w4 | head -49",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "GLPG GPR84 antagonist phase I GLPG second generation GLPG candidate GLPG1205 GLPG19 Galapagos GPR84 multiple phase 1 GLPG2196 GLPG2938\nGLPG1205 for idiopathic pulmonary fibrosis: a phase 2 randomised placebo-controlled trial | European Respiratory Society\nhttps://publications.ersnet.org/content/erj/61/3/2201794\nResults In total, 68 patients received study medication. Least squares mean change from baseline in FVC at week 26 was −33.68 (95% CI −112.0–44.68) mL with GLPG1205 and −76.00 (95% CI −170.7–18.71) mL with placebo (least squares mean difference 42.33 (95% CI −81.84–166.5) mL; p=0.50). L"
+  },
+  {
+   "step": 7,
+   "t_s": 59.7,
+   "tool": "bash",
+   "intent": "I’ll cross-check PBI-4547’s receptor activity and trial population, and verify which compounds were tested for obesity through gut-hormone signaling.",
+   "command": "grep -A14 '^PBI-4547 phase' w1 | cut -c1-1200; python w.py 'GPR84 PBI-4547 antagonist inverse agonist NASH GPR84 primary paper 2019' 'GPR84 obesity clinical agonists lauric acid decanoic acid GPR84 targeted trial obesity DIM GSK clinical GPR84 before:2026-03-26 agonist pancreatic' 'GPR84 clinical trial agonist antagonist clinical drug other than GLPG1205 PBI-4050 BGT-004 BAY3178275 GLPG19 GPR84 antagonist phase 1 LMNL6511 before:2026-03-26' > w5; cut -c1-550 w5 | head -33; python - <<'PY'\nimport requests\nj=requests.get('https://clinicaltrials.gov/api/v2/studies',params={'query.id':'NCT07448519 OR NCT07491835 OR NCT03184584 OR NCT04068259','pageSize':10}).json();\nfor a in j['studies']:\n p=a['protocolSection'];print(p['identificationModule']['nctId'],p['conditionsModule'],p['armsInterventionsModule']['interventions'][0]['description'][:350],p['descriptionModule']['briefSummary'][:500])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "PBI-4547 phase I indication NASH GPR84 antagonist inverse agonist clinical 2019 chronic kidney disease PBI-4050 patients phase 1b\nStudy Details | NCT04068259 | Single Ascending Dose Study of PBI-4547 in Healthy Subjects | ClinicalTrials.gov\nhttps://clinicaltrials.gov/study/NCT04068259\nStudy Overview Brief Summary This study will evaluate the safety, tolerability, and pharmacokinetics (PK) of PBI-4547 in healthy adult participants. Detailed Description This is a first-in-human, single-ascending dose study of PBI-4547 in healthy adult participants. PBI-4547 is a synthetic ligand of G protein-cou"
+  },
+  {
+   "step": 8,
+   "t_s": 70.7,
+   "tool": "bash",
+   "intent": "I’ll check which agonist was actually administered in the appetite studies and reconcile the two phase descriptions for the Alström syndrome extension.",
+   "command": "python w.py '\"GPR84\" agonists clinical \"lauric acid\" obesity human appetite duodenum GPR84 clinical decanoic acid phase capric GPR84 before:2026-03-26' 'GPR84 clinical agonist \"agonist\" receptor GPR84 clinical trials sodium oxybate embelin DIM 8 obesity GLPG 8 drug discovery tridecanoic acid 2026 GPR84' '\"CTR20261027\" 2026-04-02 第一例 BGT-004 2026-04-02' > w6; cut -c1-500 w6 | head -34; tail -15 w5 | cut -c1-580; sed -n '49,70p' w4 | cut -c1-1250",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "\"GPR84\" agonists clinical \"lauric acid\" obesity human appetite duodenum GPR84 clinical decanoic acid phase capric GPR84 before:2026-03-26\nDecoy bypass for appetite suppression in obese adults: role of synergistic nutrient sensing receptors GPR84 and FFAR4 on colonic endocrine cells | Gut\nhttps://gut.bmj.com/content/71/5/928\n### Proof of concept obese volunteer study We hypothesised that colonic delivery of endogenous GPR184 and GPR124 agonists would reduce food intake and increase circulating levels of PYY and GLP-1. The predefined primary outcome was change in calorific intake, and secondary "
+  },
+  {
+   "step": 9,
+   "t_s": 85.2,
+   "tool": "bash",
+   "intent": "I’ll make a final check of the Liminal program and keep incidental dietary exposure separate from clinical investigation of a GPR84 modulator.",
+   "command": "tail -16 w5 | cut -c1-1300; python w.py 'LMNL6511 clinical phase 1 initiated LIMINAL GPR84 antagonist 2025 before:2026-03-26 LMNL6511 phase I dosed' 'GPR84 clinical trial compound GPR84 inhibitor clinical fibrosis new 2025 clinical trial GPR84 G protein antagonist China BGT GPR84 before:2026-03-26 other companies antagonists' > w7; cut -c1-550 w7 |head -17; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://www.pharnexcloud.com/data/lcsy_9cbe860d659050e0cc144105e451ec9f.html';s=BeautifulSoup(requests.get(u).content,'html.parser').get_text(' ',strip=True); import re; print([s[max(0,m.start()-40):m.start()+35] for m in re.finditer('2026-',s)][:16]);\nPY",
+   "returncode": 0,
+   "output_chars": 9546,
+   "output_preview": "GPR84 clinical trial agonist antagonist clinical drug other than GLPG1205 PBI-4050 BGT-004 BAY3178275 GLPG19 GPR84 antagonist phase 1 LMNL6511 before:2026-03-26\nLiminal BioSciences Inc. 6-K exhibit 99.1: PRESS RELEASE DATED JUNE 2, 2023, filed June 2, 2023\nhttps://www.sec.gov/Archives/edgar/data/1351172/000127956923000735/ex991.htm\n* LMNL6326 nominated as lead preclinical candidate for OXER1 antagonist development program, targeting the treatment of eosinophil-driven diseases * Advancement of clinical trial application (CTA) enabling preclinical studies of LMNL6511 to support CTA filing for Ph"
+  },
+  {
+   "step": 10,
+   "t_s": 92.5,
+   "tool": "bash",
+   "intent": "I found a renamed candidate, CBI-6511. I’ll verify its trial start, phase, and population against the registry before including it.",
+   "command": "python w.py 'CBI-6511 October 2025 overweight MASLD phase 1 ACTRN CBI-6511 clinical trial Australia March 2026 LMNL6511 study phase 1b trial start' '\"6511\" GPR84 October 2025 phase I II ANZCTR healthy overweight CBI-6511 NCT trial registration Liminal CBI6511 date enrollment' > w8; cut -c1-1850 w8 | head -34",
+   "returncode": 0,
+   "output_chars": 7662,
+   "output_preview": "CBI-6511 October 2025 overweight MASLD phase 1 ACTRN CBI-6511 clinical trial Australia March 2026 LMNL6511 study phase 1b trial start\nLiminal BioSciences - Selective GPR84 Antagonist\nhttps://liminalbiosciences.com/pipeline/gpr84\n# Selective GPR84 Antagonist ## ****Selective G-protein coupled receptor 84 (GPR84) Antagonist**** GPR84 is a pro-inflammatory target primarily expressed on cells associated with the immune system and its expression levels increase significantly during periods of inflammatory stress. Inhibition of GPR84 can inhibit neutrophil and macrophage migration and reduce cytokin"
+  },
+  {
+   "step": 11,
+   "t_s": 98.9,
+   "tool": "bash",
+   "intent": "I’ll compare the sponsor’s phase wording with the trial listing so the table doesn’t imply that a patient efficacy trial had already occurred.",
+   "command": "python - <<'PY'\nimport requests,bs4\nfor u in ['https://liminalbiosciences.com/pipeline/gpr84','https://adisinsight.springer.com/trials/700387381']:\n t=bs4.BeautifulSoup(requests.get(u).content,'html.parser').get_text(' ',strip=True);i=t.find('has completed');print(t[max(0,i-100):max(0,i)+1500]);print(t[t.find('Most Recent Events'):t.find('Most Recent Events')+1100])\nPY",
+   "returncode": 0,
+   "output_chars": 2638,
+   "output_preview": "403 Forbidden 403 Forbidden nginx\nx\nPhase Ib/IIa multiple dose placebo controlled clinical trial of LMNL6511 in healthy volunteers - AdisInsight Either you have JavaScript disabled or your browser does not support Javascript . To work properly, this page requires JavaScript to be enabled. How to enable JavaScript in your browser? Skip to main content Welcome to AdisInsight Register your email address to show your organization how much you value your AdisInsight subscription. With your consent we’ll provide this information to your organization’s account administrator to aid in the renewal deci"
+  }
+ ],
+ "n_steps": 11,
+ "final_answer": "I found **seven investigational compounds with documented GPR84 activity that had entered human trials by March 25, 2026**. The phase shown is the highest reached by the **compound**; it does not mean that every listed indication reached that phase or that the trial established a GPR84-mediated benefit.\n\n| Compound name | Bioactivity against GPR84 | Indication(s) investigated or targeted | Most advanced phase by March 25, 2026 |\n|---|---|---|---|\n| **3,3′-Diindolylmethane (DIM)** | Allosteric agonist [1](https://www.sciencedirect.com/science/article/pii/S0223523426000061) | Cervical dysplasia; prostate cancer; breast cancer and breast-cancer risk biomarkers; exploratory studies in thyroid disease, systemic lupus erythematosus, and other conditions. Obesity/appetite regulation was explicitly studied using DIM as the GPR84 agonist, in combination with an FFA4 agonist. [2](https://clinicaltrials.gov/search?intr=diindolylmethane) [3](https://clinicaltrials.gov/study/NCT07448519) | **Phase 3** for cervical dysplasia—not for obesity or for a trial establishing GPR84 as the mechanism. [4](https://clinicaltrials.gov/study/NCT00212381) |\n| **BAY 3178275** | Antagonist | Diabetic neuropathic pain. [5](https://www.bayer.com/sites/default/files/PH_RD_Pipeline_2023_11_final_2.pdf) | **Phase 1** [5](https://www.bayer.com/sites/default/files/PH_RD_Pipeline_2023_11_final_2.pdf) |\n| **BGT-004** (**BGT-010** is the topical formulation) | Antagonist | Atopic dermatitis, topical formulation. The oral formulation was also cleared for clinical investigation in ulcerative colitis; that clearance alone is not evidence of patient dosing. [6](https://bydrug.pharmcube.com/news/detail/a045a436df1b2f5ac4eeba98dec3ba51) [7](http://www.simm.ac.cn/web/xwzx/kydt/202312/t20231204_6939861.html) | **Phase 1** with dosing confirmed. The Phase 1b/2a dermatitis study was posted March 19, but first enrollment was April 8, **after** the cutoff. [6](https://bydrug.pharmcube.com/news/detail/a045a436df1b2f5ac4eeba98dec3ba51) [8](https://www.pharnexcloud.com/data/lcsy_9cbe860d659050e0cc144105e451ec9f.html) |\n| **CBI-6511 (LMNL6511)** | Selective antagonist | Metabolic dysfunction-associated steatohepatitis (MASH) and fatty liver disease were development indications. The documented multiple-dose study was in **healthy volunteers**, not patients with MASH. [9](https://liminalbiosciences.com/pipeline/gpr84) [10](https://adisinsight.springer.com/trials/700387381) | **Phase 1b/2a**, as designated in the October 2025 trial record. [10](https://adisinsight.springer.com/trials/700387381) |\n| **Fezagepras (PBI-4050)** | Antagonist; not selective for GPR84 [1](https://www.sciencedirect.com/science/article/pii/S0223523426000061) | Alström syndrome; idiopathic pulmonary fibrosis; type 2 diabetes with metabolic syndrome; cystic fibrosis with abnormal glucose tolerance; chronic kidney disease. [11](https://clinicaltrials.gov/search?intr=PBI-4050) [12](https://www.kidneynews.org/view/journals/kidney-news/7/5/article-p14_12.xml) | **Phase 2/3 as registered** for the Alström rollover study. Its narrative calls it Phase 2; it enrolled 10 participants and was terminated. This was **not** a completed pivotal Phase 3 trial. [13](https://clinicaltrials.gov/study/NCT03184584) |\n| **GLPG1205** | Selective negative allosteric modulator (**NAM**), functionally an antagonist [14](https://pubs.acs.org/doi/10.1021/acs.jmedchem.0c00272) | Active ulcerative colitis (ORIGIN) and idiopathic pulmonary fibrosis (PINTA). [15](https://clinicaltrials.gov/study/NCT02337608) [16](https://clinicaltrials.gov/study/NCT03725852) | **Phase 2** in both indications. [15](https://clinicaltrials.gov/study/NCT02337608) [16](https://clinicaltrials.gov/study/NCT03725852) |\n| **PBI-4547** | Antagonist at GPR84; agonist at GPR40 and GPR120 [17](https://www.nature.com/articles/s41598-020-69675-8) | Metabolic liver disease, particularly nonalcoholic steatohepatitis (NASH, now MASH), was the intended indication. The human study assessed safety and pharmacokinetics in **healthy volunteers**. [18](https://www.sec.gov/Archives/edgar/data/1351172/000156459020012057/lmnl-20f_20191231.htm) [19](https://clinicaltrials.gov/study/NCT04068259) | **Phase 1**; study terminated after enrolling 24 participants. [19](https://clinicaltrials.gov/study/NCT04068259) |\n\nThe scope is **investigational GPR84 modulators**, not every dietary fatty acid that can activate the receptor and has also been administered to humans. DIM is included because a human appetite study explicitly identified it as the GPR84-active intervention. [3](https://clinicaltrials.gov/study/NCT07448519)\n\n## References\n1. Small-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84 as potential therapeutics — https://www.sciencedirect.com/science/article/pii/S0223523426000061\n2. ClinicalTrials.gov — studies of diindolylmethane — https://clinicaltrials.gov/search?intr=diindolylmethane\n3. Colonic delivery of DIM and perilla oil in obesity, NCT07448519 — https://clinicaltrials.gov/study/NCT07448519\n4. Oral diindolylmethane for cervical dysplasia, NCT00212381 — https://clinicaltrials.gov/study/NCT00212381\n5. Bayer Pharmaceuticals development portfolio, November 2023 — https://www.bayer.com/sites/default/files/PH_RD_Pipeline_2023_11_final_2.pdf\n6. BGT-010 topical atopic dermatitis program: first dose cohort completed, December 2025 — https://bydrug.pharmcube.com/news/detail/a045a436df1b2f5ac4eeba98dec3ba51\n7. Shanghai Institute of Materia Medica — oral BGT-004 cleared for clinical study in ulcerative colitis — http://www.simm.ac.cn/web/xwzx/kydt/202312/t20231204_6939861.html\n8. BGT-004 cream in mild-to-moderate atopic dermatitis, CTR20261027 — https://www.pharnexcloud.com/data/lcsy_9cbe860d659050e0cc144105e451ec9f.html\n9. Liminal BioSciences — selective GPR84 antagonist program — https://liminalbiosciences.com/pipeline/gpr84\n10. Phase Ib/IIa multiple-dose study of LMNL6511 in healthy volunteers — https://adisinsight.springer.com/trials/700387381\n11. ClinicalTrials.gov — studies of PBI-4050 — https://clinicaltrials.gov/search?intr=PBI-4050\n12. Kidney News — Phase 1b study of PBI-4050 in chronic kidney disease — https://www.kidneynews.org/view/journals/kidney-news/7/5/article-p14_12.xml\n13. PBI-4050 Alström syndrome rollover study, NCT03184584 — https://clinicaltrials.gov/study/NCT03184584\n14. Discovery of GLPG1205, a GPR84 negative allosteric modulator — https://pubs.acs.org/doi/10.1021/acs.jmedchem.0c00272\n15. GLPG1205 in active ulcerative colitis, NCT02337608 — https://clinicaltrials.gov/study/NCT02337608\n16. GLPG1205 in idiopathic pulmonary fibrosis, NCT03725852 — https://clinicaltrials.gov/study/NCT03725852\n17. Fatty acid mimetic PBI-4547 restores metabolic homeostasis via GPR84 in mice with non-alcoholic fatty liver disease — https://www.nature.com/articles/s41598-020-69675-8\n18. Liminal BioSciences annual filing — PBI-4547 development indication — https://www.sec.gov/Archives/edgar/data/1351172/000156459020012057/lmnl-20f_20191231.htm\n19. Single ascending dose study of PBI-4547 in healthy subjects, NCT04068259 — https://clinicaltrials.gov/study/NCT04068259",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 80.2,
+  "solved": false
+ }
+}

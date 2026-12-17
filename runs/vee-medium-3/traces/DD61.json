@@ -1,0 +1,44 @@
+{
+ "task": "DD61",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9371",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited coordinates and chemical definition of 7OE to identify its donor and acceptor atoms in chain A.",
+   "command": "curl -sS https://files.rcsb.org/download/7RT5.cif -o e.cif; curl -sS https://files.rcsb.org/ligands/download/7OE.cif -o l.cif; grep -E '^(HETATM.* 7OE |.*covale|_struct.title)' e.cif | head -90; head -110 l.cif",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "_citation.title                     'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.' \n_struct.title                        \nHETATM 1366 C  C15   . 7OE C 3 .   ? 5.180   2.154   -20.723 1.00 11.79 ? 202 7OE A C15   1 \nHETATM 1367 C  C14   . 7OE C 3 .   ? 6.200   3.232   -21.078 1.00 12.26 ? 202 7OE A C14   1 \nHETATM 1368 C  C16   . 7OE C 3 .   ? -2.182  3.833   -25.931 1.00 14.27 ? 202 7OE A C16   1 \nHETATM 1369 C  C17   . 7OE C 3 .   ? -3.514  4.071   -26.349 1.00 15.10 ? 202 7OE A C17   1 \nHETATM 1370 C  C13   . 7OE C 3 .   ? 5.980   3.352   -23.636 1.00"
+  },
+  {
+   "step": 2,
+   "t_s": 8.9,
+   "tool": "bash",
+   "intent": "I’ll test each ligand N–H or O–H donor against the other ligand nitrogens and oxygens using both cutoffs.",
+   "command": "python - <<'PY'\nimport numpy as n\nrows=[x.split() for x in open('l.cif') if x.startswith('7OE ')]; xyz={r[1]:n.array(r[9:12],float) for r in rows if len(r)==18}; print(len(xyz)); print([r for r in rows if 'SING' in r and r[1][0] in 'NO' and r[2][0]=='H']);\nfor r in rows:\n if 'SING' not in r or r[1][0] not in 'NO' or r[2][0]!='H':continue\n d,h=map(xyz.get,r[1:3]);\n for a,v in xyz.items():\n  if a[0] in 'NO' and a!=r[1] and n.linalg.norm(d-v)<3.5:print(a,n.linalg.norm(d-v),n.degrees(n.arccos(n.dot(d-h,v-h)/n.linalg.norm(d-h)/n.linalg.norm(v-h))))\nPY",
+   "returncode": 0,
+   "output_chars": 91,
+   "output_preview": "74\n[['7OE', 'N05', 'H32', 'SING', 'N', 'N', '81']]\nN04 2.889218233363482 72.39026088276438\n"
+  },
+  {
+   "step": 3,
+   "t_s": 15.8,
+   "tool": "bash",
+   "intent": "I’ll check whether protonation of the basic amines in the bound ligand changes the count.",
+   "command": "grep -E '(pH |pH_range|7OE.*(N05|N06).*SING|7OE.*SING.*N0[56])' l.cif e.cif | tail -24; python - <<'PY'\nimport numpy as n\nrs=[x.split() for x in open('l.cif') if x.startswith('7OE ')];p={r[1]:n.array(r[9:12],float) for r in rs if len(r)==18};u=lambda x:x/n.linalg.norm(x)\nfor d,a in [('N06','O01'),('N05','N04')]:\n v=[u(p[b]-p[d]) for r in rs if 'SING' in r and d in r[1:3] for b in r[1:3] if b!=d]; h=p[d]-u(sum(v));print(d,a,n.linalg.norm(p[d]-p[a]),n.degrees(n.arccos(u(p[d]-h)@u(p[a]-h))))\nPY",
+   "returncode": 0,
+   "output_chars": 516,
+   "output_preview": "l.cif:7OE  C29  N06  SING  N  N  20  \nl.cif:7OE  N06  C28  SING  N  N  27  \nl.cif:7OE  N06  C25  SING  N  N  28  \nl.cif:7OE  C12  N05  SING  N  N  35  \nl.cif:7OE  N05  C11  SING  N  N  37  \nl.cif:7OE  N05  H32  SING  N  N  81  \ne.cif:_exptl_crystal_grow.pH              ? \ne.cif:_exptl_crystal_grow.pdbx_details    '100 mM sodium citrate, pH 4.5, 26% PEG8000, 200 mM ammonium acetate' \ne.cif:_exptl_crystal_grow.pdbx_pH_range   ? \nN06 O01 2.82334783546059 94.4576182782753\nN05 N04 2.889218233363482 9.87316382974646\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

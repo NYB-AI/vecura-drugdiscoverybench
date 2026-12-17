@@ -1,0 +1,44 @@
+{
+ "task": "DD03",
+ "dataset_task_id": "69b03699a937c74c3ac4222a",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how 7RT2 models the inhibitor and which of its groups carry charge in the binding site.",
+   "command": "cat /vecura/docs/apis/kb-ligand-charge.md && curl -fsSL https://files.rcsb.org/download/7RT2.cif -o 7RT2.cif && grep -nEi 'covale|inhibitor|kras|pdbx_details|pH |formal_charge|citation.pdbx_database' 7RT2.cif | head -100",
+   "returncode": 0,
+   "output_chars": 1084,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n119:_citation.title                     'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.' \n122:_citation.pdbx_database_id_DOI      10.1021/acs.jmedchem.1c01688 \n123:_citation.pdbx_database_id_PubMed   34889605 \n124:_citation.pdbx_database_id_patent   ? \n175:1 polymer     man 'Isoform 2B of GTPase KRas' 19364.730 1   3.6.5.2 'G12D, C51S, C80L, C118S' ? ? \n404:_entity_src_gen.pdbx_gene_src_gene                 'KRAS, KRAS2, RASK2' \n1009:_exptl_crystal_grow.pH              ? \n1018:_exptl_crystal_grow.pdbx_details    '28% PEG8000, 100 mM sodium citrate, pH 5.0"
+  },
+  {
+   "step": 2,
+   "t_s": 10.7,
+   "tool": "bash",
+   "intent": "I’ll compare the deposited ligand charges with the crystallization pH and the binding interactions reported by the authors.",
+   "command": "sed -n '165,195p;2998,3020p' 7RT2.cif; grep '^HETATM' 7RT2.cif | tail -100 | head -12; cat /vecura/docs/apis/kb-fulltext.md | head -100; vecura help struct | head -80; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://pubmed.ncbi.nlm.nih.gov/34889605/'\ns=BeautifulSoup(requests.get(u).text,'html.parser'); print(s.select_one('#abstract').get_text(' ',strip=True)); print([(a.get_text(strip=True),a.get('href')) for a in s.select('a.link-item')][:12])\nPY",
+   "returncode": 1,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 23.8,
+   "tool": "bash",
+   "intent": "I’ll identify the ionizable nitrogens and check which ones face acidic groups in KRAS.",
+   "command": "id=$(awk '$1==\"HETATM\" && $8==4{print $6;exit}' 7RT2.cif); echo \"$id\"; grep \"^HETATM .* $id \" 7RT2.cif | head -45; vecura struct.ligand_charge --pdb_id 7RT2 --ccd \"$id\"; curl -fsSL \"https://files.rcsb.org/ligands/download/$id.cif\" -o ligand.cif; grep -iE 'SMILES|formal_charge' ligand.cif; python - <<'PY'\nimport gemmi,numpy as np\nb=gemmi.cif.read_file('7RT2.cif').sole_block(); t=b.find('_atom_site.', ['label_entity_id','label_comp_id','auth_seq_id','label_atom_id','type_symbol','Cartn_x','Cartn_y','Cartn_z']); a=[list(r)[:5]+[np.array([float(x) for x in list(r)[5:]])] for r in t];\nfor e,r,n,at,el,xyz in a:\n if e=='4' and el in ['O','N']:\n  ds=sorted([(round(float(np.linalg.norm(x[-1]-xyz)),2),' '.join(x[1:5])) for x in a if x[0]!='4' and x[4] in ['O','N']]); print(at, ds[:4])\nfrom dimorphite_dl import protonate_smiles\nfrom rdkit import Chem\nl=gemmi.cif.read_file('ligand.cif').sole_block(); smi=next(gemmi.cif.as_string(v[1]) for v in l.find('_pdbx_chem_comp_descriptor.', ['type','descriptor']) if v[0]=='SMILES_CANONICAL'); print(smi); print([(s,Chem.GetFormalCharge(Chem.MolFromSmiles(s))) for s in protonate_smiles(smi,ph_min=5,ph_max=5,precision=0)])\nPY",
+   "returncode": 0,
+   "output_chars": 5737,
+   "output_preview": "7NL\nHETATM 1371 C  C1    . 7NL D 4 .   ? 2.533   3.134   -24.902 1.00 13.37 ? 203 7NL A C1    1 \nHETATM 1372 C  C2    . 7NL D 4 .   ? 1.715   4.204   -24.531 1.00 14.35 ? 203 7NL A C2    1 \nHETATM 1373 C  C4    . 7NL D 4 .   ? 3.566   5.286   -23.738 1.00 17.16 ? 203 7NL A C4    1 \nHETATM 1374 C  C6    . 7NL D 4 .   ? 3.894   3.209   -24.555 1.00 15.90 ? 203 7NL A C6    1 \nHETATM 1375 C  C7    . 7NL D 4 .   ? 1.882   2.103   -25.607 1.00 17.52 ? 203 7NL A C7    1 \nHETATM 1376 C  C10   . 7NL D 4 .   ? 0.371   4.111   -24.816 1.00 17.81 ? 203 7NL A C10   1 \nHETATM 1377 C  C13   . 7NL D 4 .   ? 6"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "+2",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

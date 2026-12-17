@@ -1,0 +1,124 @@
+{
+ "task": "DD57",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa935f",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how the patent reports the two cell-line assays and where it identifies each compound’s structure.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; curl -LsS 'https://patents.google.com/patent/US20250002504A1/en' -o patent.html; ls -lh patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'), 'lxml'); print(s.title.get_text(strip=True)); print(len(s.find_all('table'))); text=s.get_text(' ',strip=True); import re\nfor m in list(re.finditer('AsPC',text,re.I))[:10]: print(text[m.start()-130:m.start()+130]);\nPY",
+   "returncode": 0,
+   "output_chars": 3506,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.2,
+   "tool": "bash",
+   "intent": "I’ll inspect Tables 76 and 77 to make sure the SAS and AsPC-1 measurements line up with the right example numbers.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml'); tables=s.find_all('table')\nfor n,t in enumerate(tables):\n text=t.get_text(' ',strip=True); print(n,len(t.find_all('tr')),text[:165]) if ('AsPC' in text or n>199) else None\nfor t in tables:\n if 'AsPC' in t.get_text(' ',strip=True):\n  print(str(t)[:5800]);\nPY",
+   "returncode": 0,
+   "output_chars": 4165,
+   "output_preview": "182 8 TABLE 76 H358 H358 H2122 (assay 1) (assay 2) AsPC-1 GP2D SAS IC50 IC50 IC50 IC50 IC50 IC50 Ex # (nM) (nM) (nM) (nM) (nM) (nM)\n200 2 C)\n201 8 Tablets per tablet active substance according to formula (I) 25 mg lactose 50 mg microcrystalline cellulose 24 mg magnesium stearate 1 mg 100 mg\n202 2 D)\n203 6 Ampoule solution active substance according to formulae (I) 50 mg sodium chloride 50 mg water for inj. 5 mL\n204 2 Application Number Priority Date Filing Date Title US18/755,002 US20250002504A1 ( en ) 2021-12-01 2024-06-26 Annulated 2-amino-3-cyano thiophenes and derivatives for\n205 6 Applica"
+  },
+  {
+   "step": 3,
+   "t_s": 16.6,
+   "tool": "bash",
+   "intent": "I’ll rank only examples with exact numeric results for both assays and check that the highest ratio is unique.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re\nfrom fractions import Fraction\ns=BeautifulSoup(open('patent.html'),'lxml'); t=s.find_all('table');\nfor i in range(180,193):\n rows=[[x.get_text(' ',strip=True) for x in r.find_all('td')] for r in t[i].find_all('tr')]; print(i,len(rows),str(rows[:3])[:320],str(rows[-1])[:120]);\nrows=[[x.get_text(' ',strip=True) for x in r.find_all('td')] for r in t[183].find_all('tr')]; print('row widths',set(map(len,rows))); q=[(Fraction(int(x[6]),int(x[4])),x) for x in rows if len(x)==7 and re.fullmatch('[0-9]+',x[4]) and re.fullmatch('[0-9]+',x[6])]; print('uncensored',len(q)); print(sorted(q,reverse=True)[:8]);\nPY",
+   "returncode": 0,
+   "output_chars": 1649,
+   "output_preview": "180 7 [['TABLE 75'], [''], ['', '', 'KRAS G12D', 'KRAS G12C', 'KRAS G12V']] ['']\n181 249 [['', 'I-1', '178', '77', '43'], ['', 'I-2', '124', '493', ''], ['', 'I-3', '5', '345', '351']] ['']\n182 8 [['TABLE 76'], [''], ['', '', 'H358', 'H358', '', '', '']] ['']\n183 241 [['I-1', '4119', '', '577', '5899', '', '2876'], ['I-3', '3373', '', '1322', '273', '2', '4889'], ['I-4', '3750', '', '740', '64', '1', '395']] ['']\n184 8 [['TABLE 77'], [''], ['', 'MKN1', 'MKN1', 'MKN1', 'SK-', '', '']] ['']\n185 235 [['I-1', '', '', '1731', '418', '1271', ''], ['I-3', '', '', '', '2086', '2159', ''], ['I-4', '', "
+  },
+  {
+   "step": 4,
+   "t_s": 25.1,
+   "tool": "bash",
+   "intent": "I’ll locate example II-184’s chemical name and analytical data, and check whether PubChem independently identifies its structure.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re\ns=BeautifulSoup(open('patent.html'),'lxml');\nfor x in s.find_all(string=re.compile(r'\\bII-184\\b')):\n p=x.parent; print(p.name, p.get_text(' ',strip=True)[:260], '\\n', (p if p.name=='div' else p.parent).get_text(' ',strip=True)[:600]);\n if p.name=='td' and len(list(p.parent.find_all('td')))<=4:print(str(p.parent)[:1600]);\nfor r in s.find_all('table')[183].find_all('tr'):\n a=[x.get_text(' ',strip=True) for x in r.find_all('td')];\n if len(a)!=7 or (a[4] and not a[4].isdigit()) or (a[6] and not a[6].isdigit()):print(a)\nPY\ncurl -LsS 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20250002504/cids/JSON' -o pub_id.json; head -c 450 pub_id.json",
+   "returncode": 0,
+   "output_chars": 1205,
+   "output_preview": "td II-184 \n II-184 1.43 631 A\ntd II-184 \n II-184 1 2 2\ntd II-184 \n II-184 1 98 155\ntd II-184 \n II-184 95 8 0 882\ntd II-184 \n II-184 227 68 249 325\ntd II-184 \n II-184 60\n<tr class=\"description-tr\">\n<td class=\"description-td\"> </td>\n<td class=\"description-td\">II-184</td>\n<td class=\"description-td\">60</td>\n</tr>\ntd II-184 \n II-184 10\n<tr class=\"description-tr\">\n<td class=\"description-td\"> </td>\n<td class=\"description-td\">II-184</td>\n<td class=\"description-td\">10</td>\n</tr>\ntd II-184 \n II-184 >158 >147\n<tr class=\"description-tr\">\n<td class=\"description-td\"> </td>\n<td class=\"description-td\">II-184<"
+  },
+  {
+   "step": 5,
+   "t_s": 34.0,
+   "tool": "bash",
+   "intent": "I’ll check the structure drawing and its table legend, including how the patent reports the mass for II-184.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re\ns=BeautifulSoup(open('patent.html'),'lxml'); x=s.find(string=re.compile('^II-184$')).parent.parent; print(str(x));t=x.find_parent('table'); print(t.find_previous('table').get_text(' ',strip=True));\nprint(t.get_text(' ',strip=True)[:1400]);\ny=t\nfor k in range(8):\n y=y.find_previous(['div','heading','table'],class_=['description-paragraph','description-table','heading']); print(y.name,y.get('num'),y.get_text(' ',strip=True)[:260])\nPY\nls /vecura/docs/apis|grep -E 'patent|image|chem'",
+   "returncode": 0,
+   "output_chars": 2977,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 6,
+   "t_s": 56.1,
+   "tool": "bash",
+   "intent": "I’ll retrieve the original chemical drawing so I can verify the structure used for the RDKit calculation.",
+   "command": "curl -LsS 'https://patentimages.storage.googleapis.com/fc/c9/f7/3bd1068bbb0265/US20250002504A1-20250102-C00604.png' -o II-184.png; file II-184.png; which java osra || :; ls -l /usr/bin/ | grep -Ei 'molvec|osra|chafa'; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml'); t=s.find('chemistry',id='CHEM-US-00604'); print([x.get_text(' ',strip=True) for x in t.find_all_previous(['p','div','h3'],class_=['description-paragraph','description-line','description-heading'],limit=5)]);print([x.get_text(' ',strip=True) for x in t.find_all_next(['p','div','h3'],class_=['description-paragraph','description-line','description-heading'],limit=3)]);\nPY\ncurl -LsS https://api.github.com/repos/ncats/molvec/releases/latest -o molvec.json; python - <<'PY'\nimport json\nj=json.load(open('molvec.json')); print(j.get('tag_name'),[(x['name'],x['browser_download_url']) for x in j.get('assets',[])])\nPY",
+   "returncode": 0,
+   "output_chars": 1604,
+   "output_preview": "II-184.png: PNG image data, 776 x 592, 8-bit grayscale, non-interlaced\n['TABLE 61 # structure t ret [min] [M + H] + HPLC method II-17 1.50 633 A II-18 1.50 633 A II-184 1.43 631 A II-185 1.63 647 A II-186 1.54 645 A II-187 1.41 631 A', 'The following final compounds II (Table 61) are available in an analogous manner. The crude product is purified by chromatography if necessary.', 'II-1 (0.10 g, 0.18 mmol, 1.0 equiv.) is suspended in DMSO (0.50 ml). DIPEA (0.11 mL, 0.57 mmol, 3.1 equiv.) and (R)-5-methyl-4,7-diazaspiro[2.5]octane dihydrochloride (42 mg, 0.20 mmol, 1.1 equiv.) is added and the r"
+  },
+  {
+   "step": 7,
+   "t_s": 74.0,
+   "tool": "bash",
+   "intent": "I’ll compare the molecular graph from the drawing with the protonated mass reported in Table 61.",
+   "command": "id; which apt-get dpkg javac java conda micromamba mvn; apt-cache policy osra | head; ls /usr/lib/jvm || :; cat /etc/os-release | head; python - <<'PY'\nfrom PIL import Image\nimport numpy as np\nim=Image.open('II-184.png').convert('L'); a=np.asarray(im.resize((145,62))); print('\\n'.join(''.join(' .:;+=x#@'[min(8,int((255.-i)/27))] for i in row) for row in a))\nPY\npython - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml'); tt=s.find('chemistry',id='CHEM-US-00604'); z=tt.find_parent('table').find_previous('table');\nfor el in z.find_all_next(['heading','div'],limit=100):\n if el.name=='heading' or el.get('num'): print(el.get_text(' ',strip=True)[:300]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "uid=10224 gid=10224 groups=10224\n/usr/bin/apt-get\n/usr/bin/dpkg\nls: cannot access '/usr/lib/jvm': No such file or directory\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"13\"\nVERSION=\"13 (trixie)\"\nVERSION_CODENAME=trixie\nDEBIAN_VERSION_FULL=13.7\nID=debian\nHOME_URL=\"https://www.debian.org/\"\nSUPPORT_URL=\"https://www.debian.org/support\"\nBUG_REPORT_URL=\"https://bugs.debian.org/\"\n                                                  ...:::::                                                                                       \n                                      .; ; ;"
+  },
+  {
+   "step": 8,
+   "t_s": 84.7,
+   "tool": "bash",
+   "intent": "I’ll recover the atom and bond assignments from the patent drawing, including its ring systems and heteroatoms.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurl=['https://repo.maven.apache.org/maven2/gov/nih/ncats/molvec/0.9.8/','https://raw.githubusercontent.com/ncats/molvec/master/README.md','https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20250002504%2C%20Example%20II-184/property/SMILES/JSON','https://patents.google.com/patent/US12060367B2/en','https://patentimages.storage.googleapis.com/fc/c9/f7/3bd1068bbb0265/US20250002504A1-20250102-C00604.MOL'];\ndef f(x):\n try:\n  r=requests.get(x,timeout=18); print(r.status_code,x,r.text[:2000] if len(r.text)<100000 else len(r.content))\n except Exception as e: print(e)\nwith concurrent.futures.ThreadPoolExecutor(5) as ex: list(ex.map(f,url))\nPY\npip index versions jdk4py | head -3; command -v tesseract; tesseract II-184.png stdout --psm 11 2>/dev/null",
+   "returncode": 0,
+   "output_chars": 5598,
+   "output_preview": "404 https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20250002504%2C%20Example%20II-184/property/SMILES/JSON {\n  \"Fault\": {\n    \"Code\": \"PUGREST.NotFound\",\n    \"Message\": \"No CID found\",\n    \"Details\": [\n      \"No CID found that matches the given name\"\n    ]\n  }\n}\n\n403 https://patentimages.storage.googleapis.com/fc/c9/f7/3bd1068bbb0265/US20250002504A1-20250102-C00604.MOL <?xml version='1.0' encoding='UTF-8'?><Error><Code>AccessDenied</Code><Message>Access denied.</Message><Details>Anonymous caller does not have storage.objects.get access to the Google Cloud Storage object. Permission '"
+  },
+  {
+   "step": 9,
+   "t_s": 94.8,
+   "tool": "bash",
+   "intent": "I’ll convert the example drawing to a molecular graph and test whether RDKit can read it and reproduce the reported mass.",
+   "command": "curl -LsS https://repo.maven.apache.org/maven2/gov/nih/ncats/molvec/0.9.8/molvec-0.9.8-jar-with-dependencies.jar -o molvec.jar; pip -q install --no-cache-dir --target=localj jdk4py==17.0.9.2; J=$(find localj/ -name java -type f|head -1); \"$J\" -Djava.awt.headless=true -jar molvec.jar -f II-184.png -o II-184.mol 2>&1 | tail -20; ls -l *.mol; python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as d, QED\nm=Chem.MolFromMolFile('II-184.mol');\nif m: print(Chem.MolToSmiles(m),d.CalcMolFormula(m),d.CalcExactMolWt(m), QED.weights_mean(m));\nPY",
+   "returncode": 0,
+   "output_chars": 304,
+   "output_preview": "\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip install --upgrade pip\n-rw-r--r-- 1 10224 10224 3802 Dec  7 08:18 II-184.mol\nCO[C@H]1CCN(C)[C@@H]1[C@H](C)Oc1cc(N2CCNC3(CC3)C2)nc(-c2noc3c2CCCCCCc2sc(N)c(C#N)c2-3)n1 C32H42N8O3S 618.3100582040001 0.40641004383032553\n"
+  },
+  {
+   "step": 10,
+   "t_s": 112.3,
+   "tool": "bash",
+   "intent": "The first reading falls short of the reported mass. I’ll check the drawing against the atom assignments to find what was misread.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nm=Chem.MolFromMolFile('II-184.mol'); cf=m.GetConformer();\nfor a in m.GetAtoms():\n p=cf.GetAtomPosition(a.GetIdx()); print(a.GetIdx(),a.GetSymbol(),tuple(round(x,2) for x in [p.x,p.y]),' '.join(f'{n.GetIdx()}{n.GetSymbol()}' for n in a.GetNeighbors()));\nfrom PIL import Image\nimport numpy as np\nim=Image.open('II-184.png'); print(im.getbbox()); print(im.getextrema());\nPY\ncat > drawer.py <<'PY'\nfrom PIL import Image\nimport numpy as np,sys\nim=Image.open('II-184.png').convert('L');\nif len(sys.argv)>2: im=im.crop(tuple(map(int,sys.argv[2:6])))\nw=int(sys.argv[1]); h=int(round(w/im.width*im.height/2));\na=np.asarray(im.resize((w*2,h*4)))<200; b=[(0,0,1),(1,0,2),(2,0,4),(0,1,8),(1,1,16),(2,1,32),(3,0,64),(3,1,128)];\nfor k in range(h):print(''.join(chr(0x2800+sum(v*int(a[4*k+i,2*j+l]) for i,l,v in b)) for j in range(w)).rstrip(chr(0x2800)))\nPY\npython drawer.py 100 0 245 775 592",
+   "returncode": 0,
+   "output_chars": 2614,
+   "output_preview": "0 C (-1.16, -0.91) 10C 1C 3C\n1 C (-0.27, -0.61) 0C 18C 15N\n2 O (-0.27, -2.15) 15N 3C\n3 C (-1.16, -1.85) 0C 2O 13C\n4 C (-1.57, 4.25) 5C 6N\n5 C (-0.89, 3.57) 24N 4C\n6 N (-2.5, 4.0) 29C 4C\n7 C (5.01, 2.2) 8C 16N\n8 C (5.26, 1.28) 7C 9C\n9 C (4.47, 0.75) 8C 17C 31O\n10 C (-2.04, -0.41) 38C 0C\n11 C (-4.32, -3.28) 25C 32N 12S\n12 S (-3.77, -4.07) 11C 33C\n13 C (-2.83, -2.83) 25C 33C 3C\n14 C (-2.78, -1.97) 38C 40C\n15 N (0.29, -1.38) 2O 1C\n16 N (4.05, 2.24) 17C 22C 7C\n17 C (3.72, 1.34) 16N 34C 9C\n18 C (-0.01, 0.35) 19N 20N 1C\n19 N (-0.69, 1.03) 18C 23C\n20 N (0.92, 0.6) 18C 21C\n21 C (1.17, 1.53) 28O 20N 35C"
+  },
+  {
+   "step": 11,
+   "t_s": 127.1,
+   "tool": "bash",
+   "intent": "The drawing shows a shared spiro carbon that the first reading missed. I’ll restore that junction, check the mass, and calculate the mean-weighted QED.",
+   "command": "cat > calculate.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as d, QED\nfrom bs4 import BeautifulSoup\nfrom fractions import Fraction\nfrom decimal import Decimal\nfrom collections import Counter\nimport re\ns=BeautifulSoup(open('patent.html'),'lxml');rows=[]\nfor r in s.find_all('table')[183].find_all('tr'):\n t=[x.get_text(' ',strip=True) for x in r.find_all('td')];\n if len(t)>1 and len(t)!=7: print('short row:',str(r))\n if len(t)==7 and all(re.fullmatch(r'[0-9]+(?:\\.[0-9]+)?',t[i]) for i in (4,6)): rows.append((Fraction(t[6])/Fraction(t[4]),t[0]))\nassert len(rows)==len(set(x[1] for x in rows)); high=max(x[0] for x in rows); print(len(rows),[(x[1],float(x[0])) for x in rows if x[0]==high]);\nm=Chem.RWMol(Chem.MolFromMolFile('II-184.mol',sanitize=False));\nfor i,j in [(3,13),(14,40)]:\n b=m.GetBondBetweenAtoms(i,j); print('read-through bond',i,j,b.GetBondType()); m.RemoveBond(i,j)\nk=m.AddAtom(Chem.Atom('C'))\nfor i in (3,13,14,40): m.AddBond(i,k,Chem.BondType.SINGLE)\nChem.SanitizeMol(m); print('canonical SMILES',Chem.MolToSmiles(m)); print('formula',d.CalcMolFormula(m),'protonated mass',d.CalcExactMolWt(m)+1.0072764666);print(QED.properties(m));print('mean-weighted:',QED.weights_mean(m),format(QED.weights_mean(m),'.2f'));print(Chem.MolToSmiles(Chem.MolFromSmiles(Chem.MolToSmiles(m))))\nPY\npython calculate.py; python drawer.py 88 205 293 465 575; python drawer.py 85 139 0 775 303",
+   "returncode": 0,
+   "output_chars": 4857,
+   "output_preview": "short row: <tr class=\"description-tr\">\n<td class=\"description-td\">II-214</td>\n<td class=\"description-td\"> </td>\n<td class=\"description-td\"> </td>\n<td class=\"description-td\"> </td>\n<td class=\"description-td\">3517</td>\n</tr>\n230 [('II-184', 110.25)]\nread-through bond 3 13 SINGLE\nread-through bond 14 40 SINGLE\ncanonical SMILES CO[C@H]1CCN(C)[C@@H]1[C@H](C)Oc1cc(N2CCNC3(CC3)C2)nc(-c2noc3c2CCCC32CCCc3sc(N)c(C#N)c32)n1\nformula C33H42N8O3S protonated mass 631.3173346706002\nQEDproperties(MW=630.8189999999998, ALOGP=4.0342800000000025, HBA=11, HBD=2, PSA=138.59000000000003, ROTB=6, AROM=3, ALERTS=0)\nme"
+  }
+ ],
+ "n_steps": 11,
+ "final_answer": "0.41",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

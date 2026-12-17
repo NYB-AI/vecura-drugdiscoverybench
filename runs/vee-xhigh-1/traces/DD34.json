@@ -1,0 +1,100 @@
+{
+ "task": "DD34",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c616",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll find the December 2024 discovery paper and its supporting data so the regressions use the authors’ reported measurements.",
+   "command": "vecura lit.search --query '\"MDI-114215\" AND (\"1900/01/01\"[Date - Publication] : \"2026/05/14\"[Date - Publication])'; cat /vecura/docs/apis/kb-fulltext.md",
+   "args": {
+    "timeout": 600
+   },
+   "returncode": 0,
+   "output_chars": 1439,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n{\n \"query\": \"\\\"MDI-114215\\\" AND (\\\"1900/01/01\\\"[Date - Publication] : \\\"2026/05/14\\\"[Date - Publication])\",\n \"papers\": [\n  {\n   \"pmid\": \"39711116\",\n   \"title\": \"Discovery of MDI-114215: A Potent and Selective LIMK Inhibitor To Treat Fragile X Syndrome.\",\n   \"authors\": [\n    \"Baldwin AG\",\n    \"Foley DW\",\n    \"Collins R\",\n    \"Lee H\",\n    \"Jones DH\",\n    \"Wahab B\",\n    \"Waters L\",\n    \"Pedder J\",\n    \"Paine M\",\n    \"Feng GJ\",\n    \"Privitera L\",\n    \"Ashall-Kelly A\",\n    \"Thomas C\",\n    \"Gillespie JA\",\n    \"Schino L\",\n    \"Belelli D\",\n    \"Rocha C\",\n    \"Maussion G\",\n    \"Krahn AI\",\n    \"Durcan T"
+  },
+  {
+   "step": 2,
+   "t_s": 10.7,
+   "tool": "bash",
+   "intent": "I’ll check the full article and supplements for the assay tables and a machine-readable structure file.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf\nurls={'id':'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=39711116&format=json','fig':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facs.jmedchem.4c02694','pm':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=39711116&retmode=xml'}\nfrom lxml import etree as E\ndef f(kv):\n k,u=kv;r=requests.get(u,timeout=45); print(k,r.status_code);open(k+'.txt','w').write(r.text)\n if k=='id':print(r.text[:1500]);\n if k=='pm':print([(x.get('IdType'),x.text) for x in E.fromstring(r.content).xpath('//ArticleId')]);print([E.tostring(x,encoding='unicode') for x in E.fromstring(r.content).xpath('//ArticleDate')]);\n if k=='fig':print([(x['id'],x['title']) for x in r.json()]);\nwith cf.ThreadPoolExecutor(3) as p:list(p.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 4510,
+   "output_preview": "pm 200\n[('pubmed', '39711116'), ('pmc', 'PMC11726654'), ('doi', '10.1021/acs.jmedchem.4c02694'), ('doi', '10.1038/nrdp.2017.65'), ('pubmed', '28960184'), ('doi', '10.1126/scisignal.aaf6060'), ('pmc', 'PMC5274719'), ('pubmed', '27273096'), ('doi', '10.1126/scisignal.aan0852'), ('pmc', 'PMC5988355'), ('pubmed', '29114038'), ('doi', '10.1126/scisignal.aan0665'), ('pmc', 'PMC5858943'), ('pubmed', '29114037'), ('doi', '10.1038/31729'), ('pubmed', '9655397'), ('doi', '10.1038/31735'), ('pubmed', '9655398'), ('doi', '10.1007/s00109-007-0165-6'), ('pubmed', '17294230'), ('doi', '10.1126/scisignal.aai8"
+  },
+  {
+   "step": 3,
+   "t_s": 20.3,
+   "tool": "bash",
+   "intent": "I’ll locate the LIMK1 and LIMK2 measurements and check how the paper marks missing or censored values.",
+   "command": "python - <<'PY'\nfrom lxml import etree as E\nimport requests, concurrent.futures as cf\nurls={'paper':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=11726654&retmode=xml',**{str(i):f'https://api.figshare.com/v2/articles/{i}' for i in [28081501,28081504]}}\ndef f(item):\n k,u=item;r=requests.get(u,timeout=60);print(k,r.status_code,len(r.content))\n if k=='paper':\n  open('paper.xml','wb').write(r.content);t=E.fromstring(r.content);print('tables:',[(el.get('id'),''.join(el.find('caption').itertext())[:300],len(el.findall('.//tr'))) for el in t.xpath('//table-wrap')]);print('suppls:',t.xpath('//supplementary-material//media/@*[local-name()=\"href\"]'))\n else:\n  j=r.json();print(k,j['doi'],j['published_date'],[(a['name'],a['size'],a['downloadUrl']) for a in j['files']]);\n  for a in j['files']:\n   rr=requests.get(a['downloadUrl'],timeout=60);open(a['name'],'wb').write(rr.content);print(k,len(rr.content))\nwith cf.ThreadPoolExecutor() as p:list(p.map(f,urls.items()))\nPY\nls -lh",
+   "returncode": 0,
+   "output_chars": 1634,
+   "output_preview": "paper 200 369725\ntables: [('tbl1', 'LIMK1/2 Inhibitory Activities of 57 and\\n5-Substituted-N-pyridyl Analogues 71–79d', 0), ('tbl2', 'LIMK1/2 Inhibitory\\nActivities of MDI-65658\\n(74) and Analogues 80–86b', 0), ('tbl3', 'Evaluation of Key\\nLIMK Inhibitors\\nagainst PAK-Phosphorylated LIMK Enzymes and Cellular Activitiesa', 8), ('tbl4', 'In Vitro and In Vivo DMPK Properties\\nfor Selected Compounds 51, 55, 74, 75, 85 and 86', 10)]\nsuppls: ['jm4c02694_si_001.csv', 'jm4c02694_si_002.pdf']\n28081501 200 9652\n28081504 200 9794\nTraceback (most recent call last):\n  File \"<stdin>\", line 12, in <module>\n "
+  },
+  {
+   "step": 4,
+   "t_s": 29.5,
+   "tool": "bash",
+   "intent": "I’ll compare the article’s assay labels with the supplementary compound list to pair each mean with the correct structure.",
+   "command": "python - <<'PY'\nfrom lxml import etree as E\nimport requests, concurrent.futures as cf\np=E.parse('paper.xml');\nfor e in p.xpath('//table-wrap[@id=\"tbl3\"]//*[(self::tr or self::table-wrap-foot)]'):print(' | '.join(''.join(a.itertext()).replace('\\n',' ') for a in e))\nfor e in p.xpath('//body//p[contains(string(.),\"NanoBRET\")]'):print(' '.join(''.join(e.itertext()).split())[:1500]);\ndef f(i):\n j=requests.get(f'https://api.figshare.com/v2/articles/{i}').json();print(j['doi'],j['files']);\n for a in j['files']:\n  rr=requests.get(a['download_url'],timeout=60);rr.raise_for_status();open(a['name'],'wb').write(rr.content)\nwith cf.ThreadPoolExecutor(2) as pool:list(pool.map(f,[28081501,28081504]))\nPY\nls -lh *si*; head -c 3500 *csv; pdftotext -layout *si*pdf supp.txt; grep -inE 'NanoBRET|pIC50|enzymatic' supp.txt | head -50",
+   "returncode": 0,
+   "output_chars": 9107,
+   "output_preview": "compound | binding affinity (pKd)b | enzymatic pIC50c | nanoBRET pIC50c | alphaLISA pIC50c\n  | LIMK1 | LIMK2 | PAK pLIMK1 | PAK pLIMK2 | LIMK1 | LIMK2 | p-cofilin\n51 | nd | nd | 6.71 ± 0.06 | 7.77 ± 0.08 | 6.61 ± 0.10 | 6.88 ± 0.02 | 6.15 ± 0.17\n55 | 6.66d | 7.00d | 5.19d | 7.30 ± 0.01 | 5.69 ± 0.09e | 5.86 ± 0.16e | 5.63 ± 0.01e\n74 | 7.01 ± 0.05e | 6.94 ± 0.06e | 7.04 ± 0.10 | 7.54 ± 0.05 | 6.78 ± 0.02 | 6.74 ± 0.02 | 6.18 ± 0.10\n75 | nd | nd | 7.14 ± 0.06 | 7.43 ± 0.02 | 7.30 ± 0.24 | 7.11 ± 0.31 | 7.11 ± 0.11\n85 | 7.48 ± 0.18 | 7.40 ± 0.06 | 7.89 ± 0.07 | 7.96 ± 0.04 | 7.34 ± 0.06 | 7.30 ± "
+  },
+  {
+   "step": 5,
+   "t_s": 41.1,
+   "tool": "bash",
+   "intent": "The paper distinguishes unphosphorylated LIMK from PAK-phosphorylated LIMK, so I’ll check the unphosphorylated values for every compound with NanoBRET data.",
+   "command": "tail -n 6 jm*csv; sed -n '40,350p' supp.txt; python - <<'PY'\nfrom lxml import etree as E\np=E.parse('paper.xml');\nfor e in p.xpath('//body//p[contains(string(.),\"51\") or contains(string(.),\"55\")]'):\n s=' '.join(''.join(e.itertext()).split())\n if len(s)>160:print(s[:1550])\nPY",
+   "args": {
+    "timeout": 600
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "17,O=S(C1=CC=C(C(N(CC2CC2)CC3=CC(C)=C(NCCO)C=N3)=O)C=C1)(NC4=CC=CC=C4)=O,2.25,112,5.10 ± 0.08,5.64 ± 0.16,,,,,,,,130,171,0.5,126,,,,,,,,,,,,,,,,,,,,\r\n18,O=S(C1=CC=C(C(N(CC2CC2)CC3=CC=C(NCCO)C=N3)=O)C=C1)(N(C)C4=CC=CC=C4)=O,2.13,103,6.40 ± 0.13,7.37 ± 0.08,,,,,,,,344,409,5.7,12,,,,,,,,,,,,,,,,,,,,\r\n19,O=S(C1=CC=C(C(N(CC2CC2)CC3=CC=C(NCCO)C=C3)=O)C=C1)(NC4=CC=CC=C4)=O,2.87,99,7.70 ± 0.15,7.57 ± 0.29,7.89 ± 0.07,7.96 ± 0.04,7.48 ± 0.18,7.40 ± 0.06,7.34 ± 0.06,7.30 ± 0.08,7.30 ± 0.11,98,289,9.4,5,11,0.8/1.8,0.2,33.1,1.3,0.6,101,0.1/<0.1,i.p.,1385,0.4,52,0.01,>10,>25,3.6,5.5,11,>25,1\r\n20,O=S(C1=CC="
+  },
+  {
+   "step": 6,
+   "t_s": 54.1,
+   "tool": "bash",
+   "intent": "I’ll omit each complete compound in turn, refit both regressions on the other five, and compare the resulting R² values.",
+   "command": "cat > check.py <<'PY'\nimport csv, numpy as np,pandas as pd\nfrom scipy.stats import linregress\nfrom rdkit import Chem\nfrom lxml import etree as E\np=E.parse('paper.xml');tr=p.xpath('//table-wrap[@id=\"tbl3\"]//tr')[2:]\nmeans=lambda s:float(s.split('±')[0].strip())\nrows=[[ ''.join(v.itertext()).strip() for v in e] for e in tr]; ptab={int(r[0]): [means(s) for s in r[3:7]] for r in rows};print('paper PAK and BRET',ptab)\ntab=[]; mapping={8:74,9:75,19:85,20:86,50:51,54:55}; mols={}\nfor r in list(csv.reader(open('jm4c02694_si_001.csv',encoding='utf-8-sig')))[4:]:\n if not(r[0] and all(r[i].strip() not in ['','nd'] for i in [4,5,10,11])):continue\n c=int(r[0]);pid=mapping[c];mols[pid]=Chem.MolFromSmiles(r[1]);tab.append([pid,c,*[means(r[i]) for i in [4,5,6,7,10,11]],*ptab[pid][2:]])\ndf=pd.DataFrame(tab,columns=['paper','SI','e1','e2','p1','p2','b1','b2','paperb1','paperb2']).set_index('paper');print(df)\nfor cols in [('e','b'),('e','paperb'),('p','paperb')]:\n out=[]\n for i in df.index:\n  d=df.drop(i);out.append([i,*[linregress(d[cols[0]+j],d[cols[1]+j]).rvalue**2 for j in ('1','2')]])\n print(cols,pd.DataFrame(out,columns=['omitted','LIMK1','LIMK2']).to_string(index=False))\nfor pid,m in mols.items(): print(pid,Chem.MolToSmiles(m),Chem.MolToInchiKey(m))\nPY\npython check.py; grep -nE '^.{0,15}(51|55) ' supp.txt | head -20",
+   "returncode": 0,
+   "output_chars": 828,
+   "output_preview": "Traceback (most recent call last):\n  File \"/work/[id]/check.py\", line 7, in <module>\n    rows=[[ ''.join(v.itertext()).strip() for v in e] for e in tr]; ptab={int(r[0]): [means(s) for s in r[3:7]] for r in rows};print('paper PAK and BRET',ptab)\n                                                                                      ^^^^^^^^\n  File \"/work/[id]/check.py\", line 6, in <lambda>\n    means=lambda s:float(s.split('±')[0].strip())\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: could not convert string to float:"
+  },
+  {
+   "step": 7,
+   "t_s": 59.9,
+   "tool": "bash",
+   "intent": "I’ll read the numerical means without their footnote labels and check whether a discrepancy between the article and CSV changes the winner.",
+   "command": "sed -i \"1i import re\" check.py; sed -i 's/means=lambda.*/means=lambda s:float(re.match(r\"[0-9.]+\",s.strip()).group())/' check.py; python check.py; grep -nE 'benzamide \\((51|55|74|75|85|86)\\)' supp.txt | head -20",
+   "returncode": 0,
+   "output_chars": 2645,
+   "output_preview": "paper PAK and BRET {51: [6.71, 7.77, 6.61, 6.88], 55: [5.19, 7.3, 5.69, 5.86], 74: [7.04, 7.54, 6.78, 6.74], 75: [7.14, 7.43, 7.3, 7.11], 85: [7.89, 7.96, 7.34, 7.3], 86: [7.35, 7.74, 7.41, 7.11]}\n       SI    e1    e2    p1    p2    b1    b2  paperb1  paperb2\npaper                                                          \n74      8  7.25  7.60  7.04  7.54  6.78  6.74     6.78     6.74\n75      9  7.52  7.80  7.14  7.43  7.30  7.11     7.30     7.11\n85     19  7.70  7.57  7.89  7.96  7.34  7.30     7.34     7.30\n86     20  7.07  7.42  7.35  7.74  7.41  7.11     7.41     7.11\n51     50  6.86  7."
+  },
+  {
+   "step": 8,
+   "t_s": 70.3,
+   "tool": "bash",
+   "intent": "I’ll verify the winning structure against the paper’s chemical name and check its standard InChIKey against public compound records.",
+   "command": "python - <<'PY'\nfrom lxml import etree as E\nimport requests,concurrent.futures as cf\np=E.parse('paper.xml');print([' '.join(''.join(t.itertext()).split()) for t in p.xpath('//title[contains(string(.),\"(86)\")]')]);key='NKMIRBFLDMLQBX-UHFFFAOYSA-N';urls={'PubChem':f'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/{key}/property/SMILES,InChIKey/JSON','ChEMBL':f'https://www.ebi.ac.uk/chembl/api/data/molecule.json?molecule_structures__standard_inchi_key={key}&only=molecule_chembl_id,molecule_structures'}\ndef f(item):\n k,u=item;r=requests.get(u,timeout=30);print(k,r.status_code,r.text[:1800])\nwith cf.ThreadPoolExecutor(2) as pool:list(pool.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 2158,
+   "output_preview": "['N-(Cyclopropylmethyl)-N-[[4-(2-hydroxyethoxy)phenyl]methyl]-4-(phenylsulfamoyl)benzamide (86)']\nPubChem 200 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 178301861,\n        \"SMILES\": \"C1CC1CN(CC2=CC=C(C=C2)OCCO)C(=O)C3=CC=C(C=C3)S(=O)(=O)NC4=CC=CC=C4\",\n        \"InChIKey\": \"NKMIRBFLDMLQBX-UHFFFAOYSA-N\"\n      }\n    ]\n  }\n}\n\nChEMBL 200 {\"molecules\": [{\"molecule_chembl_id\": \"CHEMBL6164414\", \"molecule_structures\": {\"canonical_smiles\": \"O=C(c1ccc(S(=O)(=O)Nc2ccccc2)cc1)N(Cc1ccc(OCCO)cc1)CC1CC1\", \"molfile\": \" \\n     RDKit          2D\\n\\n 34 37  0  0  0  0  0  0  0  0999 V2000\\n "
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "**`NKMIRBFLDMLQBX-UHFFFAOYSA-N`** is the standard InChIKey of compound **86** in the paper (compound **20** in the supplementary CSV; PubChem CID **178301861**). [1](https://doi.org/10.1021/acs.jmedchem.4c02694) [2](https://doi.org/10.1021/acs.jmedchem.4c02694.s001) [3](https://pubchem.ncbi.nlm.nih.gov/compound/178301861)\n\nSix compounds had all four required assay means. Using the supplementary CSV’s **unphosphorylated** enzymatic LIMK1 and LIMK2 values, omitting compound 86 gave the highest $R^2$ on the remaining five compounds for both regressions: **0.9608 for LIMK1** and **0.8053 for LIMK2**. [2](https://doi.org/10.1021/acs.jmedchem.4c02694.s001)\n\nTable 3 reports a different LIMK2 NanoBRET mean for compound 55 than the CSV (5.86 versus 5.63). Using the Table 3 value changes the winning LIMK2 $R^2$ to **0.7694**, but compound 86 remains the unique winner. [1](https://doi.org/10.1021/acs.jmedchem.4c02694) [2](https://doi.org/10.1021/acs.jmedchem.4c02694.s001)\n\n## References\n1. Baldwin et al., *Discovery of MDI-114215: A Potent and Selective LIMK Inhibitor To Treat Fragile X Syndrome* — https://doi.org/10.1021/acs.jmedchem.4c02694\n2. Baldwin et al., Supporting Information: compound structures and assay data (CSV) — https://doi.org/10.1021/acs.jmedchem.4c02694.s001\n3. PubChem Compound Summary, CID 178301861 — https://pubchem.ncbi.nlm.nih.gov/compound/178301861",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

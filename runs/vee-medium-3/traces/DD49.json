@@ -1,0 +1,74 @@
+{
+ "task": "DD49",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9329",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll locate the cell-viability table and check how the patent distinguishes measured values from assay limits.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md | head -100; curl -Ls https://patents.google.com/patent/US20250268894A1/en -o pat.html; wc -c pat.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('pat.html'),'lxml');print(s.title); print(len(s.find_all('table')));print([(i,t.get_text(' ',strip=True)[:170]) for i,t in enumerate(s.find_all('table'))][-25:]);print(s.get_text(' ',strip=True)[-5000:][:300])\nPY",
+   "returncode": 0,
+   "output_chars": 6029,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 6.7,
+   "tool": "bash",
+   "intent": "I’ll apply both strict inequalities to Table 3, excluding any row without three exact measurements.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom decimal import Decimal as D,InvalidOperation\ns=BeautifulSoup(open('pat.html'),'lxml');t=s.find_all('table')[16];count=0\nfor tr in t.find_all('tr'):\n r=[td.get_text(strip=True) for td in tr.select('td')];\n try: c,d,v=map(D,r[1:]);count+=1\n except (ValueError,InvalidOperation):print('excluded',r);continue\n if c>2*v and d<12*v: print('hit',r,c/v,d/v)\nprint(count);open('pat.txt','w').write(s.get_text('\\n',strip=True))\nPY",
+   "returncode": 0,
+   "output_chars": 939,
+   "output_preview": "excluded ['', 'A555', '0.003', '0.008', '0.003']\nexcluded ['', 'Example 1', '0.002', '0.013', '0.001']\nexcluded ['', 'Example 2', '0.004', '0.016', '0.003']\nexcluded ['', 'Example 3', '0.001', '0.015', '0.001']\nexcluded ['', 'Example 4', '0.003', '0.017', '0.001']\nexcluded ['', 'Example 5', '0.002', '0.004', '0.001']\nexcluded ['', 'Example 6', '0.005', '0.020', '0.002']\nexcluded ['', 'Example 8', '0.012', '0.057', '0.007']\nexcluded ['', 'Example 9', '0.024', '0.091', '0.014']\nexcluded ['', 'Example 10', '0.006', '0.040', '0.006']\nexcluded ['', 'Example 11', '0.002', '0.006', '0.001']\nexcluded "
+  },
+  {
+   "step": 3,
+   "t_s": 13.4,
+   "tool": "bash",
+   "intent": "I’ll verify Example 6 against every eligible row and look up its chemical structure independently for the logP calculation.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom decimal import Decimal as D,InvalidOperation\ns=BeautifulSoup(open('pat.html'),'lxml');n=0\nfor tr in s.find_all('table')[16].find_all('tr'):\n r=[td.get_text(strip=True) for td in tr.select('td')][1:];\n try:c,d,v=map(D,r[1:])\n except (ValueError,InvalidOperation):continue\n n+=1\n if c/v>2 and d/v<12:print('hit',r,c/v,d/v)\nprint('eligible',n)\nPY\ngrep -ni 'example 6' pat.txt | head -20 |cut -c1-750; curl -Ls 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20250268894%2C%20Example%206/property/MolecularFormula,SMILES,IUPACName/JSON' -o pc.json; head -c 2300 pc.json",
+   "returncode": 0,
+   "output_chars": 1518,
+   "output_preview": "hit ['Example 6', '0.005', '0.020', '0.002'] 2.5 10\neligible 16\n487:Example 6\n491:Example 6\n2526:Example 6\n2546:]octacosa-1 (25),2,5 (28), 19,22 (26),23-hexaene-8,14-dione (Intermediate C). Example 6 (8.8 mg) was obtained as an off-white solid. MS calc'd 1095.5 (MH\n3101:Example 6\n3111:From Table 1, it can be seen that Example 6 has excellent pharmacokinetic properties in mouse model, including almost 7 folds of C\n3131:Example 6\n3133:Above result clearly shows that reference compounds (A555) had much higher clearance while Example 6 maintained the low clearance in human hepatocytes stability as"
+  },
+  {
+   "step": 4,
+   "t_s": 18.5,
+   "tool": "bash",
+   "intent": "I’ll check the structure against the patent’s reported mass and calculate the RDKit Crippen logP for the neutral molecule.",
+   "command": "sed -n '2526,2549p' pat.txt; python - <<'PY'\nimport json\nfrom rdkit import Chem\nfrom rdkit.Chem import Crippen,rdMolDescriptors\nm=Chem.MolFromSmiles(json.load(open('pc.json'))['PropertyTable']['Properties'][0]['SMILES']);print(Chem.GetFormalCharge(m),rdMolDescriptors.CalcExactMolWt(m)+1.007276,Crippen.MolLogP(m),format(Crippen.MolLogP(m),'.2f'))\nPY",
+   "returncode": 0,
+   "output_chars": 1297,
+   "output_preview": "Example 6\nN-[(1S)-1-[[(7S,13S)-24-fluoro-(20M)-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluoroethyl) piperazin-1-yl]-3-pyridyl]-17,17-dimethyl-8,14-dioxo-21-(2,2,2-22,26]octacosa-trifluoroethyl)-15-oxa-4-thia-9,21,27,28-tetrazapentacyclo[17.5.2.1\n2,5\n.1\n9,13\n.0\n22,26\n]octacosa-1(25),2,5 (28),19,22 (26),23-hexaen-7-yl]carbamoyl]-2-methyl-propyl]-N-methyl-morpholine-4-carboxamide\nThe title compound was prepared in analogy to the preparation of Example 1 by using morpholine and (7S,13S)-7-amino-24-fluoro-(20M)-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluoroethyl) piperazin-1-yl]-3-pyridyl]-17"
+  },
+  {
+   "step": 5,
+   "t_s": 23.2,
+   "tool": "bash",
+   "intent": "The PubChem entry lacks the patent’s 24-fluoro substituent, so I’ll verify its position from the synthesis before using the structure.",
+   "command": "grep -inE 'fluoro.*indol|fluoro.*bromo.*phenyl|bromo.*fluoro.*phenyl' pat.txt |cut -c1-430|head -50; curl -Ls 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/WO2024017859%2C%20Example%206/property/MolecularFormula,SMILES/JSON' |head -c 1400",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "438:Preparation of methyl(3S)-1-[(2S)-3-[4-[(2M)-2-[5-(4-benzyloxycarbonylpiperazin-1-yl)-2-[(1S)-1-methoxyethyl]-3-pyridyl]-6-fluoro-3-(3-hydroxy-2,2-dimethyl-propyl)-1-(2,2,2-trifluoroethyl) indol-5-yl]thiazol-2-yl]-2-(tert-butoxycarbonylamino)-propanoyl]hexahydropyridazine-3-carboxylate (compound C10)\n440:Preparation of (3S)-1-[(2S)-3-[4-[(2M)-2-[5-(4-benzyloxycarbonylpiperazin-1-yl)-2-[(1S)-1-methoxyethyl]-3-pyridyl]-6-fluoro-3-(3-hydroxy-2,2-dimethyl-propyl)-1-(2,2,2-trifluoroethyl) indol-5-yl]thiazol-2-yl]-2-(tert-butoxycarbonylamino) propanoyl]hexahy-dropyridazine-3-carboxylic acid (com"
+  },
+  {
+   "step": 6,
+   "t_s": 28.5,
+   "tool": "bash",
+   "intent": "I’ll calculate logP with the indole fluorine in its patent-specified position and confirm that the corrected mass matches Example 6.",
+   "command": "python - <<'PY'\nimport json\nfrom rdkit import Chem\nfrom rdkit.Chem import Crippen,rdMolDescriptors as rd\ns=json.load(open('pc.json'))['PropertyTable']['Properties'][0]['SMILES'];assert s.count('C=C7)')==1\nm=Chem.MolFromSmiles(s.replace('C=C7)','C=C7F)'));print(Chem.MolToSmiles(m),rd.CalcMolFormula(m),rd.CalcExactMolWt(m)+1.007276,Crippen.MolLogP(m),format(Crippen.MolLogP(m),'.2f'))\nPY",
+   "returncode": 0,
+   "output_chars": 210,
+   "output_preview": "CO[C@@H](C)c1ncc(N2CCN(CC(F)(F)F)CC2)cc1-c1c2c3cc(c(F)cc3n1CC(F)(F)F)-c1csc(n1)C[C@H](NC(=O)[C@H](C(C)C)N(C)C(=O)N1CCOCC1)C(=O)N1CCC[C@H](N1)C(=O)OCC(C)(C)C2 C51H65F7N10O7S 1095.47193896 6.976900000000008 6.98\n"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "**Compound X is Example 6 of US20250268894A1. Its RDKit Crippen logP is 6.98.** [1](https://patents.google.com/patent/US20250268894A1/en)\n\nExample 6 was the only match among the 16 Table 3 entries with three exact cell-viability $\\mathrm{IC}_{50}$ values. Its G12C, G12D, and G12V values were $0.005$, $0.020$, and $0.002\\ \\mu\\mathrm{M}$, respectively. Both strict criteria hold: G12C/G12V $=2.5>2$ and G12D/G12V $=10<12$. [1](https://patents.google.com/patent/US20250268894A1/en)\n\nThe logP calculation used the patent’s **24-fluoro** structure. The PubChem record indexed as Example 6 omits that fluorine. With it present, the calculated $[M+H]^+$ is $1095.472$, matching the patent’s measured $1095.5$, and RDKit `Crippen.MolLogP` gives **6.9769** before rounding. [1](https://patents.google.com/patent/US20250268894A1/en) [2](https://pubchem.ncbi.nlm.nih.gov/compound/176873888)\n\n## References\n1. US20250268894A1, *Macrocycle compounds for the treatment of cancer*, Table 3 and Example 6 — https://patents.google.com/patent/US20250268894A1/en\n2. PubChem Compound Summary, CID 176873888 — https://pubchem.ncbi.nlm.nih.gov/compound/176873888",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

@@ -1,0 +1,97 @@
+{
+ "task": "DD08",
+ "dataset_task_id": "69b34fde93a696047cbf9c6d",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the chain A coordinates and identify the atoms that correspond to the protonated ligand.",
+   "command": "pwd; ls -la; curl -fsSL https://files.rcsb.org/download/7BUC.cif -o 7BUC.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7BUC.cif').sole_block();print(b.find_value('_struct.title')); print(b.find(['_chem_comp.id','_chem_comp.name']));print(list(map(list,b.find(['_chem_comp.id','_chem_comp.name'])))); print(b.find_value('_exptl_crystal_grow.pH'));s=gemmi.make_structure_from_block(b); print([(c.name,len(c),[(r.name,r.seqid.num) for r in c if r.het_flag!='A' and not r.is_water()]) for c in s[0]]);print('cov', [i for i in open('7BUC.cif') if 'covale' in i][:10]);print('ref',list(map(list,b.find(['_citation.title','_citation.pdbx_database_id_DOI']))));\nPY",
+   "returncode": 0,
+   "output_chars": 1393,
+   "output_preview": "/work/[id]\ntotal 8\ndrwx------ 3 10319 10319   26 Dec 10 04:35 .\ndrwx--x--x 1 root  root  4096 Dec 10 04:35 ..\ndrwx------ 2 10319 10319   10 Dec 10 04:35 .tmp\n'Crystal structure of EHMT2 SET domain in complex with compound 13'\n<gemmi.cif.Table 24 x 2>\n[['ALA', 'ALANINE'], ['ARG', 'ARGININE'], ['ASN', 'ASPARAGINE'], ['ASP', \"'ASPARTIC ACID'\"], ['CYS', 'CYSTEINE'], ['F80', \"'N2-[4-methoxy-3-(2,3,4,7-tetrahydro-1H-azepin-5-yl)phenyl]-N4,6-dimethyl-pyrimidine-2,4-diamine'\"], ['GLN', 'GLUTAMINE'], ['GLU', \"'GLUTAMIC ACID'\"], ['GLY', 'GLYCINE'], ['HIS', 'HISTIDINE'], ["
+  },
+  {
+   "step": 2,
+   "t_s": 13.9,
+   "tool": "bash",
+   "intent": "I’ll list nearby polar atoms, including waters and the cofactor, and check which ligand atoms can donate or accept hydrogen bonds.",
+   "command": "cat > geom.py <<'PY'\nimport gemmi, numpy as np\nfrom scipy.spatial.distance import cdist\nfrom rdkit import Chem\nfrom rdkit.Chem import AllChem\nb=gemmi.cif.read('7BUC.cif').sole_block();s=gemmi.make_structure_from_block(b);s.merge_chain_parts();c=s[0]['A']; l=next(r for r in c if r.name=='F80'); print('res',l,'chain',len(c))\ndef pos(a):return np.array([a.pos.x,a.pos.y,a.pos.z]);\nfor a in l:\n if a.element.name not in ('N','O','S'):continue\n near=sorted([(np.linalg.norm(pos(a)-pos(x)), f'{r.name}{r.seqid}.{x.name}{x.altloc.strip(chr(0))}') for r in c if r.seqid!=l.seqid for x in r if x.element.name in ('N','O','S') and np.linalg.norm(pos(a)-pos(x))<=4.1]);print(a.name,near)\nprint('intra')\nfor i,a in enumerate(l):\n if a.element.name not in ('N','O','S'):continue\n for x in list(l)[i+1:]:\n  if x.element.name in ('N','O','S') and np.linalg.norm(pos(a)-pos(x))<=4.0: print(a.name,x.name, np.linalg.norm(pos(a)-pos(x)))\nprint('resolutions', list(b.find_values('_refine.ls_d_res_high'))); print('alts',[(r.name,r.seqid.num,x.name,x.altloc,x.occ) for r in c for x in r if x.has_altloc()][:80]);print('lig',[(x.name,x.element.name) for x in l]);\nPY\npython geom.py; curl -fsSL https://files.rcsb.org/ligands/download/F80.cif -o F80.cif; head -100 F80.cif | tail -70; python - <<'PY'\nimport prolif, pdbfixer, openmm\nprint(prolif.__version__)\nPY",
+   "returncode": 0,
+   "output_chars": 7043,
+   "output_preview": "res 1506(F80) chain 292\nN1 [(np.float64(2.491437737532289), 'ASP1088.OD1'), (np.float64(3.222535337277157), 'ARG1157.NH2'), (np.float64(3.4844616513889215), 'CYS1098.SG'), (np.float64(3.643036919933697), 'ARG1157.NH1'), (np.float64(3.7664722221197913), 'ASP1088.OD2')]\nN2 [(np.float64(3.1771575346526335), 'ASP1078.OD1'), (np.float64(3.408580496335681), 'ASP1078.N'), (np.float64(3.628155040788636), 'ALA1077.O'), (np.float64(3.932560489045274), 'ARG1157.NH1')]\nN3 [(np.float64(3.3491781081333976), 'ARG1157.NH1')]\nN5 [(np.float64(3.2388595214982705), 'ASP1088.OD2'), (np.float64(3.316963068832695), "
+  },
+  {
+   "step": 3,
+   "t_s": 32.6,
+   "tool": "bash",
+   "intent": "I’ll add hydrogens to the specified ligand and chain A, then measure the angles for contacts within 4 Å.",
+   "command": "cat > prep.py <<'PY'\nimport gemmi, numpy as np\nfrom rdkit import Chem\nfrom rdkit.Chem import AllChem\nb=gemmi.cif.read('7BUC.cif').sole_block();s=gemmi.make_structure_from_block(b);s.merge_chain_parts();del s[0]['B'];c=s[0]['A'];l=next(r for r in c if r.name=='F80');\nlt=s.clone();lt.remove_waters(); cc=lt[0]['A'];\nfor k in range(len(cc)-1,-1,-1):\n if cc[k].name!='F80':del cc[k]\nlt.write_pdb('lig.pdb');sm='CC1=CC(NC)=NC(NC2=CC=C(OC)C(C3=CC[NH2+]CCC3)=C2)=[NH+]1'; m=AllChem.AssignBondOrdersFromTemplate(Chem.MolFromSmiles(sm),Chem.MolFromPDBFile('lig.pdb')); print('mapped smiles',Chem.MolToSmiles(m));m=Chem.AddHs(m,addCoords=True,addResidueInfo=True);Chem.MolToPDBFile(m,'ligH.pdb');Chem.MolToMolFile(m,'ligH.mol');print('prot',[(a.GetPDBResidueInfo().GetName(),a.GetFormalCharge(),str(a.GetHybridization()),[x.GetIdx() for x in a.GetNeighbors() if x.GetSymbol()=='H']) for a in m.GetAtoms() if a.GetSymbol() in ('N','O')]);\nprint('Cys1098',[(a.name,np.round(a.pos.tolist(),3)) for a in next(r for r in c if r.seqid.num==1098)]);print('metal/hbond link',list(map(list,b.find(['_struct_conn.conn_type_id','_struct_conn.ptnr1_auth_asym_id','_struct_conn.ptnr1_auth_seq_id','_struct_conn.ptnr1_label_atom_id','_struct_conn.ptnr2_auth_asym_id','_struct_conn.ptnr2_auth_seq_id','_struct_conn.ptnr2_label_atom_id']))));\nfor k in range(len(c)-1,-1,-1):\n if c[k].het_flag!='A':del c[k]\ns.write_pdb('prot.pdb');\nPY\npython prep.py\ncat > addh.py <<'PY'\nfrom pdbfixer import PDBFixer\nfrom openmm.app import PDBFile\nimport random\nfrom openmm import Platform\nrandom.seed(27)\nf=PDBFixer(filename='prot.pdb', platform=Platform.getPlatformByName('CPU'));f.findMissingResidues(); f.missingResidues={};f.findMissingAtoms();print('missing',[(r.id,[a.name for a in v]) for r,v in f.missingAtoms.items()]);f.addMissingAtoms();f.addMissingHydrogens(7);PDBFile.writeFile(f.topology,f.positions,open('protH.pdb','w'),keepIds=True)\nPY\nOPENMM_CPU_THREADS=2 python addh.py",
+   "returncode": 0,
+   "output_chars": 2931,
+   "output_preview": "mapped smiles CNc1cc(C)[nH+]c(Nc2ccc(OC)c(C3=CC[NH2+]CCC3)c2)n1\nprot [(' N1 ', 1, 'SP2', [28]), (' N2 ', 0, 'SP2', [30]), (' N3 ', 0, 'SP2', []), (' N5 ', 0, 'SP2', [34]), (' O1 ', 0, 'SP2', []), (' N4 ', 1, 'SP3', [44, 45])]\nCys1098 [('N', array([13.632, 16.845, 22.039])), ('CA', array([12.655, 15.81 , 22.332])), ('C', array([12.443, 14.914, 21.117])), ('O', array([12.671, 15.323, 19.98 ])), ('CB', array([11.297, 16.424, 22.644])), ('SG', array([11.101, 16.923, 24.372]))]\nmetal/hbond link [['disulf', 'A', '923', 'SG', 'A', '946', 'SG'], ['disulf', 'B', '923', 'SG', 'B', '946', 'SG'], ['metalc"
+  },
+  {
+   "step": 4,
+   "t_s": 50.5,
+   "tool": "bash",
+   "intent": "I’ll check which contacts pass the angle cutoff and count each salt bridge once per charged-group pair.",
+   "command": "python - <<'PY'\nimport prolif as p,inspect\nprint(inspect.signature(p.interactions.HBDonor));print(inspect.getsource(p.interactions.HBAcceptor));print(inspect.getsource(p.interactions.Cationic));print(inspect.signature(p.Fingerprint.generate))\nPY\ncat > angles.py <<'PY'\nfrom rdkit import Chem\nimport numpy as np\nfrom scipy.spatial.distance import cdist\nimport prolif as plf\nm=Chem.MolFromPDBFile('ligH.pdb',removeHs=False); p=Chem.MolFromPDBFile('protH.pdb',removeHs=False);print('mol',Chem.MolToSmiles(Chem.RemoveHs(m)));ml=plf.Molecule.from_rdkit(m);pr=plf.Molecule.from_rdkit(p)\npar={k:{'distance':4.,'DHA_angle':(100,180)} for k in ('HBDonor','HBAcceptor')};par.update({k:{'distance':4.} for k in ('Anionic','Cationic')}); fp=plf.Fingerprint(list(par),parameters=par,count=True)\ndef run():\n d=fp.generate(ml,pr,metadata=True);print('prolif D-A:',[(str(k),{name:[(a['distance'],a.get('DHA_angle'),a['parent_indices']) for a in ds] for name,ds in v.items()}) for k,v in d.items()]);\nrun()\n\ndef desc(a):\n i=a.GetPDBResidueInfo();return i.GetResidueName()+str(i.GetResidueNumber())+'.'+i.GetName().strip()\ndef pos(a):return np.array(a.GetOwningMol().GetConformer().GetAtomPosition(a.GetIdx()))\ndef ang(d,h,a):\n u=d-h;v=a-h;return np.degrees(np.arccos(np.clip((u@v)/np.linalg.norm(u)/np.linalg.norm(v),-1,1)))\nfor r1,r2,t in [(m,p,'inter Ldon'),(p,m,'inter Pdon'),(m,m,'intra')]:\n print(t)\n for d in r1.GetAtoms():\n  if d.GetSymbol() not in ('N','O','S'):continue\n  hx=[h for h in d.GetNeighbors() if h.GetAtomicNum()==1];\n  if not hx: continue\n  for a in r2.GetAtoms():\n   if a.GetSymbol() not in ('N','O','S') or a.GetFormalCharge()>0:continue\n   dist=np.linalg.norm(pos(d)-pos(a));\n   if dist>4. or dist==0:continue\n   if r1 is p and a.GetPDBResidueInfo().GetName().strip()=='N1':continue\n   print(desc(d),desc(a), 'dist',round(dist,3),'angles',[round(ang(pos(d),pos(h),pos(a)),2) for h in hx]);\nPY\npython angles.py",
+   "returncode": 1,
+   "output_chars": 4551,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/MDAnalysis/topology/tables.py:52: DeprecationWarning: Deprecated in version 2.8.0\nMDAnalysis.topology.tables has been moved to MDAnalysis.guesser.tables. This import point will be removed in MDAnalysis version 3.0.0\n  warnings.warn(wmsg, category=DeprecationWarning)\n(acceptor: str = '[$([N&!$([NX3]-*=[O,N,P,S])&!$([ND2v3^2+0;H1,r5]-[CD4v4H1^3]-[CD2^2+0]=O)&!$([NX3]-[a])&!$([Nv4+1])&!$(N=C(-[C,N])-N)]),$([n+0&!X3&!$([n&r5]:[n+&r5])]),$([O&!$([OX2](C)C=O)&!$(O(~a)~a)&!$(O=N-*)&!$([O-]-N=O)]),$([o+0]),$([F&$(F-[#6])&!$(F-[#6][F,Cl,Br,I])])]', donor: str = '"
+  },
+  {
+   "step": 5,
+   "t_s": 63.0,
+   "tool": "bash",
+   "intent": "I’ll verify the donor geometries in the binding site, particularly the planar arginine nitrogens.",
+   "command": "python - <<'PY'\nimport gemmi\ns=gemmi.read_structure('protH.pdb'); s.merge_chain_parts();c=s[0][0]\nfor i in range(len(c)-1,-1,-1):\n if c[i].seqid.num not in {*range(1073,1101),*range(1154,1161)}:del c[i]\ns.write_pdb('siteH.pdb');\nPY\nsed -i \"s/'protH.pdb'/'siteH.pdb'/\" angles.py\npython angles.py",
+   "args": {
+    "}": ""
+   },
+   "returncode": 1,
+   "output_chars": 1212,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/MDAnalysis/topology/tables.py:52: DeprecationWarning: Deprecated in version 2.8.0\nMDAnalysis.topology.tables has been moved to MDAnalysis.guesser.tables. This import point will be removed in MDAnalysis version 3.0.0\n  warnings.warn(wmsg, category=DeprecationWarning)\n[04:36:21] Explicit valence for atom # 281 C, 5, is greater than permitted\nmol CNc1cc(C)[nH+]c(Nc2ccc(OC)c(C3=CC[NH2+]CCC3)c2)n1\nTraceback (most recent call last):\n  File \"/work/[id]/angles.py\", line 5, in <module>\n    m=Chem.MolFromPDBFile('ligH.pdb',removeHs="
+  },
+  {
+   "step": 6,
+   "t_s": 74.6,
+   "tool": "bash",
+   "intent": "I’ll use the protein’s standard residue connectivity to distinguish genuine hydrogen bonds from nearby atoms.",
+   "command": "cat > topology.py <<'PY'\nfrom openmm.app import PDBFile\nfrom rdkit import Chem\nfrom collections import defaultdict\nfn='siteH.pdb';f=PDBFile(fn); bonds=defaultdict(list)\nfor a,b in f.topology.bonds(): bonds[int(a.id)].append(int(b.id))\nblock=''.join(s for s in open(fn) if s.startswith(('ATOM','HETATM','TER')))\nfor a,bs in bonds.items():block+='CONECT'+''.join(f'{int(x):5d}' for x in (a,*bs))+'\\n'\nopen('siteConnect.pdb','w').write(block+'END\\n');m=Chem.MolFromPDBBlock(block,removeHs=False,proximityBonding=False);print('ok?',m is not None)\nPY\npython topology.py; sed -i \"s/Chem.MolFromPDBFile('siteH.pdb',removeHs=False)/Chem.MolFromPDBFile('siteConnect.pdb',removeHs=False,proximityBonding=False)/\" angles.py; python angles.py",
+   "returncode": 0,
+   "output_chars": 2595,
+   "output_preview": "ok? True\n/usr/local/lib/python3.12/site-packages/MDAnalysis/topology/tables.py:52: DeprecationWarning: Deprecated in version 2.8.0\nMDAnalysis.topology.tables has been moved to MDAnalysis.guesser.tables. This import point will be removed in MDAnalysis version 3.0.0\n  warnings.warn(wmsg, category=DeprecationWarning)\nmol CNc1cc(C)[nH+]c(Nc2ccc(OC)c(C3=CC[NH2+]CCC3)c2)n1\nprolif D-A: [('(ResidueId(F80, 1506, A), ResidueId(ASP, 1088, A))', {'HBDonor': [(3.316963068832695, 132.63269090543898, {'ligand': (9, 34), 'protein': (230,)}), (3.2388595214982705, 155.78234960245365, {'ligand': (9, 34), 'protei"
+  },
+  {
+   "step": 7,
+   "t_s": 88.8,
+   "tool": "bash",
+   "intent": "I’ll recalculate the arginine hydrogen positions in the guanidinium plane and test the resulting angles against 100°.",
+   "command": "cat > planar.py <<'PY'\nfrom rdkit import Chem\nimport numpy as np\nimport gemmi\nfrom math import cos,sin,pi\ns=gemmi.read_structure('7BUC.cif'); s.merge_chain_parts(); c=s[0]['A'];r=next(i for i in c if i.seqid.num==1157);l=next(i for i in c if i.name=='F80');xyz=lambda r,n:np.array(r.find_atom(n,'*').pos.tolist()); unit=lambda x:x/np.linalg.norm(x);norm=lambda a,b:np.linalg.norm(a-b)\ndef angle(d,h,a):return np.degrees(np.arccos(np.clip(unit(d-h)@unit(a-h),-1,1)))\ncz=xyz(r,'CZ');ne=xyz(r,'NE');t1=xyz(r,'NH1');t2=xyz(r,'NH2'); plane=unit(np.cross(t1-cz,t2-cz));\nfor n,pt in [('NH1',t1),('NH2',t2),('NE',ne)]:\n v=unit(cz-pt);perp=unit(np.cross(plane,v));Hs=[pt+1.01*(-.5*v+sign*np.sqrt(3)/2*perp) for sign in (1,-1)] if n!='NE' else [pt-1.01*unit(v+unit(xyz(r,'CD')-pt))];\n for a in ['N1','N2','N3','N5']:\n  b=xyz(l,a)\n  if norm(pt,b)<=4:print(n,a,norm(pt,b),[round(angle(pt,h,b),3) for h in Hs], 'outofplane',round(abs((b-pt)@plane),3))\nPY\npython planar.py; grep -E 'NH1|NH2|CZ ' siteH.pdb | tail -20; grep 'ASP A1078\\|ALA A1077' siteH.pdb | head -30",
+   "returncode": 0,
+   "output_chars": 3066,
+   "output_preview": "NH1 N1 3.643036919933697 [np.float64(46.745), np.float64(85.728)] outofplane 3.093\nNH1 N2 3.932560489045274 [np.float64(94.259), np.float64(95.742)] outofplane 2.89\nNH1 N3 3.3491781081333976 [np.float64(79.32), np.float64(73.124)] outofplane 3.32\nNH2 N1 3.222535337277157 [np.float64(85.145), np.float64(59.621)] outofplane 3.093\nNE N5 3.7993531028321117 [np.float64(68.763)] outofplane 3.747\nATOM    104  CZ  ARG A1080       5.567  17.720  16.208  1.00  0.00           C  \nATOM    105  NH1 ARG A1080       5.561  16.434  16.512  1.00  0.00           N  \nATOM    108  NH2 ARG A1080       6.069  18.11"
+  },
+  {
+   "step": 8,
+   "t_s": 106.1,
+   "tool": "bash",
+   "intent": "I’ll tally the qualifying hydrogen bonds and salt bridges, including any contacts within the ligand itself.",
+   "command": "cat > tally.py <<'PY'\nfrom rdkit import Chem\nimport numpy as np,gemmi\nfrom scipy.spatial.distance import euclidean\ns=gemmi.read_structure('7BUC.cif');s.merge_chain_parts();c=s[0]['A'];m=Chem.MolFromPDBFile('ligH.pdb',removeHs=False);lp={a.GetPDBResidueInfo().GetName().strip():a for a in m.GetAtoms()};xyz=lambda a:np.array(m.GetConformer().GetAtomPosition(a.GetIdx()));unit=lambda x:x/np.linalg.norm(x);angle=lambda d,h,a:np.rad2deg(np.arccos(np.clip(unit(d-h)@unit(a-h),-1,1)));P=lambda a:np.array(a.pos.tolist());hb=[];sb=set();inside=[]\nfor n in ('N1','N2','N5','N4'):\n d=lp[n];pd=xyz(d);hcoords=[xyz(h) for h in d.GetNeighbors() if h.GetAtomicNum()==1];\n if n!='N4':hcoords=[pd-1.01*unit(sum(unit(xyz(v)-pd) for v in d.GetNeighbors() if v.GetAtomicNum()>1))]\n for i,h in enumerate(hcoords):\n  for r in c:\n   if r.name=='F80':continue\n   for a in r:\n    if a.element.name not in ('O','S'):continue\n    pa=P(a);dist=euclidean(pa,pd)\n    if dist<=4:\n     if angle(pd,h,pa)>100: hb.append((n,i,r.name,r.seqid.num,a.name,dist,angle(pd,h,pa)))\n     if d.GetFormalCharge()>0 and ((r.name=='ASP' and a.name in ('OD1','OD2')) or (r.name=='GLU' and a.name in ('OE1','OE2'))):sb.add((n,r.seqid.num))\n  for ac in ('N3','O1','N2','N5'):\n   if n==ac:continue\n   pa=xyz(lp[ac]);dist=euclidean(pd,pa)\n   if dist<=4 and angle(pd,h,pa)>100:inside.append((n,i,ac))\n# Check remaining nearby donor (Asp backbone) in its peptide plane, even allowing the exocyclic ligand amine as acceptor.\nrr={r.seqid.num:r for r in c}; xyzr=lambda i,n:P(rr[i].find_atom(n,'*'));d=xyzr(1078,'N'); h=d-1.01*unit(unit(xyzr(1078,'CA')-d)+unit(xyzr(1077,'C')-d));print('D1078 backbone H -> ligand N2 angle',angle(d,h,xyz(lp['N2'])));print('H bonds',hb);print('salt bridges',sb);print('intramolecular',inside);print('total',sum(map(len,(hb,sb,inside))))\nPY\npython tally.py",
+   "returncode": 0,
+   "output_chars": 683,
+   "output_preview": "D1078 backbone H -> ligand N2 angle 56.96753102990274\nH bonds [('N1', 0, 'ASP', 1088, 'OD1', np.float64(2.491437737532289), np.float64(160.35527115953502)), ('N1', 0, 'ASP', 1088, 'OD2', np.float64(3.7664722221197913), np.float64(139.96304348946333)), ('N2', 0, 'ASP', 1078, 'OD1', np.float64(3.1771575346526335), np.float64(137.62107807012399)), ('N5', 0, 'ASP', 1088, 'OD1', np.float64(3.316963068832695), np.float64(132.94533398567125)), ('N5', 0, 'ASP', 1088, 'OD2', np.float64(3.2388595214982705), np.float64(155.99897920362113)), ('N4', 1, 'LEU', 1086, 'O', np.float64(2.8179192678286573), np.f"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "7",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

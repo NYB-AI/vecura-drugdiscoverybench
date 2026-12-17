@@ -1,0 +1,64 @@
+{
+ "task": "DD79",
+ "dataset_task_id": "6a1d2459970e88cd7cd5b551",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which ChEMBL 37 targets belong to H37Rv, then match their transporter annotations to reviewed UniProt records.",
+   "command": "cat /srv/shared/MANIFEST.tsv | head -100; ls /vecura/docs/apis | grep -E 'chembl|uniprot'",
+   "returncode": 0,
+   "output_chars": 96,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 5.2,
+   "tool": "bash",
+   "intent": "I’ll retrieve the ChEMBL target records for taxon 83332 and check which database release the service is reporting.",
+   "command": "python - <<'PY'\nimport requests as r\nu='https://www.ebi.ac.uk/chembl/api/data/'\nfor p in ['status.json','target.json?tax_id=83332&limit=1000']:\n a=r.get(u+p); print(a.status_code,a.text[:600]); open('status' if p.startswith('status') else 'targets','w').write(a.text)\nPY",
+   "returncode": 0,
+   "output_chars": 822,
+   "output_preview": "200 {\"activities\": 24527044, \"chembl_db_version\": \"ChEMBL_37\", \"chembl_release_date\": \"2026-05-01\", \"compound_records\": 3824604, \"disinct_compounds\": 2921148, \"publications\": 101100, \"status\": \"UP\", \"targets\": 18552}\n200 {\"page_meta\": {\"limit\": 1000, \"next\": null, \"offset\": 0, \"previous\": null, \"total_count\": 47}, \"targets\": [{\"cross_references\": [], \"organism\": \"Mycobacterium tuberculosis H37Rv\", \"pref_name\": \"Mycobacterium tuberculosis H37Rv\", \"species_group_flag\": false, \"target_chembl_id\": \"CHEMBL2111188\", \"target_components\": [], \"target_type\": \"ORGANISM\", \"tax_id\": 83332}, {\"cross_refere"
+  },
+  {
+   "step": 3,
+   "t_s": 13.4,
+   "tool": "bash",
+   "intent": "I’ll compare the strain-level records with species-level targets, since ChEMBL can list H37Rv proteins under the species name.",
+   "command": "python - <<'PY'\nimport requests as r,json\nfor t in json.load(open('targets'))['targets']:print(t['target_chembl_id'],t['pref_name'],[c['accession'] for c in t['target_components']])\nj=r.get('https://www.ebi.ac.uk/chembl/api/data/target.json',params={'tax_id':1773,'limit':1000}).json();json.dump(j,open('spt','w'));print(j['page_meta']);\nfor t in j['targets']:\n if any(x in t['pref_name'].lower() for x in ['transport','atp','transloc','abc','export','secretion']):print(t['target_chembl_id'],t['pref_name'],[c['accession'] for c in t['target_components']])\nPY",
+   "returncode": 0,
+   "output_chars": 3146,
+   "output_preview": "CHEMBL2111188 Mycobacterium tuberculosis H37Rv []\nCHEMBL2176861 Monoacylglycerol lipase ['O07427']\nCHEMBL3112377 Alpha-1,4-glucan:maltose-1-phosphate maltosyltransferase ['P9WQ17']\nCHEMBL3137292 Inorganic pyrophosphatase ['P9WI55']\nCHEMBL3217377 2-C-methyl-D-erythritol 2,4-cyclodiphosphate synthase ['P9WKG5']\nCHEMBL3430898 DNA gyrase subunit A/DNA gyrase subunit B ['P9WG45', 'P9WG47']\nCHEMBL3611962 Biotin--[acetyl-CoA-carboxylase] ligase ['I6YFP0']\nCHEMBL3708053 Aminoglycoside 2'-N-acetyltransferase ['P9WQG9']\nCHEMBL3804751 Decaprenylphosphoryl-beta-D-ribose oxidase ['P9WJF1']\nCHEMBL3879861 Mu"
+  },
+  {
+   "step": 4,
+   "t_s": 23.1,
+   "tool": "bash",
+   "intent": "I’ll check the candidate accessions against UniProt’s release history and look for additional transporter records filed under alternate strain labels.",
+   "command": "python - <<'PY'\nimport requests as r,json\nfor p in ['https://rest.uniprot.org/unisave/O53645?format=json','https://www.ebi.ac.uk/chembl/api/data/target.json?organism__icontains=tuberculosis&limit=1000']:\n a=r.get(p);print(a.status_code,a.text[:500]);open('history' if 'unisave' in p else 'alltb','w').write(a.text)\nPY\npython - <<'PY'\nimport json\nfor t in json.load(open('alltb'))['targets']:\n if any(x in t['pref_name'].lower() for x in ['transport','atp','transloc','abc','export','secretion','mmp','synthase subunit','efflux']):print(t['tax_id'],t['target_chembl_id'],t['pref_name'],[c['accession'] for c in t['target_components']]);\nprint(json.load(open('history'))['results'][:4]);\nPY",
+   "returncode": 0,
+   "output_chars": 2504,
+   "output_preview": "200 {\"results\":[{\"accession\":\"O53645\",\"database\":\"Swiss-Prot\",\"entryVersion\":169,\"firstRelease\":\"2026_04/2026_04\",\"firstReleaseDate\":\"04-Nov-2026\",\"lastRelease\":\"2026_04/2026_04\",\"lastReleaseDate\":\"04-Nov-2026\",\"name\":\"MDREP_MYCTU\",\"sequenceVersion\":1},{\"accession\":\"O53645\",\"database\":\"Swiss-Prot\",\"entryVersion\":168,\"firstRelease\":\"2026_03/2026_03\",\"firstReleaseDate\":\"02-Sep-2026\",\"lastRelease\":\"2026_03/2026_03\",\"lastReleaseDate\":\"02-Sep-2026\",\"name\":\"MDREP_MYCTU\",\"sequenceVersion\":1},{\"accession\":\"\n200 {\"page_meta\": {\"limit\": 1000, \"next\": null, \"offset\": 0, \"previous\": null, \"total_count\": 1"
+  },
+  {
+   "step": 5,
+   "t_s": 29.7,
+   "tool": "bash",
+   "intent": "I’ll verify the canonical accession and residue count directly in the archived 2026_01 Swiss-Prot entry.",
+   "command": "curl -s 'https://rest.uniprot.org/unisave/O53645?format=txt&versions=166' | grep -E '^(ID|AC|OS|SQ|DE)' | head -20",
+   "returncode": 0,
+   "output_chars": 334,
+   "output_preview": "ID   MDREP_MYCTU             Reviewed;        1194 AA.\nAC   O53645; I6Y740; L0T5S9;\nDE   RecName: Full=Multidrug efflux ATP-binding/permease protein Rv0194 {ECO:0000305};\nDE            EC=7.6.2.- {ECO:0000305};\nOS   Mycobacterium tuberculosis (strain ATCC 25618 / H37Rv).\nSQ   SEQUENCE   1194 AA;  129251 MW;  079950FB1BEB581E CRC64;\n"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "| ChEMBL ID (parent) | Canonical UniProt ID | Length (aa) |\n|---|---|---:|\n| CHEMBL3879861 | O53645 | 1194 |",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

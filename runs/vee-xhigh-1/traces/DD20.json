@@ -1,0 +1,114 @@
+{
+ "task": "DD20",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f5",
+ "capability": "sar_affinity",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how inhibitor A binds in chain A of 6KPS, focusing on the groups changed in B, C and D.",
+   "command": "cat /vecura/docs/apis/kb-cocrystal-analogs.md; python - <<'PY'\nimport requests\nr=requests.get('https://files.rcsb.org/download/6KPS.cif'); print(r.status_code);open('6kps.cif','wb').write(r.content)\nPY\ngrep -Ei '_struct.title|pdbx_database_id_(PubMed|DOI)|covale|_citation.title|indoleamine' 6kps.cif | head -35; vecura help struct",
+   "returncode": 0,
+   "output_chars": 608,
+   "output_preview": "[platform documentation omitted: kb-cocrystal-analogs.md; platform tool help omitted: struct]\n200\n_citation.title                     \n'Unique Sulfur-Aromatic Interactions Contribute to the Binding of Potent Imidazothiazole Indoleamine 2,3-Dioxygenase Inhibitors.' \n_citation.pdbx_database_id_DOI      10.1021/acs.jmedchem.9b01549 \n_citation.pdbx_database_id_PubMed   31961685 \n1 polymer     man 'Indoleamine 2,3-dioxygenase 1'                                                             45384.211 2  \n_entity_name_com.name        'IDO-1,Indoleamine-pyrrole 2,3-dioxygenase' \n_struct.title                        'Crystal structure of indoleamine 2,3-dioxygenagse 1 (IDO1) in complex with compo"
+  },
+  {
+   "step": 2,
+   "t_s": 7.2,
+   "tool": "bash",
+   "intent": "I’ll identify compound 36 in the coordinates and check the paper for measurements on these exact analogs.",
+   "command": "grep -A37 '^_chem_comp.id' 6kps.cif | head -34; cat /vecura/docs/apis/kb-fulltext.md | head -100; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://pubmed.ncbi.nlm.nih.gov/31961685/'\nr=requests.get(u); print(r.status_code);s=BeautifulSoup(r.content,'html.parser'); print(s.select_one('#abstract').get_text(strip=True,separator=' ')); print([a.get('href') for a in s.select('.full-text-links a')]);\nPY",
+   "returncode": 1,
+   "output_chars": 2375,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n_chem_comp.id \n_chem_comp.type \n_chem_comp.mon_nstd_flag \n_chem_comp.name \n_chem_comp.pdbx_synonyms \n_chem_comp.formula \n_chem_comp.formula_weight \nALA 'L-peptide linking' y ALANINE                                                                                     ?    \n'C3 H7 N O2'       89.093  \nARG 'L-peptide linking' y ARGININE                                                                                    ?    \n'C6 H15 N4 O2 1'   175.209 \nASN 'L-peptide linking' y ASPARAGINE                                                                                  ?    \n'C4 H8 N2 O3'      132.1"
+  },
+  {
+   "step": 3,
+   "t_s": 18.9,
+   "tool": "bash",
+   "intent": "I’ll compare which contacts each analog keeps and whether its changed groups fit in the observed pocket.",
+   "command": "cat > measure.py <<'PY'\nfrom vecura import struct\nfrom rdkit import Chem\nimport json\ns={'A':'N#CC(C=C1)=CC=C1NC(NCC2=CN=C3N2C(C#CC4CC4)=CS3)=O','B':'N#CC(C=C1)=CC=C1NC(NCC2=CN=C3N2C(C#CC4CC4)=CS3)=C','C':'N#CC(C=C1)=CC=C1OC(NCC2=CN=C3N2C(C#CC4CC4)=CS3)=C','D':'N#CC(C=C1)=CC=C1NC(NCC2=CN=C3N2C(C#CC4=CC=CS4)=CS3)=O'}\nfor k,v in s.items(): print(k,Chem.MolToInchiKey(Chem.MolFromSmiles(v)),Chem.MolToSmiles(Chem.MolFromSmiles(v)))\nx=struct.pocket('6KPS',ccd='DU6',chain='A'); print('pocket',x); open('pocket.json','w').write(json.dumps(x));\nx=struct.place('6KPS',s,ccd='DU6',chain='A'); open('place.json','w').write(json.dumps(x));print('placed',x)\nPY\npython measure.py > placed.txt; cut -c1-10050 placed.txt | head -7",
+   "returncode": 0,
+   "output_chars": 6469,
+   "output_preview": "A JCNMORLJVKCDDB-UHFFFAOYSA-N N#Cc1ccc(NC(=O)NCc2cnc3scc(C#CC4CC4)n23)cc1\nB CCDPBCZHAFKRJR-UHFFFAOYSA-N C=C(NCc1cnc2scc(C#CC3CC3)n12)Nc1ccc(C#N)cc1\nC MKGONQLAPNXUPF-UHFFFAOYSA-N C=C(NCc1cnc2scc(C#CC3CC3)n12)Oc1ccc(C#N)cc1\nD JRGLVDDUAFSJJS-UHFFFAOYSA-N N#Cc1ccc(NC(=O)NCc2cnc3scc(C#Cc4cccs4)n23)cc1\npocket {'pdb_id': '6KPS', 'ligand': 'DU6', 'chain': 'A', 'seq': 502, 'ligand_heavy_atoms': 26, 'other_bound_components': [{'ccd': 'DU6', 'chain': 'B', 'heavy_atoms': 26}, {'ccd': 'HEM', 'chain': 'A', 'heavy_atoms': 43}, {'ccd': 'HEM', 'chain': 'B', 'heavy_atoms': 43}], 'chosen_because': 'you asked for"
+  },
+  {
+   "step": 4,
+   "t_s": 18.9,
+   "tool": "bash",
+   "intent": "I’ll check the primary citation and look for IDO1 assay records from the same series.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures\nurls={'citation':'https://data.rcsb.org/rest/v1/core/pubmed/6KPS','document':'https://www.ebi.ac.uk/chembl/api/data/document.json?pubmed_id=31961685','locations':'https://api.openalex.org/works/doi:10.1021/acs.jmedchem.9b01549','text':'https://acs.figshare.com/articles/journal_contribution/Supplementary_material_for_Unique_Sulfur-Aromatic_Interactions_Contribute_to_the_Binding_of_Potent_Imidazothiazole_Indoleamine_2_3_Dioxygenase_Inhibitors/11585727'}\ndef get(kv):\n k,u=kv; r=requests.get(u,timeout=25);print(k,r.status_code, (r.json().get('best_oa_location') if k=='locations' and r.ok else r.text[:3800]) if k!='text' else r.url);open(k+'.raw','wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor() as ex: list(ex.map(get,urls.items()))\nPY",
+   "returncode": 1,
+   "output_chars": 8618,
+   "output_preview": "citation 200 {\"rcsb_id\":\"31961685\",\"rcsb_pubmed_container_identifiers\":{\"pubmed_id\":31961685},\"rcsb_pubmed_doi\":\"10.1021/acs.jmedchem.9b01549\",\"rcsb_pubmed_abstract_text\":\"Indoleamine 2,3-dioxygenase (IDO1) inhibitors are speculated to be useful in cancer immunotherapy, but a phase III clinical trial of the most advanced IDO1 inhibitor, epacadostat, did not meet its primary end point and was abandoned. In previous work, we identified the novel IDO1 inhibitor  <i>N </i>-(4-chlorophenyl)-2-((5-phenylthiazolo[2,3- <i>c </i>][1,2,4]triazol-3-yl)thio)acetamide  <b>1 </b> through high-throughput scr"
+  },
+  {
+   "step": 5,
+   "t_s": 63.6,
+   "tool": "bash",
+   "intent": "I’ll check which chain A atoms face the urea and the cyclopropyl ring, so the comparison uses the contacts at the sites that actually change.",
+   "command": "python - <<'PY'\nimport gemmi, numpy as np\ns=gemmi.read_structure('6kps.cif'); ch=s[0]['A']; r=next(r for r in ch if r.name=='DU6'); ats=[(rr,a) for rr in ch if rr.name!='DU6' for a in rr];\nfor a in r:\n pairs=sorted(((a.pos.dist(b.pos),f'{rr.name}{rr.seqid.num}:{b.name}:{b.altloc}') for rr,b in ats),key=lambda x:x[0]); near=', '.join('%s %.2f'%(nam,dist) for dist,nam in pairs[:5]); print(a.name,list(a.pos),near.replace('\\x00',''))\nPY\ncat /srv/shared/MANIFEST.tsv | head -50; vecura help chembl | grep -A6 'molecules('",
+   "returncode": 0,
+   "output_chars": 3474,
+   "output_preview": "[platform tool help omitted]"
+  },
+  {
+   "step": 6,
+   "t_s": 63.6,
+   "tool": "bash",
+   "intent": "I’ll look for exact compound records to distinguish measured potencies from predictions based on the crystal structure.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures\nkeys='JCNMORLJVKCDDB-UHFFFAOYSA-N,CCDPBCZHAFKRJR-UHFFFAOYSA-N,MKGONQLAPNXUPF-UHFFFAOYSA-N,JRGLVDDUAFSJJS-UHFFFAOYSA-N';urls={'exact':'https://www.ebi.ac.uk/chembl/api/data/molecule.json?molecule_structures__standard_inchi_key__in='+keys+'&only=molecule_chembl_id,molecule_structures','doc':'https://www.ebi.ac.uk/chembl/api/data/document.json?doi=10.1021%2Facs.jmedchem.9b01549','paper':'https://pubs.acs.org/doi/10.1021/acs.jmedchem.9b01549','si':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facs.jmedchem.9b01549','binding':'https://www.bindingdb.org/rwd/jsp/dbsearch/PrimarySearch_pubmed.jsp?pubmed=31961685'}\ndef get(kv):\n k,u=kv\n try:\n  r=requests.get(u,timeout=18);print(k,r.status_code,len(r.content),r.text[:2200] if k in ['exact','doc','si'] else r.url);open(k+'.dat','wb').write(r.content)\n except Exception as e: print(k, str(e)[:100])\nwith concurrent.futures.ThreadPoolExecutor() as exe:list(exe.map(get,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 4345,
+   "output_preview": "paper 403 5153 https://pubs.acs.org/doi/10.1021/acs.jmedchem.9b01549\nsi 200 2548 [{\"id\": 11830974, \"title\": \"Unique Sulfur\\u2013Aromatic\\nInteractions Contribute\\nto the Binding of Potent Imidazothiazole Indoleamine 2,3-Dioxygenase\\nInhibitors\", \"doi\": \"10.1021/acs.jmedchem.9b01549.s002\", \"handle\": \"\", \"url\": \"https://api.figshare.com/v2/articles/11830974\", \"published_date\": \"2020-02-10T15:34:38Z\", \"thumb\": \"\", \"defined_type\": 3, \"defined_type_name\": \"dataset\", \"group_id\": 2529, \"url_private_api\": \"https://api.figshare.com/v2/account/articles/11830974\", \"url_public_api\": \"https://api.figshare."
+  },
+  {
+   "step": 7,
+   "t_s": 105.4,
+   "tool": "bash",
+   "intent": "I’ll check the published activity table for the four structures, using exact matches rather than potencies from related compounds.",
+   "command": "python - <<'PY'\nimport requests\nu='https://www.ebi.ac.uk/chembl/api/data/activity.json'; q=dict(document_chembl_id='CHEMBL4376890',limit=1000,only='molecule_chembl_id,canonical_smiles,standard_value,standard_units,standard_relation,standard_type,assay_description,target_chembl_id');\ntry:\n r=requests.get(u,params=q, timeout=15);print(r.status_code,len(r.content)); x=r.json(); open('activities.json','wb').write(r.content)\n from rdkit import Chem\n from rdkit.Chem import rdFingerprintGenerator,DataStructs\n ref=Chem.MolFromSmiles('N#Cc1ccc(NC(=O)NCc2cnc3scc(C#CC4CC4)n23)cc1'); fp=rdFingerprintGenerator.GetMorganGenerator(radius=2,fpSize=2048); d={}\n for a in x['activities']:\n  m=Chem.MolFromSmiles(a['canonical_smiles']);key=Chem.MolToInchiKey(m);d.setdefault(key,[DataStructs.TanimotoSimilarity(fp.GetFingerprint(m),fp.GetFingerprint(ref)),Chem.MolToSmiles(m),set()])[2].add(str((a['standard_type'],a['standard_relation'],a['standard_value'],a['standard_units'],a['target_chembl_id'])))\n for k in sorted(d,key=lambda k:-d[k][0])[:15]:print(k,d[k]);\nexcept Exception as e:print(e)\nPY",
+   "returncode": 0,
+   "output_chars": 52,
+   "output_preview": "500 19606\nExpecting value: line 1 column 1 (char 0)\n"
+  },
+  {
+   "step": 8,
+   "t_s": 105.4,
+   "tool": "bash",
+   "intent": "I’ll test whether rotating D’s thiophene can relieve its close contact without moving the heme-binding core.",
+   "command": "cat > poses.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import AllChem\nfrom rdkit.Geometry import Point3D\nimport requests,gemmi,numpy as np\nfrom scipy.spatial.distance import cdist\nfrom scipy.spatial.transform import Rotation as R\ns=gemmi.read_structure('6kps.cif'); ch=s[0]['A']; ref=next(r for r in ch if r.name=='DU6'); ats=[(rr,a) for rr in ch if rr.name!='DU6' for a in rr];\nprot=np.array([list(a.pos) for r,a in ats]); pinfo=[(r.name,r.seqid.num,a.name) for r,a in ats]; pt=Chem.GetPeriodicTable(); rpt=np.array([pt.GetRvdw(a.element.atomic_number) for r,a in ats]);\nxyz={a.name:np.array(list(a.pos)) for a in ref};\n# attach a 2-ethynylthiophene fragment: C#CC_ring matches C09-C11-C12 of ligand\nm=Chem.AddHs(Chem.MolFromSmiles('C#Cc1cccs1'));print([(a.GetIdx(),a.GetSymbol()) for a in m.GetAtoms()]);AllChem.EmbedMolecule(m,randomSeed=36);AllChem.MMFFOptimizeMolecule(m);x=m.GetConformer().GetPositions();p0=xyz['C12'];u=xyz['C11']-xyz['C09'];u/=np.linalg.norm(u);print('lin dev:',np.linalg.norm(np.cross(xyz['C12']-xyz['C11'],u))); rot,dev=R.align_vectors([u],[(x[2]-x[1])/np.linalg.norm(x[2]-x[1])]);xx=rot.apply(x[:7]-x[2]);v=pt.GetRvdw(6);th=np.array([v,v,v,v,v,v,pt.GetRvdw(16)]);vals=[]\nfor t in range(360):\n p=R.from_rotvec(u*np.deg2rad(t)).apply(xx)+p0;d=cdist(p[2:],prot); dmin=d-.8*(th[2:,None]+rpt);w=np.unravel_index(dmin.argmin(),dmin.shape);vals.append((round(dmin.min(),2),int((dmin<0).sum()),t,pinfo[w[1]],round(d[w],2)))\nprint('example orientations (min clearance over 0.8 x vdW, pairs below threshold, angle, closest partner, distance)');print(vals[::30]);print('best',max(vals));print('original, cyclopropyl ring');d=cdist([xyz[k] for k in ['C12','C13','C14']],prot);dc=d-.8*(v+rpt);w=np.unravel_index(dc.argmin(),dc.shape);print(dc[w],d[w],pinfo[w[1]]);\nPY\nOPENBLAS_NUM_THREADS=1 python poses.py",
+   "returncode": 0,
+   "output_chars": 1203,
+   "output_preview": "[(0, 'C'), (1, 'C'), (2, 'C'), (3, 'C'), (4, 'C'), (5, 'C'), (6, 'S'), (7, 'H'), (8, 'H'), (9, 'H'), (10, 'H')]\nlin dev: 0.11732663913045994\nexample orientations (min clearance over 0.8 x vdW, pairs below threshold, angle, closest partner, distance)\n[(np.float64(-1.23), 3, 0, ('CYS', 129, 'SG'), np.float64(1.57)), (np.float64(-0.85), 4, 30, ('CYS', 129, 'SG'), np.float64(1.95)), (np.float64(-0.48), 3, 60, ('CYS', 129, 'SG'), np.float64(2.32)), (np.float64(-0.76), 3, 90, ('CYS', 129, 'SG'), np.float64(2.04)), (np.float64(-1.11), 2, 120, ('CYS', 129, 'SG'), np.float64(1.77)), (np.float64(-1.39),"
+  },
+  {
+   "step": 9,
+   "t_s": 128.4,
+   "tool": "bash",
+   "intent": "I’ll verify the series against the authors’ deposited structures and check the geometry of the heme contacts that distinguish B from C.",
+   "command": "python - <<'PY'\nimport requests\nu='https://api.figshare.com/v2/articles/11830974';j=requests.get(u,timeout=12).json(); print(j['description'],j['files']);\nfor f in j['files']:\n if f['size']<5000000:\n  r=requests.get(f['downloadUrl'] if 'downloadUrl' in f else f['download_url'],timeout=15);open('supp_data','wb').write(r.content);print('SI',r.status_code,len(r.content),r.content[:120]);\nPY\nfile supp_data; grep -inE 'download|SMILES|JCNMOR|CHEMBL|500[0-9]{5}' binding.dat | tail -18 | cut -c1-230\npython - <<'PY'\nimport gemmi,numpy as np\nch=gemmi.read_structure('6kps.cif')[0]['A']; r=next(r for r in ch if r.name=='DU6');h=next(r for r in ch if r.name=='HEM');v=lambda r,k:np.array(list(r.find_atom(k,'*').pos));unit=lambda p:p/np.linalg.norm(p);phe=v(h,'O2A');\nfor n,c1,c2 in [('N18','C16','C19'),('N15','C10','C16')]:\n p=v(r,n); H=p-unit(unit(v(r,c1)-p)+unit(v(r,c2)-p));print(n,'heme propionate O distance and N-H..O angle',np.linalg.norm(p-phe),np.degrees(np.arccos(unit(p-H)@unit(phe-H))));\nPY",
+   "returncode": 0,
+   "output_chars": 5284,
+   "output_preview": "Indoleamine\n2,3-dioxygenase (IDO1) inhibitors are speculated to\nbe useful in cancer immunotherapy, but a phase III clinical trial\nof the most advanced IDO1 inhibitor, epacadostat, did not meet its\nprimary end point and was abandoned. In previous work, we identified\nthe novel IDO1 inhibitor <i>N</i>-(4-chlorophenyl)-2-((5-phenylthiazolo­[2,3-<i>c</i>]­[1,2,4]­triazol-3-yl)­thio)­acetamide <b>1</b> through\nhigh-throughput screening (HTS). Herein, we report a structure–activity\nrelationship (SAR) study of this compound, which resulted in the potent\nIDO1 inhibitor 1-(4-cyanophenyl)-3-(3-(cycloprop"
+  },
+  {
+   "step": 10,
+   "t_s": 137.2,
+   "tool": "bash",
+   "intent": "I’ll match the assay-table SMILES to A–D and check whether any published measurement changes the structural ranking.",
+   "command": "python - <<'PY'\nimport pandas as pd\nfrom rdkit import Chem\nx=pd.read_csv('supp_data',encoding='big5',encoding_errors='replace');print(x.to_string(index=False)); lab=dict(zip('JCNMORLJVKCDDB-UHFFFAOYSA-N CCDPBCZHAFKRJR-UHFFFAOYSA-N MKGONQLAPNXUPF-UHFFFAOYSA-N JRGLVDDUAFSJJS-UHFFFAOYSA-N'.split(),'ABCD'))\nfor _,r in x.iterrows():\n m=Chem.MolFromSmiles(r.SMILES);k=Chem.MolToInchiKey(m) if m else ''\n if k in lab: print('Exact:',lab[k],r.to_dict())\nPY",
+   "returncode": 0,
+   "output_chars": 2275,
+   "output_preview": " Compound_ID                                                      SMILES hIDO IC50 (nM)\n           3      ClC1=CC=C(C2=CSC3=NN=C(SCC(C4=CC=C(Br)C=C4)=O)N32)C=C1     338.8±94.6\n           4                     ClC1=CC=C(C2=CSC3=NN=C(SCC(C)C)N32)C=C1     255.5±61.3\n           7             O=C(C1=CC=C(Br)C=C1)CSC2=NN=C(N32)SC=C3C4CCCCC4         >10000\n          10      BrC1=CC=C(C2=CSC3=NN=C(SCC(C4=CC=C(Br)C=C4)=O)N32)C=C1         >10000\n          12                              BrC1=CC=C(C2=CSC3=NC=CN32)C=C1     379.5±85.8\n          15                           BrC1=CC=C(C2=C(C)SC3=NC=CN32)C=C1"
+  }
+ ],
+ "n_steps": 10,
+ "final_answer": "D>A>B>C",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

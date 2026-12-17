@@ -1,0 +1,74 @@
+{
+ "task": "DD13",
+ "dataset_task_id": "69b34fde93a696047cbf9c7c",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how 7EGU records chain B, especially the bond that closes the macrocycle and the stereochemistry of its residues.",
+   "command": "curl -sL https://files.rcsb.org/download/7EGU.cif -o 7egu.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7egu.cif').sole_block()\nfor k in ['_struct.title','_citation.title','_citation.pdbx_database_id_DOI','_entity_poly.pdbx_seq_one_letter_code','_pdbx_entity_nonpoly.comp_id']:print(k,list(b.find_values(k)))\nfor k in ['_struct_conn.','_pdbx_entity_branch_link.','_chem_comp.']:\n t=b.find_mmcif_category(k); print(t.tags);print(str([list(r) for r in t])[:3500])\nPY",
+   "returncode": 0,
+   "output_chars": 4460,
+   "output_preview": "_struct.title [\"'Structure of human NNMT in complex with macrocyclic peptide X'\"]\n_citation.title [\"'Macrocyclic Peptides as a Novel Class of NNMT Inhibitors: A SAR Study Aimed at Inhibitory Activity in the Cell.'\"]\n_citation.pdbx_database_id_DOI ['10.1021/acsmedchemlett.1c00134']\n_entity_poly.pdbx_seq_one_letter_code [';GSGFTSKDTYLSHFNPRDYLEKYYKFGSRHSAESQILKHLLKNLFKIFCLDGVKGDLLIDIGSGPTIYQLLSACESFKEI\\nVVTDYSDQNLQELEKWLKKEPAAFDWSPVVTYVCDLEGNRVKGPEKEEKLRQAVKQVLKCDVTQSQPLGAVPLPPADCVL\\nSTLCLDAACPDLPTYCRALRNLGSLLKPGGFLVIMDALKSSYYMIGEQKFSSLPLGREAVEAAVKEAGYTIEWFEVISQS\\nYSSTMANNEGLFSLVARKL\\n;', \"'FPLI"
+  },
+  {
+   "step": 2,
+   "t_s": 6.8,
+   "tool": "bash",
+   "intent": "I’ll compare the deposited sequence with the paper to check the chemistry at both ends of peptide X.",
+   "command": "grep -E '^ATOM|^HETATM' 7egu.cif | grep -E ' (OCY|GLY) B ' | tail -25; curl -sL 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI:10.1021/acsmedchemlett.1c00134&format=json' | head -c 2000; curl -Ls 'https://data.rcsb.org/rest/v1/core/polymer_entity/7EGU/2' | head -c 3500",
+   "returncode": 0,
+   "output_chars": 6288,
+   "output_preview": "ATOM   2019 N N   . GLY B 2 9   ? -4.864  1.054   13.643  1.00 15.72 ? 9   GLY B N   1 \nATOM   2020 C CA  . GLY B 2 9   ? -5.788  1.979   14.357  1.00 15.83 ? 9   GLY B CA  1 \nATOM   2021 C C   . GLY B 2 9   ? -5.778  1.715   15.862  1.00 15.25 ? 9   GLY B C   1 \nATOM   2022 O O   . GLY B 2 9   ? -5.003  0.862   16.318  1.00 15.10 ? 9   GLY B O   1 \nHETATM 2023 N N   . OCY B 2 10  ? -6.612  2.453   16.612  1.00 14.86 ? 10  OCY B N   1 \nHETATM 2024 C CA  . OCY B 2 10  ? -6.586  2.414   18.092  1.00 17.01 ? 10  OCY B CA  1 \nHETATM 2025 C CB  . OCY B 2 10  ? -6.131  3.802   18.638  1.00 16.61 ? 1"
+  },
+  {
+   "step": 3,
+   "t_s": 14.5,
+   "tool": "bash",
+   "intent": "I’ll check the published chemical structure and supporting data, since only the nitrogen of Gly12 is visible in the deposited coordinates.",
+   "command": "curl -Ls https://pmc.ncbi.nlm.nih.gov/articles/PMC8274071/ -o paper; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('paper').read(),'html.parser'); print(s.title); print(' '.join(s.stripped_strings)[4000:8700]);print([(a.text,a.get('href')) for a in s.select('a[href]') if '.pdf' in a['href']][-5:])\nPY\ncurl -Ls https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facsmedchemlett.1c00134 | head -c 1200",
+   "returncode": 0,
+   "output_chars": 1253,
+   "output_preview": "<title>Checking your browser - reCAPTCHA</title>\n\n[]\n[{\"id\": 14718371, \"title\": \"Macrocyclic Peptides as a Novel Class of NNMT Inhibitors:\\nA SAR Study Aimed at Inhibitory Activity in the Cell\", \"doi\": \"10.1021/acsmedchemlett.1c00134.s001\", \"handle\": \"\", \"url\": \"https://api.figshare.com/v2/articles/14718371\", \"published_date\": \"2021-06-02T15:06:20Z\", \"thumb\": \"https://ndownloader.figshare.com/files/28277807/preview/28277807/thumb.png\", \"defined_type\": 6, \"defined_type_name\": \"journal contribution\", \"group_id\": 2439, \"url_private_api\": \"https://api.figshare.com/v2/account/articles/14718371\", \"u"
+  },
+  {
+   "step": 4,
+   "t_s": 22.9,
+   "tool": "bash",
+   "intent": "I’ll check the reported mass and synthesis for peptide X to distinguish a terminal acid from an amide or a longer tail.",
+   "command": "curl -Ls https://ndownloader.figshare.com/files/28277807 -o si.pdf; pdftotext -layout si.pdf si.txt; grep -inE 'peptide X|compound X|rink|mass|gly-gly|GlyGly|peptide 10' si.txt | head -55; head -110 si.txt; curl -Ls 'https://www.ebi.ac.uk/chembl/api/data/document.json?doi=10.1021/acsmedchemlett.1c00134' |head -c 1000",
+   "returncode": 0,
+   "output_chars": 9335,
+   "output_preview": "52:HRMS: high resolution mass spectrometry\n53:LC-MS: liquid chromatography-mass spectrometry\n88:SPPS was performed with Syro I, a fully automated parallel peptide synthesizer. Rink amide resin or\n89:cysteamine-bound 2-chlorotrityl resin was swelled in DMF for 30 min. Rink amide resin was treated\n112:mass spectrometer on a Waters XBridge C18 column (5 m, 130 Å, 30 mm x 150 mm) or Kinetex\n343:Peptide 6 was synthesized by Synthetic Method B with Rink amide resin (0.05 mmol). Peptide 6 was\n374:Peptide 7 was synthesized by Synthetic Method B with Rink amide resin (0.05 mmol). Peptide 7 was\n405:Pep"
+  },
+  {
+   "step": 5,
+   "t_s": 34.4,
+   "tool": "bash",
+   "intent": "I’ll calculate the neutral standard InChIKey and check the resulting molecular formula against the authors’ mass data.",
+   "command": "sed -n '995,1030p' si.txt; cat > calc.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as d\nfor seq in ['FPLIFPRKGCGG','FPLIFPRKGCG','FPLIFPRKGCGGG']:\n m=Chem.RWMol(Chem.MolFromSequence(seq)); at={(a.GetPDBResidueInfo().GetResidueNumber(),a.GetPDBResidueInfo().GetName().strip()):a.GetIdx() for a in m.GetAtoms()};m.GetAtomWithIdx(at[len(seq),'OXT']).SetAtomicNum(7); c,o,cc=[m.AddAtom(Chem.Atom(i)) for i in (6,8,6)];s=Chem.BondType.SINGLE\n for a,b,t in [(c,o,Chem.BondType.DOUBLE),(c,cc,s),(c,at[1,'N'],s),(cc,at[10,'SG'],s)]:m.AddBond(a,b,t)\n Chem.SanitizeMol(m); print(seq,d.CalcMolFormula(m),d.CalcExactMolWt(m),Chem.MolToInchiKey(m))\nPY\npython calc.py",
+   "returncode": 0,
+   "output_chars": 1468,
+   "output_preview": "\fSynthesis of peptide X\n                                O       NH2\n\n                            HN\n\n                    S               O\n            H\n            N           HN          O\n                O\n       N    O                       NH\n            O                                       NH2\n                                O\n           NH                           HN\n                                    H         O\n                            O       N\n   O       NH           O\n                H\n                N\n                            N\n            O                            "
+  },
+  {
+   "step": 6,
+   "t_s": 41.0,
+   "tool": "bash",
+   "intent": "I’ll cross-check the calculated key against the ChEMBL compound record linked to the paper.",
+   "command": "python - <<'PY'\nimport requests\nbase='https://www.ebi.ac.uk/chembl/api/data/'\nd=requests.get(base+'document.json',params={'doi':'10.1021/acsmedchemlett.1c00134'}).json()['documents'][0]['document_chembl_id'];print(d)\na=requests.get(base+'activity.json',params={'document_chembl_id':d,'limit':1000}).json()['activities'];print([(x['molecule_chembl_id'],x['compound_key']) for x in a if 'X' in str(x.get('compound_key','')).upper()][:25]);\nfrom rdkit import Chem\nfor x in a:\n if x.get('canonical_smiles') and Chem.MolToInchiKey(Chem.MolFromSmiles(x['canonical_smiles']))=='MAYYEBOETSKLHO-NUFUQFPKSA-N':print(x['molecule_chembl_id'],x['canonical_smiles']);break\nPY",
+   "returncode": 0,
+   "output_chars": 229,
+   "output_preview": "CHEMBL4808207\n[]\nCHEMBL4866114 CC[C@H](C)[C@@H]1NC(=O)[C@H](CC(C)C)NC(=O)[C@@H]2CCCN2C(=O)[C@H](Cc2ccccc2)NC(=O)CSC[C@@H](C(=O)NCC(N)=O)NC(=O)CNC(=O)[C@H](CCCCN)NC(=O)[C@H](CCCNC(=N)N)NC(=O)[C@@H]2CCCN2C(=O)[C@H](Cc2ccccc2)NC1=O\n"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "**`MAYYEBOETSKLHO-NUFUQFPKSA-N`** is the standard InChIKey for neutral macrocyclic peptide X in 7EGU chain B. It matches the structure in **ChEMBL4866114**. [1](https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL4866114)\n\nThe C-terminus matters here: 7EGU labels the last residue as Gly12 but models only its nitrogen. The published synthesis and high-resolution mass data confirm that this nitrogen is the terminal amide of Gly11, not part of an additional glycine. The resulting neutral formula is $\\mathrm{C_{61}H_{92}N_{16}O_{12}S}$. [2](https://www.rcsb.org/structure/7EGU) [3](https://doi.org/10.1021/acsmedchemlett.1c00134.s001)\n\n## References\n1. ChEMBL compound CHEMBL4866114 — https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL4866114\n2. RCSB PDB 7EGU: Structure of human NNMT in complex with macrocyclic peptide X — https://www.rcsb.org/structure/7EGU\n3. Hayashi et al., Supporting Information, “Synthesis of peptide X,” pp. S32–S33 — https://doi.org/10.1021/acsmedchemlett.1c00134.s001",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

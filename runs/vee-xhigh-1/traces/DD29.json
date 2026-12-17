@@ -1,0 +1,164 @@
+{
+ "task": "DD29",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c606",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll identify the January 2 publication and check how the patent reports both assays before ranking the compounds.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; vecura web.search --query 'site:patents.google.com KRAS inhibitors \"2025-01-02\" \"Boehringer Ingelheim\" KRAS FCS HLM compounds'",
+   "returncode": 0,
+   "output_chars": 7722,
+   "output_preview": "[platform documentation omitted: kb-patent-chemistry.md]\n \"query\": \"site:patents.google.com KRAS inhibitors \\\"2025-01-02\\\" \\\"Boehringer Ingelheim\\\" KRAS FCS HLM compounds\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"WO2025153038A1 - Kras inhibitors and uses thereof - Google Patents\",\n   \"url\": \"https://patents.google.com/patent/WO2025153038A1/en\",\n   \"snippet\": \"WO2025153038A1 - Kras inhibitors and uses thereof - Google Patents Kras inhibitors and uses thereof Info ... Google has not performed a legal analysis and makes no representation or warranty as to the accuracy of the list.) Suzhou Zanrong Pharma Ltd Original Assignee "
+  },
+  {
+   "step": 2,
+   "t_s": 11.0,
+   "tool": "bash",
+   "intent": "I’ll narrow the patent search by US publication date and assignee so a related filing doesn’t get substituted for the application you specified.",
+   "command": "python - <<'PY'\nfrom vecura import web\nfrom concurrent.futures import ThreadPoolExecutor\nqs=['patent Boehringer Ingelheim RCV KRAS published \"Jan 2, 2025\" KRAS inhibitor January 2 Justia', 'Boehringer RCV KRAS \"2025-01-02\" US202500 quinazoline KRAS Inhibitors Boehringer', 'KRAS \"Jan. 2, 2025\" US 2025 Boehringer KRAS inhibiting compounds']\ndef f(q):\n r=web.search(q); print(q,[(i['title'],i['url']) for i in r.get('results',[])])\nwith ThreadPoolExecutor(3) as e:list(e.map(f,qs))\nPY\npython - <<'PY'\nimport requests\nq='q=(KRAS)&assignee=Boehringer+Ingelheim&country=US&before=publication:20250103&after=publication:20250101'\nr=requests.get('https://patents.google.com/xhr/query',params={'url':q,'exp':''}); print(r.status_code,r.text[:5000]);open('search.json','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 8043,
+   "output_preview": "KRAS \"Jan. 2, 2025\" US 2025 Boehringer KRAS inhibiting compounds [('US20250002485A1 - ANNULATED 2-AMINO-3-CYANO THIOPHENES AND DERIVATIVES FOR THE TREATMENT OF CANCER', 'https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20250002485'), ('US12281099B2 - Isoindolinone substituted indoles and derivatives as RAS inhibitors', 'https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/12281099'), ('US20250129095A1 - ANNULATED 2-AMINO-3-CYANO THIOPHENES AND DERIVATIVES FOR THE TREATMENT OF CANCER', 'https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20250129095'), ("
+  },
+  {
+   "step": 3,
+   "t_s": 21.4,
+   "tool": "bash",
+   "intent": "Two applications have the same title and publication date; I’ll check their assay tables to see which one fits both criteria.",
+   "command": "python - <<'PY'\nimport requests, bs4 as bs,re,concurrent.futures\nids=['US20250002504A1','US20250002485A1']\ndef f(id):\n r=requests.get(f'https://patents.google.com/patent/{id}/en'); open(id+'.html','wb').write(r.content); s=bs.BeautifulSoup(r.content,'lxml'); print(id,len(r.content),[(m.get('scheme'),m.get('content')) for m in s.select('meta[scheme=\"assignee\"], meta[name=\"DC.date\"]')][:12]); text=s.get_text(' ',strip=True); open(id+'.txt','w').write(text); pats=['fraction unbound','fcs','predicted clearance','liver blood flow','plasma protein binding']; print(id,[(p, len(re.findall(p,text,re.I))) for p in pats]); tabs=s.find_all('table'); print(id,len(tabs),[(i,t.get_text(' ',strip=True)[:300]) for i,t in enumerate(tabs) if re.search(r'blood flow|unbound|FCS|HLM',t.get_text(' ',strip=True),re.I)][:40]);print(id,[m.get('content') for m in s.select('meta[name=\"DC.contributor\"]')][-9:]);\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,ids))\nPY",
+   "returncode": 0,
+   "output_chars": 1392,
+   "output_preview": "US20250002504A1 2761985 [('dateSubmitted', '2024-06-26'), (None, '2025-01-02'), ('assignee', 'Boehringer Ingelheim RCV GmbH and Co KG'), ('assignee', 'Boehringer Ingelheim International GmbH'), ('assignee', 'Vanderbilt University')]\nUS20250002504A1 [('fraction unbound', 0), ('fcs', 12), ('predicted clearance', 1), ('liver blood flow', 1), ('plasma protein binding', 5)]\nUS20250002504A1 216 [(186, 'TABLE 78 HLM QH Ex # [%]'), (188, 'TABLE 79 PPB 10% FCS Ex # (% fu)')]\nUS20250002504A1 ['Heinz Stadtmueller', 'Qi Sun', 'Matthias Treu', 'Alex Waterson', 'Birgit Wilding', 'Tobias Wunberg', 'Boehringe"
+  },
+  {
+   "step": 4,
+   "t_s": 30.6,
+   "tool": "bash",
+   "intent": "The RCV application reports HLM clearance in Table 78 and 10% FCS binding in Table 79. I’ll check the units, example numbers, and censored entries in both.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re\nid='US20250002504A1';s=BeautifulSoup(open(id+'.html'),'lxml');tabs=s.find_all('table')\nfor j in range(180,194):\n t=tabs[j]; rows=t.find_all('tr'); print(j,len(rows),[[x.get_text(' ',strip=True) for x in r.find_all(['td','th'])] for r in rows[:6]],'end',t.get_text(' ',strip=True)[-110:])\ntext=open(id+'.txt').read();\nfor p in ['predicted clearance','liver blood flow','TABLE 78','TABLE 79']:\n print([(text[max(m.start()-360,0):m.end()+330]) for m in re.finditer(p,text,re.I)][:4]);\nPY",
+   "returncode": 0,
+   "output_chars": 7945,
+   "output_preview": "180 7 [['TABLE 75'], [''], ['', '', 'KRAS G12D', 'KRAS G12C', 'KRAS G12V'], ['', '', 'Ba/F3 IC50', 'Ba/F3 IC50', 'Ba/F3 IC50'], ['', 'Ex #', '(nM)', '(nM)', '(nM)'], ['']] end TABLE 75 KRAS G12D KRAS G12C KRAS G12V Ba/F3 IC50 Ba/F3 IC50 Ba/F3 IC50 Ex # (nM) (nM) (nM)\n181 249 [['', 'I-1', '178', '77', '43'], ['', 'I-2', '124', '493', ''], ['', 'I-3', '5', '345', '351'], ['', 'I-4', '9', '69', '134'], ['', 'I-5', '3', '124', '253'], ['', 'I-6', '14', '253', '316']] end 208 3 112 166 II-209 18 271 389 II-210 23 2 2 II-211 28 6 3 II-212 10 2 0 II-213 43 11 6 II-214 1706 1900 1364\n182 8 [['TABLE 76"
+  },
+  {
+   "step": 5,
+   "t_s": 39.3,
+   "tool": "bash",
+   "intent": "I’ll match the tables by example number, rank only compounds with two exact values, and check the ties at both cutoffs.",
+   "command": "cat > rank.py <<'PY'\nimport re, math,pandas as pd\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('US20250002504A1.html'),'lxml'); tabs=s.find_all('table')\ndef col(i,name):\n a=[]\n for r in tabs[i].find_all('tr'):\n  c=[x.get_text(' ',strip=True) for x in r.find_all(['th','td'])];\n  if c==['']:continue\n  if len(c)!=3 or not re.fullmatch(r'I{1,2}-\\d+',c[1]): print('unexpected',c);continue\n  a.append(c[1:])\n d=pd.DataFrame(a,columns=['ex',name]).set_index('ex'); assert d.index.is_unique; return d\nw=col(187,'HLM').join(col(189,'FCS'),how='outer'); w.to_csv('two_tables.csv'); d=w.apply(pd.to_numeric,errors='coerce').dropna();print('availability',len(w),w.count().to_dict(),len(d)); n=math.ceil(0.05*len(d));hi=d.nlargest(n,'HLM',keep='all');lo=d.nsmallest(n,'FCS',keep='all'); print('n',n,'High:\\n',hi,'Low:\\n',lo,'overlap:\\n',hi.loc[hi.index.intersection(lo.index)]); print('quantiles',d.HLM.quantile(0.95),d.FCS.quantile(0.05)); print(d.HLM.value_counts().sort_index(ascending=False).head(12)); print(d.FCS.value_counts().sort_index().head(12));\nPY\npython rank.py",
+   "returncode": 0,
+   "output_chars": 779,
+   "output_preview": "availability 246 {'HLM': 241, 'FCS': 238} 121\nn 7 High:\n          HLM   FCS\nex                \nI-1     79.0  53.0\nII-154  76.0  10.0\nII-116  75.0  35.0\nII-144  75.0  11.0\nII-183  75.0   4.0\nII-196  75.0   1.0\nII-158  73.0   4.0 Low:\n          HLM  FCS\nex               \nII-110  47.0  1.0\nII-176  63.0  1.0\nII-196  75.0  1.0\nII-175  63.0  2.0\nII-157  69.0  3.0\nII-191  32.0  3.0\nII-200  65.0  3.0 overlap:\n          HLM  FCS\nex               \nII-196  75.0  1.0\nquantiles 73.0 3.0\nHLM\n79.0    1\n76.0    1\n75.0    4\n73.0    1\n72.0    1\n70.0    1\n69.0    2\n67.0    1\n65.0    2\n64.0    1\n63.0    4\n62.0   "
+  },
+  {
+   "step": 6,
+   "t_s": 48.9,
+   "tool": "bash",
+   "intent": "Example II-196 is the only overlap. I’ll verify its structure against the patent before counting its nitrogen and oxygen atoms under the original Lipinski rule.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re, requests\nid='US20250002504A1'; s=BeautifulSoup(open(id+'.html'),'lxml'); text=open(id+'.txt').read(); print([text[m.start()-200:m.end()+180] for m in re.finditer(r'II[\\s-]+196\\b',text)][:20]);\nfor tag in s.find_all(string=lambda t:t and t.strip()=='II-196')[:4]:\n tr=tag.find_parent('tr'); print(str(tr)[:5000]); print(tr.find_parent('table').find_previous('table').get_text(' ',strip=True)[:200] if tr else '')\nprint([(t.get('href'),t.get('content')) for t in s.select('a[itemprop=\"fullViewUrl\"],meta[name=\"citation_pdf_url\"]')]);\nPY\npython - <<'PY'\nimport requests,concurrent.futures\nbase='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/'\nids=['US20250002504, Example II-196','US20250002504, Example 196'];urls=[base+'name/'+i+'/property/Title,MolecularFormula,SMILES/JSON' for i in ids]+[base+'xref/PatentID/US20250002504/cids/JSON']\ndef f(pr):\n i,u=pr;r=requests.get(u,timeout=40);print(i,r.status_code,r.text[:600]);open(f'pubchem_pat_{i}.json','w').write(r.text)\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,enumerate(urls)))\nPY",
+   "returncode": 0,
+   "output_chars": 5967,
+   "output_preview": "['graphy if necessary. TABLE 64 # structure t ret [min] [M + H] + HPLC method II-25 1.44 656 A II-26 1.49 670 A II-191 1.57 705 A II-192 1.48 670 A II-193 1.47 670 A II-194 1.46 670 A II-195 1.50 658 A II-196 1.53 735 A II-197 1.44 700 A II-198 1.44 700 A II-199 1.43 700 A II-200 1.46 688 A Experimental Procedure for the Synthesis of II-27 II-1 (70 mg, 0.1 mmol, 1.0 equiv.) is dissolve', '8 7 II-176 2 15 31 II-177 2 2 II-178 2 2 II-182 1 1 8 II-183 1 2 II-184 1 2 2 II-185 1 21 II-186 1 3 II-187 1 2 II-189 2 2 3 4 II-191 1 2 II-192 1 1 1 7 5 II-193 1 1 2 9 6 II-194 1 1 II-195 1 1 1 7 3 II-196 1"
+  },
+  {
+   "step": 7,
+   "t_s": 62.2,
+   "tool": "bash",
+   "intent": "I’ll cross-check the Table 64 structure against indexed chemical records and the patent’s reported protonated mass of 735.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re,requests\ns=BeautifulSoup(open('US20250002504A1.html'),'lxml'); t=s.find(string=lambda t:t and t.strip()=='II-196').find_parent('tr');r=requests.get(t.img['src']); open('II-196.png','wb').write(r.content); print(r.status_code,len(r.content)); print(s.select('[itemprop=\"smiles\"]')[:1]);print(s.select('[itemprop=\"chemistry\"]')[:1]);text=open('US20250002504A1.txt').read(); print(text[text.index('TABLE 64')-2200:text.index('TABLE 64')+130]); print(re.findall(r'WO2023\\d{6}[A-Z][1-9]',text)[:60]); print('families',[(a.get('itemprop'),a.get('href')) for a in s.select('a[href*=\"/patent/WO2023\"]')][-20:]);\nPY\nfile II-196.png; grep -n -E 'chemistry|smiles|SMILES' US20250002504A1.html | cut -c1-450 | head -30\npython - <<'PY'\nfrom vecura import web\nr=web.search('original Lipinski hydrogen bond acceptors sum of Ns and Os Lipinski experimental computational approaches Adv Drug Delivery rule of five');print([(a['title'],a['url'],a['snippet'][:400]) for a in r['results'][:4]])\nPY",
+   "returncode": 0,
+   "output_chars": 5974,
+   "output_preview": "200 9322\n[]\n[]\nsium carbonate (123 mg, 0.38 mmol, 2.5 equiv.) is added and the mixture is stirred for 3 h at 65° C. After complete conversion saturated NaHCO 3 solution is added and the product is extracted with DCM. The organic phase is dried, filtered and concentrated under reduced pressure. The crude product is purified by RP chromatography to yield the desired final product II-19. The following final compounds II (Table 62) are available in an analogous manner. The crude product is purified by chromatography if necessary. TABLE 62 # structure t ret [min] [M + H] + HPLC method II-19 1.58 65"
+  },
+  {
+   "step": 8,
+   "t_s": 77.6,
+   "tool": "bash",
+   "intent": "I’ll look for a machine-readable structure in the patent family and check the atom-count definition in Lipinski’s own description.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup\nurls={'lipinski':'https://www.beilstein-institut.de/download/740/lipinski.pdf','wo':'https://patents.google.com/patent/WO2023099624A1/en','cc_pat':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/WO2023099624/cids/JSON','cc_wo':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/WO-2023099624-A1/cids/JSON','cc_us':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US-20250002504-A1/cids/JSON','reg':'https://api.uspto.gov/api/v1/patent/applications/18674988/documents','grant':'https://patents.google.com/patent/US20250002504A1/en'}\ndef f(kv):\n k,u=kv\n if k=='grant':return\n try:\n  r=requests.get(u,timeout=25);open(k+('.pdf' if k=='lipinski' else '.data'),'wb').write(r.content); print(k,r.status_code,len(r.content),r.text[:90] if k!='lipinski' else '')\n except Exception as e:print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,urls.items()))\nPY\npdftotext -layout lipinski.pdf lip.txt; grep -in -m5 -E 'sum of oxygen|sum of N|H-bond acceptors' lip.txt; grep -n -E 'smiles|SMILES|inchikey|InChI|molecular' US20250002504A1.html | cut -c1-270 | head -24; tesseract II-196.png stdout --psm 11 2>/dev/null; ls /vecura/docs/apis |grep -i pat",
+   "returncode": 0,
+   "output_chars": 3469,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 9,
+   "t_s": 86.7,
+   "tool": "bash",
+   "intent": "I’ll filter the patent-linked PubChem structures by mass, then compare any matches with the structure drawn for II-196.",
+   "command": "cat > chem.py <<'PY'\nimport requests,json,concurrent.futures,pandas as pd\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,rdMolDescriptors\nallid=set();\nfor fname in ['cc_us','cc_wo']:\n ids=json.load(open(fname+'.data'))['IdentifierList']['CID'];print(fname,len(ids));allid.update(ids)\nids=sorted(allid); chunks=[ids[k:k+90] for k in range(0,len(ids),90)];\ndef f(c):\n u='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,c))+'/property/Title,MolecularFormula,SMILES,MonoisotopicMass/JSON'; r=requests.get(u,timeout=40);print('bad',r.status_code,r.text[:100]) if not r.ok else None; return r.json().get('PropertyTable',{}).get('Properties',[])\nwith concurrent.futures.ThreadPoolExecutor(7) as e: res=sum(e.map(f,chunks),[])\npd.DataFrame(res).to_csv('pat_struct.csv',index=False);print('got',len(res));\nfor row in res:\n if abs(float(row['MonoisotopicMass'])-734.2)<0.6:print(row)\nPY\npython chem.py; head -c 500 pat_struct.csv; echo; head -35 lip.txt",
+   "returncode": 0,
+   "output_chars": 2272,
+   "output_preview": "cc_us 330\ncc_wo 1404\ngot 1421\nCID,MolecularFormula,SMILES,MonoisotopicMass,Title\n222,H3N,N,17.026549100,Ammonia\n239,C3H7NO2,C(CN)C(=O)O,89.047678466,Beta-Alanine\n297,CH4,C,16.0313001276,Methane\n795,C3H4N2,C1=CN=CN1,68.037448136,Imidazole\n947,N2,N#N,28.006148008,Nitrogen\n1048,C3H4N2,C1=CNN=C1,68.037448136,Pyrazole\n1056,C4H6N2,C1NC=CC=N1,82.053098200,Dihydropyrimidine\n1128,C4H8OS,C1CCS(=O)C1,104.02958605,Tetramethylene sulfoxide\n1183,C8H8O3,COC1=C(C=CC(=C1)C=O)O,152.047344113,Vanillin\n1390,C4H6N2,CN1C=CN=C1,82.053098200,1-Meth\n                                                                     "
+  },
+  {
+   "step": 10,
+   "t_s": 104.0,
+   "tool": "bash",
+   "intent": "I’ll read the atom labels directly from the Table 64 drawing, since none of the patent-linked PubChem entries matched its reported mass.",
+   "command": "python - <<'PY'\nfrom PIL import Image\nimport numpy as np\nim=Image.open('II-196.png'); print(im.getextrema());\ndef art(im,wd):\n a=np.array(im.convert('L').resize((wd*2,round(im.height*wd*2/im.width))))<210; a=np.pad(a,[(0,(-a.shape[0])%4),(0,0)]); dots=[(0,0,1),(1,0,2),(2,0,4),(0,1,8),(1,1,16),(2,1,32),(3,0,64),(3,1,128)]; v=sum(a[r::4,c::2].astype(int)*n for r,c,n in dots); return '\\n'.join(''.join(chr(0x2800+x) if x else ' ' for x in row).rstrip() for row in v)\nopen('braille.py','w').write('');print(art(im,100));\nPY\npython - <<'PY'\nimport pandas as pd\nw=pd.read_csv('pat_struct.csv'); print(w.nlargest(12,'MonoisotopicMass')[['Title','MonoisotopicMass','MolecularFormula']].to_string(index=False)); print(w.loc[w.MonoisotopicMass.between(725,740)].to_string(index=False)[:3500]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "(0, 255)\n    ⢀⠔⠩⣗⣒⠦⢤⣄⣀\n  ⢀⠔⠁   ⠈⠉⠙⠒⠺⠍⢳\n⣀⠔⠁           ⠘⡇\n⢷⢲             ⢹             ⡠⡳⠄\n⠘⡞⡆            ⠈⡇          ⡠⡴⠝\n ⢳⢻          ⢀⡴⣣⠟⠒⠦⢤⣄⣀⡀   ⠔⠉\n ⠘⡎⠇       ⢀⡴⣫⠞⠁     ⠈⠉⠙⢲⡄\n  ⠙⠓⠲⠤⢤⣀⡀⢠⡀⢨⠚⠁           ⢧\n        ⠁⢠⡙⠾             ⠸⡄            ⠰⡏⢹⠆\n                       ⣀⢀⣀⡃⢀         ⢀⡴⡣⠉⠉\n                       ⣿⢺⡇⡟⢾⠠⣄⣀⡀   ⢀⡴⡫⠊\n                              ⠈⠉⠙⠓⠲⣯⠊\n                                   ⢹\n                                   ⠈⣇\n                                    ⢹⡀\n                                    ⢀⣧⣀\n                                  ⢀⡴⠋⠐⠪⢝⡲⢤⣀⢀ ⢀\n                               "
+  },
+  {
+   "step": 11,
+   "t_s": 124.7,
+   "tool": "bash",
+   "intent": "I’ll reconstruct the drawn structure and use its calculated protonated mass as an independent check on the atom count.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as d, Descriptors as de\nsmi='CC(c1ccccn1)NC(=O)c1ccn(-c2cc(O[C@H](C)[C@@H]3N(C)CC[C@@H]3OC)nc(-c3noc4c3CCC[C@@]45CCCC6=C5C(C#N)=C(N)S6)n2)n1'\nm=Chem.MolFromSmiles(smi);print(Chem.MolToSmiles(m),d.CalcMolFormula(m),de.ExactMolWt(m)+1.007276,d.CalcNumLipinskiHBA(m),d.CalcNumHBA(m))\nPY\npython - <<'PY'\nimport pandas as pd\nw=pd.read_csv('pat_struct.csv'); print(w.loc[w.Title.str.contains('methoxy-1-methylpyrrolidin') & w.Title.str.contains('benzothiophene'),['CID','Title']].tail(9).to_string(index=False));\nPY",
+   "returncode": 0,
+   "output_chars": 818,
+   "output_preview": "CO[C@H]1CCN(C)[C@H]1[C@@H](C)Oc1cc(-n2ccc(C(=O)NC(C)c3ccccn3)n2)nc(-c2noc3c2CCC[C@@]32CCCc3sc(N)c(C#N)c32)n1 C38H42N10O4S 735.3183968239999 14 13\n      CID                                                                                                                                                                                                                 Title\n169895291                    [4-[(1S)-1-[(2S,4R)-4-methoxy-1-methylpyrrolidin-2-yl]ethoxy]-6-(1-methylpyrazol-3-yl)pyrimidin-2-yl]-[(4S)-2,2',3-triaminospiro[6,7-dihydro-5H-1-benzothiophene-4,3'-cyclohexene]-1'-yl]methanone\n174071"
+  },
+  {
+   "step": 12,
+   "t_s": 153.3,
+   "tool": "bash",
+   "intent": "I’ll check the stereochemical bonds in the drawing so the structure used for the calculation is faithful to the patent example.",
+   "command": "cat > braille.py <<'PY'\nfrom PIL import Image\nimport numpy as np\ndef art(im,wd):\n a=np.array(im.convert('L').resize((wd*2,round(im.height*wd*2/im.width))))<190; a=np.pad(a,[(0,(-a.shape[0])%4),(0,0)]); dots=[(0,0,1),(1,0,2),(2,0,4),(0,1,8),(1,1,16),(2,1,32),(3,0,64),(3,1,128)]; v=sum(a[r::4,c::2].astype(int)*n for r,c,n in dots); return '\\n'.join(''.join(chr(0x2800+x) if x else ' ' for x in row).rstrip() for row in v)\nif __name__=='__main__':\n im=Image.open('II-196.png');\n for lab,box,wd in [('upper',(142,35,258,175),43),('right',(573,332,789,579),57),('spiro',(190,570,355,783),40)]: print(lab,box); print(art(im.crop(box),wd))\nPY\npython braille.py; python - <<'PY'\nfrom PIL import Image\nimport numpy as np, cv2\nim=cv2.imread('II-196.png',0); n,labels,stats,cent=cv2.connectedComponentsWithStats((im<130).astype('uint8'));print(sorted([list(x) for x in stats[1:] if x[-1]>200],key=lambda x:x[1])[:100]);\nPY",
+   "returncode": 1,
+   "output_chars": 3774,
+   "output_preview": "upper (142, 35, 258, 175)\n\n\n                                   ⣀\n                                 ⢀⡀⠙⢷⣄\n                                ⡀⠈⠻⣦⡀⠙⠃\n                              ⣀ ⠙⢦⡀⠈⠋\n                            ⢀⡀⠙⢷⡄⠈⠉\n                          ⢀⡀⠈⠻⡦\n                         ⡀⠈⠻⠆\n⣤⣤⣤⣀⡀                  ⢀⠈⠻⠆\n  ⠈⠉⠛⠳⠶⠶⣦⣤⣀⡀           ⠙⠃\n         ⠈⠉⠙⠛⠻⠶⣦⣤⣀⣀⡀ ⠘⠁\n                 ⠉⠉⢻⣆\n                    ⢿\n                    ⢸⡆\n                     ⢿⡄\n                     ⠸⡇\n                      ⢿⡀\n                      ⠘⣧\n                       ⢿⡀\n                       ⠸⣧\n                        ⠉"
+  },
+  {
+   "step": 13,
+   "t_s": 177.8,
+   "tool": "bash",
+   "intent": "I’ll map the patent’s wedge and dash bonds onto the reconstructed molecule and verify the Lipinski descriptor on that structure.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nsmi='CC(c1ccccn1)NC(=O)c1ccn(-c2cc(OC(C)C3N(C)CCC3OC)nc(-c3noc4c3CCCC45CCCC6=C5C(C#N)=C(N)S6)n2)n1';m=Chem.MolFromSmiles(smi);print(Chem.FindMolChiralCenters(m,includeUnassigned=True));\nfor a in m.GetAtoms(): print(a.GetIdx(),a.GetSymbol(),[n.GetIdx() for n in a.GetNeighbors()]);\nPY\npython - <<'PY'\nimport numpy as np\nfrom PIL import Image\nfrom scipy import ndimage\nim=np.array(Image.open('II-196.png')); labs,n=ndimage.label(im<150,structure=np.ones((3,3))); o=ndimage.find_objects(labs); print('Components:');print(' '.join([f'{sl[1].start},{sl[0].start}:{sl[1].stop},{sl[0].stop}' for sl in o if (sl[1].stop-sl[1].start)*(sl[0].stop-sl[0].start)>250][:130]));\nPY",
+   "returncode": 0,
+   "output_chars": 1406,
+   "output_preview": "[(1, '?'), (19, '?'), (21, '?'), (26, '?'), (39, '?')]\n0 C [1]\n1 C [0, 2, 8]\n2 C [1, 3, 7]\n3 C [2, 4]\n4 C [3, 5]\n5 C [4, 6]\n6 C [5, 7]\n7 N [6, 2]\n8 N [1, 9]\n9 C [8, 10, 11]\n10 O [9]\n11 C [9, 12, 52]\n12 C [11, 13]\n13 C [12, 14]\n14 N [13, 15, 52]\n15 C [14, 16, 51]\n16 C [15, 17]\n17 C [16, 18, 29]\n18 O [17, 19]\n19 C [18, 20, 21]\n20 C [19]\n21 C [19, 22, 26]\n22 N [21, 23, 24]\n23 C [22]\n24 C [22, 25]\n25 C [24, 26]\n26 C [25, 27, 21]\n27 O [26, 28]\n28 C [27]\n29 N [17, 30]\n30 C [29, 31, 51]\n31 C [30, 32, 35]\n32 N [31, 33]\n33 O [32, 34]\n34 C [33, 35, 39]\n35 C [34, 36, 31]\n36 C [35, 37]\n37 C [36, 38]\n38 C "
+  },
+  {
+   "step": 14,
+   "t_s": 203.4,
+   "tool": "bash",
+   "intent": "I’ll make a final check of the molecular formula, calculated mass, and Lipinski count, and look for a public identifier for this exact structure.",
+   "command": "cat > mol.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as d, Descriptors as de\nfrom rdkit.Geometry import Point3D\nimport numpy as np\nfrom collections import Counter\nsmi='CC(c1ccccn1)NC(=O)c1ccn(-c2cc(OC(C)C3N(C)CCC3OC)nc(-c3noc4c3CCCC45CCCC6=C5C(C#N)=C(N)S6)n2)n1'\nm=Chem.MolFromSmiles(smi)\n# Coordinates of the stereocentres and their directly bonded neighbours, read from the drawing.\n# Raster image y axis points down; front (+z) / back (-z) set by solid/hatched wedges.\np={0:(239,55,-45),1:(192,106,0),2:(122,88,0),8:(214,160,0),18:(565,402,0),19:(606,454,0),20:(593,514,-45),21:(680,437,0),22:(702,372,45),26:(732,478,0),25:(783,449,0),27:(731,538,-45),39:(278,697,0),38:(218,659,-45),34:(339,660,45),44:(221,730,0),40:(335,730,0)}\n# Determine orientation independently in each local geometry.\nfor i in (1,19,21,26,39):\n a=m.GetAtomWithIdx(i); v=np.array([p[n.GetIdx()] for n in a.GetNeighbors()],float)-np.array(p[i]);v[:,1]*=-1\n if len(v)==3:v=np.vstack((v,-v.sum(0)))\n # negative sign = clockwise viewed with the last neighbour pointing away\n det=np.linalg.det(v[:3]-v[3]); a.SetChiralTag(Chem.ChiralType.CHI_TETRAHEDRAL_CW if det<0 else Chem.ChiralType.CHI_TETRAHEDRAL_CCW)\nChem.AssignStereochemistry(m,cleanIt=True,force=True);print(Chem.FindMolChiralCenters(m,includeUnassigned=True)); cs=Chem.MolToSmiles(m); print(cs);key=Chem.MolToInchiKey(m);print(key);print(Counter(a.GetSymbol() for a in m.GetAtoms()),d.CalcMolFormula(m),de.ExactMolWt(m)+1.0072764666,d.CalcNumLipinskiHBA(m),d.CalcNumHBA(m));open('II-196.smi','w').write(cs+' II-196\\n');\nimport requests\nr=requests.get('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/'+key+'/cids/JSON',timeout=20);print(r.status_code,r.text[:350]);\nPY\npython mol.py\npython - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('US20250002504A1.html'),'lxml'); tag=s.find(string=lambda t:t and t.strip()=='II-196');print(tag.find_parent('tr').find_previous(id=lambda x:x and x.startswith('p-')).get('id'));print(s.select_one('#p-0936').get_text(' ',strip=True)[:780]);\nPY",
+   "returncode": 0,
+   "output_chars": 1136,
+   "output_preview": "[(1, 'S'), (19, 'S'), (21, 'R'), (26, 'S'), (39, 'S')]\nCO[C@H]1CCN(C)[C@@H]1[C@H](C)Oc1cc(-n2ccc(C(=O)N[C@@H](C)c3ccccn3)n2)nc(-c2noc3c2CCC[C@@]32CCCc3sc(N)c(C#N)c32)n1\nNTNIVRQRHIHLJZ-RSQYVAHVSA-N\nCounter({'C': 38, 'N': 10, 'O': 4, 'S': 1}) C38H42N10O4S 735.3183972905999 14 13\n200 {\n  \"IdentifierList\": {\n    \"CID\": [\n      171595588\n    ]\n  }\n}\n\np-0860\nBinding of test compounds to plasma was determined using equilibrium dialysis (ED) and quantitative mass spectrometry interfaced with liquid chromatography (LC-MS). In brief, ED was performed with dialysis devices consisting of two chambers sepa"
+  },
+  {
+   "step": 15,
+   "t_s": 210.3,
+   "tool": "bash",
+   "intent": "The reconstructed structure matches PubChem CID 171595588. I’ll check that record’s formula and example name against Table 64.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nu='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/171595588/'\nfor part in ['property/Title,MolecularFormula,SMILES,IUPACName,InChIKey,HBondAcceptorCount/JSON','synonyms/JSON']:\n r=requests.get(u+part,timeout=20); print(r.status_code,r.text[:3000])\nPY",
+   "returncode": 0,
+   "output_chars": 1006,
+   "output_preview": "200 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 171595588,\n        \"MolecularFormula\": \"C38H42N10O4S\",\n        \"SMILES\": \"C[C@@H]([C@@H]1[C@H](CCN1C)OC)OC2=NC(=NC(=C2)N3C=CC(=N3)C(=O)N[C@@H](C)C4=CC=CC=N4)C5=NOC6=C5CCC[C@@]67CCCC8=C7C(=C(S8)N)C#N\",\n        \"InChIKey\": \"NTNIVRQRHIHLJZ-RSQYVAHVSA-N\",\n        \"IUPACName\": \"1-[2-[(7S)-2'-amino-3'-cyanospiro[5,6-dihydro-4H-1,2-benzoxazole-7,4'-6,7-dihydro-5H-1-benzothiophene]-3-yl]-6-[(1S)-1-[(2R,3S)-3-methoxy-1-methylpyrrolidin-2-yl]ethoxy]pyrimidin-4-yl]-N-[(1S)-1-pyridin-2-ylethyl]pyrazole-3-carboxamide\",\n        \"HBondAcce"
+  }
+ ],
+ "n_steps": 15,
+ "final_answer": "**Compound X is Example II-196 in US20250002504A1. It has 14 hydrogen-bond acceptors under the original Lipinski definition: 10 nitrogen atoms plus 4 oxygen atoms.** [1](https://patents.google.com/patent/US20250002504A1/en) [2](https://pubchem.ncbi.nlm.nih.gov/compound/171595588) [3](https://www.beilstein-institut.de/download/740/lipinski.pdf)\n\nI matched Tables 78 and 79 by example number and excluded compounds with a missing or inequality-qualified value in either assay. That left **121 eligible compounds**. With all cutoff ties included, II-196 was the only example meeting both criteria. [1](https://patents.google.com/patent/US20250002504A1/en)\n\n| Assay | 5% cutoff among eligible compounds | Example II-196 |\n|---|---:|---:|\n| Predicted HLM clearance, % of liver blood flow | 73% or higher | **75%** |\n| Fraction unbound in 10% FCS | 3% or lower | **1%** |\n\nThe Table 64 structure matches **PubChem CID 171595588**, with formula $\\mathrm{C_{38}H_{42}N_{10}O_4S}$. PubChem lists **13** under its hydrogen-bond acceptor descriptor, but that is not the original Lipinski rule requested here. Lipinski explicitly uses the **sum of all nitrogen and oxygen atoms**, giving **14**. [1](https://patents.google.com/patent/US20250002504A1/en) [2](https://pubchem.ncbi.nlm.nih.gov/compound/171595588) [3](https://www.beilstein-institut.de/download/740/lipinski.pdf)\n\n**Isomeric SMILES:** `CO[C@H]1CCN(C)[C@@H]1[C@H](C)Oc1cc(-n2ccc(C(=O)N[C@@H](C)c3ccccn3)n2)nc(-c2noc3c2CCC[C@@]32CCCc3sc(N)c(C#N)c32)n1`\n\n## References\n1. US20250002504A1, *Annulated 2-amino-3-cyano thiophenes and derivatives for the treatment of cancer*, published January 2, 2025 — https://patents.google.com/patent/US20250002504A1/en\n2. PubChem Compound Summary, CID 171595588 — https://pubchem.ncbi.nlm.nih.gov/compound/171595588\n3. C. A. Lipinski, *Physicochemical Properties and the Discovery of Orally Active Drugs: Technical and People Issues* — https://www.beilstein-institut.de/download/740/lipinski.pdf",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,84 @@
+{
+ "task": "DD60",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa936a",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor 9D2K contains and whether the deposited ligand represents the full compound.",
+   "command": "curl -Ls https://files.rcsb.org/download/9D2K.cif -o 9d.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9d.cif').sole_block();print(b.find_value('_struct.title'));print(list(b.find_values('_citation.title')));print(list(b.find_values('_citation.pdbx_database_id_DOI')));print(list(b.find('_chem_comp.',['id','name']))[-45:]);print(list(b.find_values('_struct_conn.conn_type_id')))\nPY\npython - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9d.cif').sole_block();print(list(b.find_values('_chem_comp.id')));print(list(b.find_values('_chem_comp.name')))\nPY",
+   "returncode": 0,
+   "output_chars": 2236,
+   "output_preview": "'SARS-CoV-2 Papain-like Protease (PLpro) complex with covalent inhibitor Jun13567'\n[\"'Structure-Based Design of Covalent SARS-CoV-2 Papain-like Protease Inhibitors.'\"]\n['10.1021/acs.jmedchem.4c01872']\n[<gemmi.cif.Table.Row: A1A6J ;2-(3-{2-[4-(3,3-dimethylazetidin-1-yl)-4-oxobutanoyl]hydrazin-1-yl}-3-oxopropyl)-N-{(1R)-1-[(3P,5P)-3-(1-ethyl-1H-pyrazol-3-yl)-5-(1-methyl-1H-pyrazol-4-yl)phenyl]ethyl}benzamide\n;>, <gemmi.cif.Table.Row: ALA ALANINE>, <gemmi.cif.Table.Row: ARG ARGININE>, <gemmi.cif.Table.Row: ASN ASPARAGINE>, <gemmi.cif.Table.Row: ASP 'ASPARTIC ACID'>, <gemmi.cif.Table.Row: CL 'CHLO"
+  },
+  {
+   "step": 2,
+   "t_s": 9.6,
+   "tool": "bash",
+   "intent": "I’ll retrieve the primary paper and the LINT definitions to check the published inhibitor against the actual alert rules.",
+   "command": "grep -E 'covale[12] |database_id_PubMed' 9d.cif | head; curl -Ls 'https://raw.githubusercontent.com/PatWalters/rd_filters/master/rd_filters/data/alert_collection.csv' -o alerts.csv; head -2 alerts.csv; grep -i lint alerts.csv | head; python - <<'PY'\nimport requests\nj=requests.get('https://www.ebi.ac.uk/chembl/api/data/document.json',params={'doi':'10.1021/acs.jmedchem.4c01872'}).json(); print([(x['document_chembl_id'],x['pubmed_id']) for x in j['documents']]);\nPY\ncat /vecura/docs/apis/kb-fulltext.md | head -55",
+   "returncode": 0,
+   "output_chars": 942,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n_citation.pdbx_database_id_PubMed   39499574 \ncovale1  covale one ? A CYS 114 SG  ? ? ? 1_555 C A1A6J .  C37 ? ? A CYS 111 A A1A6J 401 1_555 ? ? ? ? ? ? ? 1.832 ? ? \ncovale2  covale one ? B CYS 114 SG  ? ? ? 1_555 O A1A6J .  C37 ? ? B CYS 111 B A1A6J 401 1_555 ? ? ? ? ? ? ? 1.825 ? ? \nrule_id,rule_set,description,smarts,rule_set_name,priority,max\n1,1,R1 Reactive alkyl halides,\"[Br,Cl,I][CX4;CH,CH2]\",Glaxo,8,0\n1195,8,aromatic NO2,O~N(=O)-c(:*):*,LINT,2,0\n1196,8,deuterium,[2H],LINT,2,0\n1197,8,C13,[13#6],LINT,2,0\n1198,8,2-chloropyridine,n1c(cccc1)Cl,LINT,2,0\n1199,8,aniline,[NH2D1]-c(:*):*,LINT,2,"
+  },
+  {
+   "step": 3,
+   "t_s": 19.1,
+   "tool": "bash",
+   "intent": "I’ll compare the paper’s compound labels with ChEMBL’s structures so the screen uses the inhibitor before it reacts with the protein.",
+   "command": "curl -Ls 'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=39499574&format=json' | head -c 700; curl -Ls 'https://www.ebi.ac.uk/chembl/api/data/activity.json?document_chembl_id=CHEMBL6092219&limit=1000' -o acts; python - <<'PY'\nimport json\nj=json.load(open('acts'));print(j['page_meta']); seen={}\nfor x in j['activities']:seen[x['molecule_chembl_id']]=(x['canonical_smiles'],x['molecule_pref_name'])\nfor k,v in seen.items():\n if 'C(C)(C)' in str(v) or 'C1(C)' in str(v):print(k,v)\nprint(list(seen.items())[:2])\nPY\ncurl -Ls 'https://files.rcsb.org/ligands/download/A1A6J.cif' -o lig; grep SMILES lig | head -c 2000",
+   "returncode": 0,
+   "output_chars": 2232,
+   "output_preview": "<!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests{'limit': 1000, 'next': None, 'offset': 0, 'previous': None, 'total_count': 112}\nCHEMBL6160946 ('CCn1ccc(-c2cc(-c3cnn(C)c3)cc([C@@H](C)NC(=O)c3ccccc3CCC(=O)NNC(=O)/C=C/C(=O)OC(C)(C)C)c2)n1', None)\nCHEMBL6161804 ('CCn1ccc(-c2cc(-c3cnn(C)c3)cc([C@@H](C)NC(=O)c3ccccc3CCC(=O)NNC(=O)/C=C/C(=O)N3CC(C)(C)C3)c2)n1', None)\nCHEMBL4802135 ('CC(C)(C)[C@H](NC(=O)C(F)(F)F)C(=O)N1C[C@H]2[C@@H]([C@H]1C(=O)N[C@H](C#N)C[C@@H]1CCNC1=O)C2(C)C', 'NIRMATRELVIR')\n[('CHEMBL5496"
+  },
+  {
+   "step": 4,
+   "t_s": 33.5,
+   "tool": "bash",
+   "intent": "I’ll verify which LINT patterns match the free inhibitor and whether any disappear in the crystal adduct.",
+   "command": "python - <<'PY'\nimport pandas as pd,json\nfrom rdkit import Chem\nfor s in [next(x['canonical_smiles'] for x in json.load(open('acts'))['activities'] if x['molecule_chembl_id']=='CHEMBL6161804'), 'CCn1ccc(n1)c2cc(cc(c2)c3cnn(C)c3)[C@@H](C)NC(=O)c4ccccc4CCC(=O)NNC(=O)CCC(=O)N5CC(C)(C)C5']:\n m=Chem.MolFromSmiles(s);df=pd.read_csv('alerts.csv').query('rule_set_name==\"LINT\"');print(len(df));\n for r in df.itertuples():\n  n=len(m.GetSubstructMatches(Chem.MolFromSmarts(r.smarts))); \n  if n>r.max:print(r.description,r.smarts,n)\nPY\ncurl -Ls 'https://api.openalex.org/works/doi:10.1021/acs.jmedchem.4c01872' | jq '.ids,.best_oa_location' | head -c 1800; curl -Ls https://pubmed.ncbi.nlm.nih.gov/39499574/ | grep -ioE 'PMC[0-9]{6,}|.{0,80}Jun13567.{0,80}' | head; curl -Ls 'https://www.ebi.ac.uk/chembl/api/data/compound_structural_alert.json?molecule_chembl_id=CHEMBL6161804' | head -c 1500",
+   "returncode": 0,
+   "output_chars": 2794,
+   "output_preview": "57\nalpha beta-unsaturated ketones; center of Michael reactivity [$(C#N),$(N(~O)~O),$(C=O),$(S(=O)=O),$(C(F)(F)F),Cl][C!H0]=[C!H0] 2\n57\n{\n  \"openalex\": \"https://openalex.org/W4404058923\",\n  \"doi\": \"https://doi.org/10.1021/acs.jmedchem.4c01872\",\n  \"pmid\": \"https://pubmed.ncbi.nlm.nih.gov/39499574\",\n  \"pmcid\": \"https://www.ncbi.nlm.nih.gov/pmc/articles/12182049\"\n}\n{\n  \"id\": \"pmh:oai:pubmedcentral.nih.gov:12182049\",\n  \"doi\": null,\n  \"is_oa\": true,\n  \"landing_page_url\": \"https://pmc.ncbi.nlm.nih.gov/articles/PMC12182049/\",\n  \"pdf_url\": \"https://pmc.ncbi.nlm.nih.gov/articles/PMC12182049/pdf/nihms-20"
+  },
+  {
+   "step": 5,
+   "t_s": 42.8,
+   "tool": "bash",
+   "intent": "I’ll confirm the exact alert wording and identifier in ChEMBL and the compound number in the paper.",
+   "command": "curl -Ls 'https://www.ebi.ac.uk/chembl/api/data/compound_structural_alert.json?molecule_chembl_id=CHEMBL6161804&limit=100' | jq '.compound_structural_alerts[].alert|select(.alert_set.set_name==\"LINT\")'; curl -Ls 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC12182049/unicode' -o primary; grep -oiE '.{0,70}(9D2K|Jun13567).{0,100}' primary |head -c 2500",
+   "returncode": 0,
+   "output_chars": 0,
+   "output_preview": ""
+  },
+  {
+   "step": 6,
+   "t_s": 50.1,
+   "tool": "bash",
+   "intent": "I’ll check the returned ChEMBL record directly to make sure its alert set and label are quoted exactly.",
+   "command": "curl -Ls 'https://www.ebi.ac.uk/chembl/api/data/compound_structural_alert.json?molecule_chembl_id=CHEMBL6161804' -o ca; jq '[.compound_structural_alerts[].alert|[.alert_id,.alert_name,.alert_set.set_name]],.page_meta' ca; wc -c primary; curl -Ls 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12182049/' -o paper; grep -oiE '.{0,100}(9D2K|Jun13567).{0,100}' paper|head -c 1800; grep 'center of Michael' alerts.csv",
+   "returncode": 0,
+   "output_chars": 699,
+   "output_preview": "[\n  [\n    17,\n    \"R17 acylhydrazide\",\n    \"Glaxo\"\n  ],\n  [\n    113,\n    \"Michael acceptor\",\n    \"Dundee\"\n  ],\n  [\n    127,\n    \"Oxygen-nitrogen single bond\",\n    \"Dundee\"\n  ],\n  [\n    1040,\n    \"Long aliphatic chain\",\n    \"MLSMR\"\n  ],\n  [\n    1064,\n    \"Hetero_hetero\",\n    \"MLSMR\"\n  ],\n  [\n    1067,\n    \"hydrazine\",\n    \"MLSMR\"\n  ],\n  [\n    1068,\n    \"acyl hydrazine\",\n    \"MLSMR\"\n  ],\n  [\n    1069,\n    \"vinyl michael acceptor1\",\n    \"MLSMR\"\n  ]\n]\n{\n  \"limit\": 20,\n  \"next\": null,\n  \"offset\": 0,\n  \"previous\": null,\n  \"total_count\": 8\n}\n6140 primary\n1228,8,alpha beta-unsaturated ketones; center "
+  },
+  {
+   "step": 7,
+   "t_s": 56.2,
+   "tool": "bash",
+   "intent": "I’ll check whether ChEMBL stores the LINT match for this compound or whether it is found only by applying the published rule.",
+   "command": "curl -Ls 'https://www.ebi.ac.uk/chembl/api/data/structural_alert/1228.json' | head -c 1800; head -c 300 primary; wc -c paper; curl -Ls 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=12182049&retmode=xml' -o full; grep -oiE '.{0,80}(9D2K|Jun13567).{0,120}' full |head -c 1500",
+   "returncode": 0,
+   "output_chars": 3605,
+   "output_preview": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">\n  <title>Page not found at /chembl/api/data/structural_alert/1228.json</title>\n  <meta name=\"robots\" content=\"NONE,NOARCHIVE\">\n  <style type=\"text/css\">\n    html * { padding:0; margin:0; }\n    body * { padding:10px 20px; }\n    body * * { padding:0; }\n    body { font:small sans-serif; background:#eee; color:#000; }\n    body>div { border-bottom:1px solid #ddd; }\n    h1 { font-weight:normal; margin-bottom:.4em; }\n    h1 span { font-size:60%; color:#666; font-weight:normal; }\n    table { b"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "**ChEMBL lists no LINT structural alerts** for **Jun13567** (compound **15**, **CHEMBL6161804**), the inhibitor in PDB **9D2K**. Its ChEMBL record does list a “Michael acceptor” alert, but that alert belongs to the **Dundee** set, not LINT. [1](https://www.ebi.ac.uk/chembl/api/data/compound_structural_alert.json?molecule_chembl_id=CHEMBL6161804) [2](https://pmc.ncbi.nlm.nih.gov/articles/PMC12182049/)\n\n**Screening the free inhibitor directly gives one LINT rule match:** “**alpha beta-unsaturated ketones; center of Michael reactivity**” (rule **1228**). Despite its name, the rule also matches the alkene in Jun13567’s **fumaramide** group. That alkene reacts with PLpro Cys111, so the deposited covalent adduct no longer matches the rule. This is a *computed match*, not a LINT annotation stored in ChEMBL. [2](https://pmc.ncbi.nlm.nih.gov/articles/PMC12182049/) [3](https://raw.githubusercontent.com/PatWalters/rd_filters/master/rd_filters/data/alert_collection.csv)\n\n## References\n1. ChEMBL — stored structural alerts for CHEMBL6161804 — https://www.ebi.ac.uk/chembl/api/data/compound_structural_alert.json?molecule_chembl_id=CHEMBL6161804\n2. Structure-Based Design of Covalent SARS-CoV-2 Papain-like Protease Inhibitors — https://pmc.ncbi.nlm.nih.gov/articles/PMC12182049/\n3. Structural alert definitions, including LINT rule 1228 — https://raw.githubusercontent.com/PatWalters/rd_filters/master/rd_filters/data/alert_collection.csv",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 50.0,
+  "solved": false
+ }
+}

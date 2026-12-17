@@ -1,0 +1,34 @@
+{
+ "task": "DD44",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c638",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited inhibitor coordinates, bond connectivity, and primary citation to identify the rotation axis.",
+   "command": "curl -sL https://files.rcsb.org/download/6PGP.pdb -o 6pgp.pdb; grep -E '^(TITLE|HETNAM|LINK|JRNL)' 6pgp.pdb | head -80; grep '^HETATM' 6pgp.pdb |grep -vE 'HOH|GDP| MG ' |head -70",
+   "returncode": 0,
+   "output_chars": 9801,
+   "output_preview": "TITLE     CRYSTAL STRUCTURE OF HUMAN KRAS G12C COVALENTLY BOUND TO A            \nTITLE    2 QUINAZOLINONE INHIBITOR                                              \nJRNL        AUTH   B.A.LANMAN,J.R.ALLEN,J.G.ALLEN,A.K.AMEGADZIE,K.S.ASHTON,     \nJRNL        AUTH 2 S.K.BOOKER,J.J.CHEN,N.CHEN,M.J.FROHN,G.GOODMAN,D.J.KOPECKY,  \nJRNL        AUTH 3 L.LIU,P.LOPEZ,J.D.LOW,V.MA,A.E.MINATTI,T.T.NGUYEN,           \nJRNL        AUTH 4 N.NISHIMURA,A.J.PICKRELL,A.B.REED,Y.SHIN,A.C.SIEGMUND,       \nJRNL        AUTH 5 N.A.TAMAYO,C.M.TEGLEY,M.C.WALTON,H.L.WANG,R.P.WURZ,M.XUE,    \nJRNL        AUTH 6 K.C.YANG,P.ACH"
+  },
+  {
+   "step": 2,
+   "t_s": 14.2,
+   "tool": "bash",
+   "intent": "I’ll confirm which ortho substituent faces the three pocket residues and verify the bond to its phenyl ring.",
+   "command": "grep -E '^CONECT 275(9|4)|^CONECT 2760' 6pgp.pdb; python - <<'PY'\nfrom Bio.PDB import PDBParser\nc=PDBParser(QUIET=True).get_structure('s','6pgp.pdb')[0]['A'];l=c['H_OHY',504,' '];\nfor a in ['C29','C30','O2','F1']:\n print(a,[round(min(l[a]-x for x in c[r]),2) for r in (95,96,99)])\nPY",
+   "returncode": 0,
+   "output_chars": 476,
+   "output_preview": "CONECT 2754 2752 2755 2759                                                      \nCONECT 2759 2754 2758 2760                                                      \nCONECT 2760 2759 2761 2763                                                      \nC29 [np.float32(3.36), np.float32(3.41), np.float32(3.93)]\nC30 [np.float32(3.9), np.float32(4.44), np.float32(5.86)]\nO2 [np.float32(8.03), np.float32(6.82), np.float32(5.02)]\nF1 [np.float32(6.29), np.float32(3.34), np.float32(4.62)]\n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "N2, C10",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

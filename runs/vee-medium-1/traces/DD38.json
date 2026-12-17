@@ -1,0 +1,227 @@
+{
+ "task": "DD38",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c620",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which database releases cover your cutoffs and how they define association, interaction, and metabolism scores.",
+   "command": "vecura platform.info routing | head -c 1300; cat /vecura/docs/apis/kb-opentargets.md | head -100; ls /vecura/docs/apis | grep -Ei 'string|metab|protein|drugbank|pdb'; cat /srv/shared/MANIFEST.tsv | head -80; vecura models.search --query 'CYP3A4 metabolism' | head -c 6000",
+   "returncode": 0,
+   "output_chars": 9178,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 11.5,
+   "tool": "bash",
+   "intent": "I’ll look for the March 2026 Open Targets snapshot so the ranking isn’t affected by later updates.",
+   "command": "python - <<'PY'\nimport requests\nfor u in ['https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/','https://api.platform.opentargets.org/api/v4/graphql?query={meta{dataVersion{year month iteration}}}','https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/']:\n r=requests.get(u); print(r.status_code,r.text[-4500:])\nPY\ncat /vecura/docs/apis/kb-stringdb.md | head -65; vecura platform.status | head -c 1200",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 55.5,
+   "tool": "bash",
+   "intent": "I’ll locate the overall-association tables and verify the Parkinson’s disease identifier.",
+   "command": "base=https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output; curl -s $base/ | grep -o 'href=\"[^\"]*\"' | grep -E 'associa|interaction'; curl -s $base/association_overall_indirect/ | head -18; curl -sG https://api.platform.opentargets.org/api/v4/graphql --data-urlencode 'query={disease(efoId:\"MONDO_0005180\"){name associatedTargets(page:{index:0,size:5}){rows{target{approvedSymbol id} score}}}}' | head -c 1800; cat /vecura/docs/apis/kb-drugbank.md | head -50",
+   "returncode": 0,
+   "output_chars": 6203,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 4,
+   "t_s": 93.1,
+   "tool": "bash",
+   "intent": "I’ll compare the archived direct and overall rankings and check the release’s disease labels.",
+   "command": "cat > ot.py <<'PY'\nimport requests,re,pyarrow.parquet as pq,pyarrow as pa,io,concurrent.futures as cf,sys,pandas as pd\nbase='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/'\ndef urls(k):\n u=base+k+'/';return [u+i for i in re.findall('href=\"([^\"/]+parquet)\"',requests.get(u).text)]\ndef table(k,filt,cols):\n us=urls(k); print(k,len(us),flush=True)\n def fetch(u):\n  r=requests.get(u,timeout=110);r.raise_for_status(); return pq.read_table(io.BytesIO(r.content),columns=cols,filters=filt).to_pandas()\n with cf.ThreadPoolExecutor(5) as ex: return pd.concat(ex.map(fetch,us),ignore_index=True)\nif __name__=='__main__':\n for k in sys.argv[1:]:\n  if 'association' in k: d=table(k,[('diseaseId','in',['MONDO_0005180','EFO_0002508'])],None).sort_values('score',ascending=False);print(d.head(8),flush=True);d.head(12).to_csv(k+'.csv',index=False)\n  if k=='disease':print(table(k,[('id','in',['MONDO_0005180','EFO_0002508'])],['id','name']))\nPY\npython ot.py association_overall_indirect association_overall_direct disease",
+   "args": {
+    "timeout": 600000
+   },
+   "returncode": -1,
+   "output_chars": 33,
+   "output_preview": "association_overall_indirect 143\n"
+  },
+  {
+   "step": 5,
+   "t_s": 703.6,
+   "tool": "bash",
+   "intent": "I’ll check how the archive partitions the data and look for a faster way to retrieve just the Parkinson’s rows.",
+   "command": "python - <<'PY'\nfrom ot import *\nfor k in ['association_overall_direct','interaction','disease']:\n us=urls(k); print(k,len(us),us[:1])\nPY\nvecura help data; curl -s https://platform-docs.opentargets.org/data-access/graphql-api | grep -oE 'https?[^\" <]{0,120}graphql[^\" <]{0,30}' | head; ls -l",
+   "returncode": 0,
+   "output_chars": 1220,
+   "output_preview": "[platform tool help omitted: data]\nassociation_overall_direct 43 ['https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_direct/part-00000-[id]-c000.snappy.parquet']\ninteraction 8 ['https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/interaction/part-00000-[id]-c000.snappy.parquet']\ndisease 1 ['https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/disease/disease.parquet']\n\n\nhttps://platform-docs.opentargets.org/data-access/graphql-api\nhttps://platform-docs.opentargets.org/data-access/graphql-api"
+  },
+  {
+   "step": 6,
+   "t_s": 750.4,
+   "tool": "bash",
+   "intent": "I’ll test the release-specific Open Targets service and its public data mirror against the archive.",
+   "command": "cat > test.py <<'PY'\nimport requests,concurrent.futures as cf,time\nu='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_indirect/part-00000-[id]-c000.snappy.parquet';s=u.replace('https://ftp.ebi.ac.uk/pub/databases/opentargets','https://storage.googleapis.com/open-targets-data-releases');q='{disease(efoId:\"MONDO_0005180\"){name associatedTargets(page:{index:0,size:5}){rows{target{approvedSymbol id} score}}}}'\ndef run(url):\n try:\n  t=time.time();r=requests.post(url,json={'query':q},timeout=10) if 'graphql' in url else requests.get(url,timeout=15);print(url,r.status_code,len(r.content),time.time()-t,r.content[:750] if len(r.content)<30000 else '',flush=True)\n except Exception as e: print(str(e)[:140])\nwith cf.ThreadPoolExecutor(10) as ex:list(ex.map(run,[u,s,s.replace('/platform/26.03/output/','/releases/26.03/'),*['https://'+i+'.platform.opentargets.org/api/v4/graphql' for i in ['api','api-26-03','api.26-03','api-2603','api.26.03']]]))\nPY\npython test.py; vecura data.catalog > cat.json; grep -io '.\\{0,30\\}opentargets.\\{0,80\\}' cat.json | head",
+   "returncode": 0,
+   "output_chars": 2158,
+   "output_preview": "HTTPSConnectionPool(host='api-26-03.platform.opentargets.org', port=443): Max retries exceeded with url: /api/v4/graphql (Caused by ProxyErr\nHTTPSConnectionPool(host='api.26-03.platform.opentargets.org', port=443): Max retries exceeded with url: /api/v4/graphql (Caused by ProxyErr\nHTTPSConnectionPool(host='api-2603.platform.opentargets.org', port=443): Max retries exceeded with url: /api/v4/graphql (Caused by ProxyErro\nHTTPSConnectionPool(host='api.26.03.platform.opentargets.org', port=443): Max retries exceeded with url: /api/v4/graphql (Caused by ProxyErr\nhttps://api.platform.opentargets.org"
+  },
+  {
+   "step": 7,
+   "t_s": 774.0,
+   "tool": "bash",
+   "intent": "I’ll inspect the archive’s row-group index to find the files that can contain Parkinson’s disease, rather than downloading the entire release.",
+   "command": "cat > range.py <<'PY'\nfrom ot import *\nimport struct,time\nu=urls('association_overall_indirect')[0];r=requests.get(u,headers={'Range':'bytes=-32768'},timeout=35);print(r.status_code,len(r.content),r.headers,flush=True);b=r.content;print(b[:10],b[-10:]);n=struct.unpack('<I',b[-8:-4])[0];p=pq.ParquetFile(io.BytesIO(b'PAR1'+b[-8-n:]));print(p.schema)\nfor i in range(p.num_row_groups):\n g=p.metadata.row_group(i);print([(g.column(j).path_in_schema,g.column(j).statistics.min,g.column(j).statistics.max) for j in range(g.num_columns)])\nPY\npython range.py; python - <<'PY'\nimport requests\nq='{meta{dataVersion{year month iteration}}}';print(requests.post('https://api.platform.opentargets.org/api/v4/graphql',json={'query':q}).text)\nPY",
+   "returncode": 0,
+   "output_chars": 1975,
+   "output_preview": "200 15506416 {'Date': 'Tue, 01 Dec 2026 12:52:40 GMT', 'Server': 'Apache', 'Last-Modified': 'Mon, 23 Mar 2026 12:30:52 GMT', 'ETag': '\"ec9bf0-64db034949700\"', 'Accept-Ranges': 'bytes', 'Content-Length': '15506416', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Origin,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Accept', 'Keep-Alive': 'timeout=15, max=100'}\nb'PAR1\\x15\\x04\\x15\\xbe\\x9e\\x13' b'\\x00\\x00\\x94\\x0b\\x00\\x00PAR1'\n<pyarrow._parquet.ParquetSchema object at 0x7f5770b019c0>\nr"
+  },
+  {
+   "step": 8,
+   "t_s": 833.6,
+   "tool": "bash",
+   "intent": "I’ll extract the Parkinson’s rows from the snapshot and check human STRING interaction scores for the candidate genes.",
+   "command": "cat > archive.py <<'PY'\nfrom ot import *\nimport os,time\nk='association_overall_indirect';os.makedirs('rows',exist_ok=True)\ndef f(u):\n p='rows/'+u.split('/')[-1][:10]+'.csv';\n if os.path.exists(p):return\n for t in range(3):\n  try:\n   r=requests.get(u,timeout=80);r.raise_for_status();d=pq.read_table(io.BytesIO(r.content),columns=['diseaseId','targetId','associationScore'],filters=[('diseaseId','=','MONDO_0005180')]).to_pandas();d.to_csv(p,index=False);return\n  except Exception as e: print(p,str(e)[:100],flush=True)\nwith cf.ThreadPoolExecutor(18) as ex:list(ex.map(f,urls(k)))\nPY\nOPENBLAS_NUM_THREADS=1 nohup python archive.py > archive.log 2>&1 </dev/null &\npython - <<'PY'\nimport requests,concurrent.futures as c\nsyms=['LRRK2','ATP13A2','SNCA','PRKN','PINK1','PARK7','GBA1'];\ndef run(v):\n r=requests.get('https://'+v+'string-db.org/api/json/network',params={'identifiers':'\\r'.join(syms),'species':9606,'add_nodes':0},timeout=15); print(v, r.status_code,[(e['preferredName_A'],e['preferredName_B'],e['score']) for e in r.json() if 'LRRK2' in [e['preferredName_A'],e['preferredName_B']]])\nwith c.ThreadPoolExecutor() as ex:list(ex.map(run,['version-12-0.','version-12-5.']))\nPY",
+   "returncode": 0,
+   "output_chars": 354,
+   "output_preview": "version-12-0. 200 [('LRRK2', 'ATP13A2', 0.848), ('LRRK2', 'GBA', 0.922), ('LRRK2', 'PINK1', 0.955), ('LRRK2', 'SNCA', 0.986), ('LRRK2', 'PRKN', 0.986), ('LRRK2', 'PARK7', 0.988)]\nversion-12-5. 200 [('LRRK2', 'ATP13A2', 0.8), ('LRRK2', 'GBA', 0.928), ('LRRK2', 'PINK1', 0.93), ('LRRK2', 'PARK7', 0.959), ('LRRK2', 'PRKN', 0.97), ('LRRK2', 'SNCA', 0.986)]\n"
+  },
+  {
+   "step": 9,
+   "t_s": 845.9,
+   "tool": "bash",
+   "intent": "I’ll check the PDB search fields for ranking human solution-NMR entries and verify which STRING version was current in March.",
+   "command": "vecura help pdb; python - <<'PY'\nimport requests\nfor u in ['https://string-db.org/cgi/access','https://string-db.org/cgi/changes','https://version-12-5.string-db.org/api/json/version']:\n from bs4 import BeautifulSoup\n r=requests.get(u);s=BeautifulSoup(r.text,'html.parser').get_text(' ',strip=True);import re;print(u,[(m.group(),s[max(0,m.start()-65):m.start()+80]) for m in list(re.finditer(r'12\\.5|20(?:25|26)|STRING 13',s))[:15]])\nPY\nls rows | wc -l; cat archive.log | tail -3; head -c 500 rows/*.csv | head -20",
+   "returncode": 0,
+   "output_chars": 4044,
+   "output_preview": "[platform tool help omitted: pdb]\nhttps://string-db.org/cgi/access [('12.5', 'Access - STRING functional protein association networks Version: 12.5 Login Register Search Download Help My\\xa0Data Access Version history APIs Lic'), ('12.5', \"ics STRING Database Version History Version Date Address Content 12.5 current: since September\\xa029,\\xa02026 https://string-db.org/ 59'309'604 protein\"), ('2026', \"y Version Date Address Content 12.5 current: since September\\xa029,\\xa02026 https://string-db.org/ 59'309'604 proteins from 12535 organisms; 28'464'487\"), ('2026', \"28'464'487'749 interactions. 12.0 July\\xa026,\\xa02023 to Septemb"
+  },
+  {
+   "step": 10,
+   "t_s": 870.5,
+   "tool": "bash",
+   "intent": "I’ll check how the relevance-ranked PDB search orders entries and which protein chains each entry actually contains.",
+   "command": "cat > pdbsearch.py <<'PY'\nimport requests,json,sys\nfrom vecura import pdb\nfrom concurrent.futures import ThreadPoolExecutor\ndef f(g,u):\n def t(a,o,v):return {'type':'terminal','service':'text','parameters':{'attribute':a,'operator':o,'value':v}}\n nodes=[t('rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers.database_accession','exact_match',u),t('rcsb_entity_source_organism.ncbi_taxonomy_id','exact_match','9606'),t('exptl.method','exact_match','SOLUTION NMR'),t('rcsb_accession_info.initial_release_date','less_or_equal','2020-01-31')];q={'query':{'type':'group','logical_operator':'and','nodes':nodes},'return_type':'entry','request_options':{'return_all_hits':True,'sort':[{'sort_by':'score','direction':'desc'}]}};r=requests.post('https://search.rcsb.org/rcsbsearch/v2/query',json=q); print(g,r.status_code,r.text[:600],flush=True)\n if r.ok and r.content:\n  hits=[i['identifier'] for i in r.json()['result_set']]; fields='rcsb_id struct{title} rcsb_accession_info{initial_release_date} polymer_entities{rcsb_polymer_entity{pdbx_description} entity_poly{rcsb_sample_sequence_length pdbx_seq_one_letter_code_can} rcsb_polymer_entity_container_identifiers{uniprot_ids auth_asym_ids}} nonpolymer_entities{nonpolymer_comp{chem_comp{id name formula_weight}}}'\n  d=pdb.entries(hits,fields=fields);json.dump({'hits':hits,'data':d},open(g+'.json','w'));print(g,str(d)[:500],flush=True)\nwith ThreadPoolExecutor(3) as e:list(e.map(lambda p:f(*p),[('PRKN','O60260'),('SNCA','P37840'),('PARK7','Q99497')]))\nPY\npython pdbsearch.py; ls rows | wc -l; tail -3 archive.log",
+   "returncode": 0,
+   "output_chars": 685,
+   "output_preview": "PRKN 400 {\n  \"status\" : 400,\n  \"message\" : \"Invalid request to the [ text ] service: search is not enabled on [ rcsb_entity_source_organism.ncbi_taxonomy_id ] attribute\",\n  \"link\" : \"https://search.rcsb.org/redoc/index.html\"\n}\nSNCA 400 {\n  \"status\" : 400,\n  \"message\" : \"Invalid request to the [ text ] service: search is not enabled on [ rcsb_entity_source_organism.ncbi_taxonomy_id ] attribute\",\n  \"link\" : \"https://search.rcsb.org/redoc/index.html\"\n}\nPARK7 400 {\n  \"status\" : 400,\n  \"message\" : \"Invalid request to the [ text ] service: search is not enabled on [ rcsb_entity_source_organism.ncbi_"
+  },
+  {
+   "step": 11,
+   "t_s": 876.6,
+   "tool": "bash",
+   "intent": "I’ll rerun the PDB search using its searchable taxonomy field and compare the deposited construct lengths.",
+   "command": "sed -i 's/rcsb_entity_source_organism.ncbi_taxonomy_id/rcsb_entity_source_organism.taxonomy_lineage.id/' pdbsearch.py; python pdbsearch.py; python - <<'PY'\nimport json,glob,pandas as pd\nfor n in ['SNCA','PRKN','PARK7']:\n try:\n  j=json.load(open(n+'.json')); print(n,j['hits'],type(j['data']),str(j['data'])[:100]);\n except:pass\nprint(pd.concat([pd.read_csv(i) for i in glob.glob('rows/*')]).nlargest(5,'associationScore'))\nPY",
+   "returncode": 0,
+   "output_chars": 2397,
+   "output_preview": "PARK7 204 \nSNCA 200 {\n  \"query_id\" : \"[id]\",\n  \"result_type\" : \"entry\",\n  \"total_count\" : 5,\n  \"result_set\" : [ {\n    \"identifier\" : \"1XQ8\",\n    \"score\" : 1.0\n  }, {\n    \"identifier\" : \"2JN5\",\n    \"score\" : 1.0\n  }, {\n    \"identifier\" : \"2KKW\",\n    \"score\" : 1.0\n  }, {\n    \"identifier\" : \"2M55\",\n    \"score\" : 1.0\n  }, {\n    \"identifier\" : \"4BXL\",\n    \"score\" : 1.0\n  } ]\n}\nPRKN 200 {\n  \"query_id\" : \"[id]\",\n  \"result_type\" : \"entry\",\n  \"total_count\" : 4,\n  \"result_set\" : [ {\n    \"identifier\" : \"1IYF\",\n    \"score\" : 1.0\n  }, {\n    \"i"
+  },
+  {
+   "step": 12,
+   "t_s": 887.5,
+   "tool": "bash",
+   "intent": "I’ll distinguish target-chain length from the length of any partner peptide or purification tag in those entries.",
+   "command": "python - <<'PY'\nimport json\nfor n in ['SNCA','PRKN']:\n for j in json.load(open(n+'.json'))['data']:\n  print(j['rcsb_id'],j['struct']['title'],[(p['rcsb_polymer_entity']['pdbx_description'],p['entity_poly']['rcsb_sample_sequence_length'],p['rcsb_polymer_entity_container_identifiers']) for p in j['polymer_entities']],j.get('nonpolymer_entities'))\nPY\nls rows|wc -l; tail -6 archive.log\nvecura models.get --model_id admetica | grep -io '.\\{0,90\\}3a4.\\{0,180\\}' | head",
+   "returncode": 0,
+   "output_chars": 2129,
+   "output_preview": "1XQ8 Human micelle-bound alpha-synuclein [('Alpha-synuclein', 140, {'uniprot_ids': ['P37840'], 'auth_asym_ids': ['A']})] None\n2JN5 Solution Structure of a Dodecapeptide from Alpha-Synuclein Bound with Synphilin-1 [('Alpha-synuclein', 12, {'uniprot_ids': ['P37840'], 'auth_asym_ids': ['A']})] None\n2KKW SLAS-micelle bound alpha-synuclein [('Alpha-synuclein', 140, {'uniprot_ids': ['P37840'], 'auth_asym_ids': ['A']})] None\n2M55 NMR structure of the complex of an N-terminally acetylated alpha-synuclein peptide with calmodulin [('Alpha-synuclein', 21, {'uniprot_ids': ['P37840'], 'auth_asym_ids': ['B'"
+  },
+  {
+   "step": 13,
+   "t_s": 904.3,
+   "tool": "bash",
+   "intent": "I’ll check the 6N13 deposition and its primary paper for small molecules, covalent links, and modified residues on the partner chains.",
+   "command": "curl -s https://files.rcsb.org/download/6N13.cif -o 6n.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('6n.cif').sole_block()\nfor k in ['_citation.','_struct_conn.','_pdbx_entity_nonpoly.','_pdbx_nonpoly_scheme.','_pdbx_struct_mod_residue.','_struct_ref_seq_dif.']:\n d=b.get_mmcif_category(k);cols=[i for i in d if i in ('title','pdbx_database_id_PubMed','pdbx_database_id_DOI','conn_type_id','mon_id','pdb_strand_id','name','comp_id','pdbx_PDB_strand_id','details','pdbx_auth_comp_id','auth_asym_id','auth_comp_id') or i.startswith(('ptnr1_label','ptnr2_label'))]; print(k,list(zip(*[d[i] for i in cols]))[:50])\nPY\nls rows|wc -l; cut -d, -f2,3 rows/*.csv|sort -t, -k2,2gr|head -10; curl -s https://www.ebi.ac.uk/pdbe/api/mappings/best_structures/O60260 | head -c 500",
+   "returncode": 0,
+   "output_chars": 3000,
+   "output_preview": "_citation. [(None, 'Synergistic recruitment of UbcH7~Ub and phosphorylated Ubl domain triggers parkin activation.', '10.15252/embj.2018100014', '30446597'), (None, 'Parkin-phosphoubiquitin complex reveals cryptic ubiquitin-binding site required for RBR ligase activity.', '10.1038/nsmb.3400', '28414322')]\n_struct_conn. [('covale', 'B', 'GLY', '76', 'C', 'C', 'LYS', '88', 'NZ', None), ('covale', 'D', 'GLU', '64', 'C', 'D', 'SEP', '65', 'N', None), ('covale', 'D', 'SEP', '65', 'C', 'D', 'THR', '66', 'N', None), ('metalc', 'A', 'CYS', '7', 'SG', 'L', 'ZN', False, 'ZN', None), ('metalc', 'A', 'CYS'"
+  },
+  {
+   "step": 14,
+   "t_s": 919.1,
+   "tool": "bash",
+   "intent": "I’ll check peptide–compound associations beyond the PDB entry and read how the 6N13 researchers prepared the complex.",
+   "command": "python - <<'PY'\nimport requests as r\nfrom bs4 import BeautifulSoup\nfrom concurrent.futures import ThreadPoolExecutor\nus={'paper':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=30446597&retmode=xml','chembl':'https://www.ebi.ac.uk/chembl/api/data/target.json?target_components__accession__in=P68036,P0CG47,P0CG48&limit=100','string':'https://version-12-0.string-db.org/api/json/network?identifiers=LRRK2%0dSNCA%0dATP13A2%0dPINK1%0dPRKN&species=9606','pdbe':'https://www.ebi.ac.uk/pdbe/api/mappings/best_structures/O60260'}\ndef f(v):\n k,u=v;a=r.get(u);open(k+'.txt','w').write(a.text)\n if k=='paper': print(BeautifulSoup(a.text,'xml').AbstractText.get_text()[:2600]);\n if k=='chembl':print(k,[(t['target_chembl_id'],t['pref_name'],t['target_type']) for t in a.json()['targets']]);\n if k=='string':print([(i['preferredName_A'],i['preferredName_B'],i['score']) for i in a.json()]);\n if k=='pdbe':print([x for x in a.json()['O60260'] if 'nmr' in x['experimental_method'].lower()]);\nwith ThreadPoolExecutor(5) as e:list(e.map(f,us.items()))\nPY\nls rows | wc -l; tail archive.log",
+   "returncode": 0,
+   "output_chars": 2477,
+   "output_preview": "[{'pdb_id': '6n13', 'chain_id': 'B', 'experimental_method': 'Solution NMR', 'resolution': None, 'tax_id': 9606, 'unp_start': 144, 'unp_end': 465, 'start': 1, 'end': 322, 'coverage': 0.692}, {'pdb_id': '2jmo', 'chain_id': 'A', 'experimental_method': 'Solution NMR', 'resolution': None, 'tax_id': 9606, 'unp_start': 308, 'unp_end': 384, 'start': 4, 'end': 80, 'coverage': 0.166}, {'pdb_id': '1iyf', 'chain_id': 'A', 'experimental_method': 'Solution NMR', 'resolution': None, 'tax_id': 9606, 'unp_start': 1, 'unp_end': 76, 'start': 6, 'end': 81, 'coverage': 0.163}, {'pdb_id': '5tr5', 'chain_id': 'A', '"
+  },
+  {
+   "step": 15,
+   "t_s": 934.8,
+   "tool": "bash",
+   "intent": "I’ll check which compounds ChEMBL actually tested against each partner, keeping phosphoubiquitin distinct from ordinary ubiquitin.",
+   "command": "python - <<'PY'\nimport requests as r\nu='https://www.ebi.ac.uk/chembl/api/data/activity.json';p={'target_chembl_id__in':'CHEMBL4105871,CHEMBL4523178,CHEMBL4523179','limit':1000,'only':'activity_id,target_chembl_id,molecule_chembl_id,molecule_pref_name,canonical_smiles,assay_description,standard_type,standard_value,standard_units,activity_comment,document_chembl_id'};a=r.get(u,params=p).json();import json;json.dump(a,open('act.json','w'));print(a['page_meta']);from collections import Counter;print(Counter((t['target_chembl_id'],t['standard_type']) for t in a['activities']));print([(x['molecule_chembl_id'],x['assay_description'][:160],x['standard_value'],x['activity_comment']) for x in a['activities'][:18]])\nPY\nls rows|wc -l; cut -d, -f2,3 rows/*.csv|sort -t, -k2,2gr|head -9; vecura models.get --model_id admetica > ad.json; grep -i -E 'substrate|3A4' ad.json | head -40",
+   "returncode": 0,
+   "output_chars": 1826,
+   "output_preview": "{'limit': 1000, 'next': None, 'offset': 0, 'previous': None, 'total_count': 7}\nCounter({('CHEMBL4105871', 'Kd'): 2, ('CHEMBL4105871', 'ED50'): 2, ('CHEMBL4105871', 'Inhibition'): 1, ('CHEMBL4523178', 'log2FC'): 1, ('CHEMBL4523179', 'log2FC'): 1})\n[('CHEMBL4080789', 'Inhibition of UbcH7 (unknown origin) at 2.5 to 10 uM preincubated for 15 mins followed by E1, Ub and ATP addition measured after 40 mins by Western blot analysi', None, None), ('CHEMBL4438535', 'Binding affinity to UBB in human A549 cells lysates grown on SILAC media at 10 uM incubated for 1 hr by LC-MS/MS analysis relative to untr"
+  },
+  {
+   "step": 16,
+   "t_s": 953.2,
+   "tool": "bash",
+   "intent": "I’ll verify compound weights, assay publication dates, and the availability of a March-2026 CYP3A4 substrate dataset for prediction.",
+   "command": "python - <<'PY'\nimport json,requests as r\nfrom concurrent.futures import ThreadPoolExecutor\nact=json.load(open('act.json'))['activities'];u='https://www.ebi.ac.uk/chembl/api/data/'\nurls={'docs':u+'document.json?document_chembl_id__in='+','.join(set(x['document_chembl_id'] for x in act)),'mols':u+'molecule.json?molecule_chembl_id__in='+','.join(set(x['molecule_chembl_id'] for x in act)),'tdc':'https://raw.githubusercontent.com/mims-harvard/TDC/main/tdc/metadata.py','download':'https://tdcommons.ai/single_pred_tasks/adme/'}\ndef f(p):\n k,u=p;a=r.get(u);open(k+'.txt','w').write(a.text);print(k,a.status_code)\n if k=='docs':print([(i['document_chembl_id'],i['year'],i['title'],i['doi']) for i in a.json()['documents']]);\n if k=='mols':print([(i['molecule_chembl_id'],i['pref_name'],i['molecule_properties']['full_mwt'],i['molecule_structures']['canonical_smiles']) for i in a.json()['molecules']]);\nwith ThreadPoolExecutor() as e:list(e.map(f,urls.items()))\nfor x in act:print(x['molecule_chembl_id'],x['document_chembl_id'])\nPY\ngrep -iE 'cyp3a4_substrate' tdc.txt; ls rows|wc -l; cut -d, -f2,3 rows/*.csv|sort -t, -k2,2gr|head -9",
+   "returncode": 0,
+   "output_chars": 1802,
+   "output_preview": "tdc 200\ndownload 200\ndocs 200\n[('CHEMBL4028851', 2017, 'Discovery of Potent Small-Molecule Inhibitors of Ubiquitin-Conjugating Enzyme UbcH5c from α-Santonin Derivatives.', '10.1021/acs.jmedchem.6b01829'), ('CHEMBL4340528', 2019, 'Profiling withanolide A for therapeutic targets in neurodegenerative diseases.', '10.1016/j.bmc.2019.03.022'), ('CHEMBL5649169', 2018, 'NVP-BHG712: Effects of Regioisomers on the Affinity and Selectivity toward the EPHrin Family.', '10.1002/cmdc.201800398')]\nmols 200\n[('CHEMBL3752910', None, '503.49', 'Cc1ccc(C(=O)Nc2cccc(C(F)(F)F)c2)cc1Nc1nc(-c2cccnc2)nc2c1cnn2C'), ("
+  },
+  {
+   "step": 17,
+   "t_s": 973.9,
+   "tool": "bash",
+   "intent": "I’ll retrieve the benchmark’s labeled substrate data and check whether either ubiquitin result is specific to the phosphorylated peptide.",
+   "command": "python - <<'PY'\nimport requests as r\nfrom bs4 import BeautifulSoup\nu='https://dataverse.harvard.edu/api/access/datafile/4259581';a=r.get(u);print(a.status_code,len(a.content),a.text[:500]);open('tdc.tsv','wb').write(a.content)\nd=BeautifulSoup(open('download.txt').read(),'html.parser').get_text(' ',strip=True);i=d.lower().rfind('cyp3a4 substrate');print(d[i-150:i+1000]);\nPY\nls rows | wc -l; tail -10 archive.log; cut -d, -f2,3 rows/*.csv|sort -t, -k2,2gr|head -9; python - <<'PY'\nimport json\nfor x in json.load(open('act.json'))['activities'][:3]:print(x)\nPY",
+   "returncode": 0,
+   "output_chars": 3827,
+   "output_preview": "200 46047 Drug_ID\tDrug\tY\n\"abacavir\"\t\"Nc1nc(NC2CC2)c2ncn([C@H]3C=C[C@@H](CO)C3)c2n1\"\t0\n\"abecarnil\"\t\"COCc1c(C(=O)OC(C)C)ncc2[nH]c3ccc(OCc4ccccc4)cc3c12\"\t0\n\"abiraterone\"\t\"C[C@]12CC[C@H]3[C@@H](CC=C4C[C@@H](O)CC[C@@]43C)[C@@H]1CC=C2c1cccnc1\"\t0\n\"acebutolol\"\t\"CCCC(=O)Nc1ccc(OC[C@@H](O)CNC(C)C)c(C(C)=O)c1\"\t0\n\"aceclofenac\"\t\"O=C(O)COC(=O)Cc1ccccc1Nc1c(Cl)cccc1Cl\"\t0\n\"acenocoumarol\"\t\"CC(=O)C[C@@H](c1ccc([N+](=O)[O-])cc1)c1c(O)c2ccccc2oc1=O\"\t1\n\"acetylsalicylic-acid\"\t\"CC(=O)Oc1ccccc1C(=O)O\"\t0\n\"acetaminophen\"\t\"CC(=O)Nc\n et al. “admetSAR: a comprehensive source and free tool for assessment of chemical ADMET "
+  },
+  {
+   "step": 18,
+   "t_s": 993.9,
+   "tool": "bash",
+   "intent": "I’ll verify which compound records existed by March 2026 and check a substrate classifier on held-out chemical scaffolds before reporting any predictions.",
+   "command": "cat > model.py <<'PY'\nimport numpy as np,pandas as pd,json\nfrom sklearn.model_selection import StratifiedGroupKFold\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.metrics import roc_auc_score,brier_score_loss\nfrom sklearn.linear_model import LogisticRegression\nfrom rdkit import Chem,DataStructs\nfrom rdkit.Chem import rdFingerprintGenerator as FG, Descriptors as D,rdMolDescriptors as R\nfrom rdkit.Chem.Scaffolds import MurckoScaffold\nu=pd.read_csv('tdc.tsv',sep='\\t');m=[Chem.MolFromSmiles(s) for s in u.Drug];gen=FG.GetMorganGenerator(radius=2,fpSize=1024); ids=[i for i,z in enumerate(m) if z is not None]; m=[m[i] for i in ids];y=u.Y.values[ids];gr=[MurckoScaffold.MurckoScaffoldSmiles(mol=x) for x in m];\ndef feat(x):return np.r_[gen.GetFingerprintAsNumPy(x),[f(x) for f in [D.MolWt,D.MolLogP,D.TPSA,D.NumRotatableBonds,D.NumHDonors,D.NumHAcceptors,D.RingCount,D.FractionCSP3]]]\nX=np.array([feat(x) for x in m]); a=json.load(open('mols.txt'))['molecules'];qm=[Chem.MolFromSmiles(i['molecule_structures']['canonical_smiles']) for i in a];Q=np.array([feat(x) for x in qm]);o=np.zeros(len(y));\ndef forest():return RandomForestClassifier(n_estimators=500,max_features='sqrt',min_samples_leaf=2,random_state=21,n_jobs=3)\nfor tr,ts in StratifiedGroupKFold(5,shuffle=True,random_state=21).split(X,y,gr):o[ts]=forest().fit(X[tr],y[tr]).predict_proba(X[ts])[:,1]\nrf=forest().fit(X,y);cal=LogisticRegression(C=10).fit(o[:,None],y);score=cal.predict_proba(rf.predict_proba(Q)[:,1,None])[:,1];print('training',len(y),y.sum(),'auc',roc_auc_score(y,o));fps=[gen.GetFingerprint(x) for x in m]\nfor z,q,p in zip(a,qm,score):print(z['molecule_chembl_id'],p, max(DataStructs.BulkTanimotoSimilarity(gen.GetFingerprint(q),fps)),z['first_approval'] if 'first_approval' in z else '')\nPY\npython model.py; curl -s https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/ |grep -E 'chembl_(35|36|37|38)/' | tail -5; ls rows|wc -l; cut -d, -f2,3 rows/*.csv|sort -t, -k2,2gr|head -9",
+   "returncode": 0,
+   "output_chars": 1189,
+   "output_preview": "training 670 355 auc 0.7083433936955064\nCHEMBL3752910 0.5148187929714925 0.40425531914893614 None\nCHEMBL4080789 0.7198701880451894 0.2159090909090909 None\nCHEMBL4438535 0.6998031734451579 0.22340425531914893 None\nCHEMBL5653589 0.48849191422053484 0.40425531914893614 None\n<tr><td valign=\"top\"><img src=\"/icons/folder.gif\" alt=\"[DIR]\"></td><td><a href=\"chembl_35/\">chembl_35/</a></td><td align=\"right\">2025-07-16 13:49  </td><td align=\"right\">  - </td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/folder.gif\" alt=\"[DIR]\"></td><td><a href=\"chembl_36/\">chembl_36/</a></td><td align=\"right\""
+  },
+  {
+   "step": 19,
+   "t_s": 1030.0,
+   "tool": "bash",
+   "intent": "I’ll check the original assays for compound names and distinguish a reported test from evidence of binding or inhibition.",
+   "command": "python - <<'PY'\nimport requests as r\nfrom bs4 import BeautifulSoup\nu='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi';q='\"10.1021/acs.jmedchem.6b01829\"[doi] OR \"10.1016/j.bmc.2019.03.022\"[doi] OR \"10.1002/cmdc.201800398\"[doi]';ids=r.get(u,params={'db':'pubmed','retmode':'json','term':q}).json()['esearchresult']['idlist'];d=BeautifulSoup(r.get(u.replace('esearch','efetch'),params={'db':'pubmed','retmode':'xml','id':','.join(ids)}).content,'xml');\nfor p in d.select('PubmedArticle'):print(p.PMID.text,p.ArticleTitle.text,p.Abstract.get_text(' ',strip=True)[:1900])\nPY\nls rows|wc -l; tail -8 archive.log; ps -eo pid,rss,comm,args|grep -E '[a]rchive.py'|cut -c1-120; python - <<'PY'\nimport json\nfor d in json.load(open('PRKN.json'))['data']:print(d['rcsb_id'],d['rcsb_accession_info'])\nPY",
+   "returncode": 0,
+   "output_chars": 4102,
+   "output_preview": "30929949 Profiling withanolide A for therapeutic targets in neurodegenerative diseases. To identify new potential therapeutic targets for neurodegenerative diseases, we initiated activity-based protein profiling studies with withanolide A (WitA), a known neuritogenic constituent of Withania somnifera root with unknown mechanism of action. Molecular probes were designed and synthesized, and led to the discovery of the glucocorticoid receptor (GR) as potential target. Molecular modeling calculations using the VirtualToxLab predicted a weak binding affinity of WitA for GR. Neurite outgrowth exper"
+  },
+  {
+   "step": 20,
+   "t_s": 1050.2,
+   "tool": "bash",
+   "intent": "I’ll verify the final ranked rows against gene identifiers and check whether duplicate benchmark structures affect the CYP3A4 predictions.",
+   "command": "python - <<'PY'\nimport glob,pandas as pd,requests as r\nfs=glob.glob('rows/*');print(len(fs));d=pd.concat([pd.read_csv(f) for f in fs]).nlargest(8,'associationScore');print(d.to_string(index=False));q='query($ids:[String!]!){targets(ensemblIds:$ids){id approvedSymbol proteinIds{id source}}}';a=r.post('https://api.platform.opentargets.org/api/v4/graphql',json={'query':q,'variables':{'ids':d.targetId.tolist()}});print(a.text[:3200]);\nfrom rdkit import Chem\nx=pd.read_csv('tdc.tsv',sep='\\t');x['can']=x.Drug.map(lambda s:Chem.MolToSmiles(Chem.MolFromSmiles(s)));print(len(x),x.can.nunique());print(x[x.can.duplicated(keep=False)][['Drug_ID','Y']].to_string(index=False))\nPY",
+   "returncode": 0,
+   "output_chars": 3778,
+   "output_preview": "143\n    diseaseId        targetId  associationScore\nMONDO_0005180 ENSG00000188906          0.881025\nMONDO_0005180 ENSG00000145335          0.875741\nMONDO_0005180 ENSG00000158828          0.861397\nMONDO_0005180 ENSG00000159363          0.858068\nMONDO_0005180 ENSG00000185345          0.857964\nMONDO_0005180 ENSG00000116675          0.825737\nMONDO_0005180 ENSG00000116288          0.819689\nMONDO_0005180 ENSG00000100225          0.801627\n{\"data\":{\"targets\":[{\"id\":\"ENSG00000188906\",\"approvedSymbol\":\"LRRK2\",\"proteinIds\":[{\"id\":\"Q5S007\",\"source\":\"uniprot_swissprot\"},{\"id\":\"A0A1B0GUQ3\",\"source\":\"uniprot"
+  },
+  {
+   "step": 21,
+   "t_s": 1065.4,
+   "tool": "bash",
+   "intent": "I’ll rerun the classifier on the 667 unique molecules and verify the UniProt accessions for the five ranked targets.",
+   "command": "sed -i \"s/u=pd.read_csv('tdc.tsv',sep='\\\\\\\\t');m=/u=pd.read_csv('tdc.tsv',sep='\\\\\\\\t');u['can']=u.Drug.map(lambda s:Chem.MolToSmiles(Chem.MolFromSmiles(s)));u=u.drop_duplicates('can');m=/\" model.py; python model.py; python - <<'PY'\nimport requests as r\nq='{targets(ensemblIds:[\"ENSG00000188906\",\"ENSG00000145335\",\"ENSG00000158828\",\"ENSG00000159363\",\"ENSG00000185345\"]){approvedSymbol proteinIds{id source}}}';d=r.post('https://api.platform.opentargets.org/api/v4/graphql',json={'query':q}).json();print([(i['approvedSymbol'],[x['id'] for x in i['proteinIds'] if x['source']=='uniprot_swissprot']) for i in d['data']['targets']]);\nPY\ncurl -s 'https://www.ebi.ac.uk/chembl/api/data/assay.json?activity__activity_id=18139905&limit=1' | head -c 240",
+   "returncode": 0,
+   "output_chars": 627,
+   "output_preview": "training 667 354 auc 0.7043149040631035\nCHEMBL3752910 0.5390287119357756 0.40425531914893614 None\nCHEMBL4080789 0.6845804389144559 0.2159090909090909 None\nCHEMBL4438535 0.6834314952462082 0.22340425531914893 None\nCHEMBL5653589 0.5241410011558872 0.40425531914893614 None\n[('LRRK2', ['Q5S007']), ('SNCA', ['P37840']), ('PINK1', ['Q9BXM7']), ('ATP13A2', ['Q9NQ11']), ('PRKN', ['O60260'])]\n{\"assays\": [{\"aidx\": \"CLD0\", \"assay_category\": null, \"assay_cell_type\": null, \"assay_chembl_id\": \"CHEMBL615117\", \"assay_classifications\": [], \"assay_group\": null, \"assay_organism\": null, \"assay_parameters\": [], \"a"
+  }
+ ],
+ "n_steps": 21,
+ "final_answer": "**LRRK2 was the top-ranked Parkinson’s disease target in March 2026. PRKN and SNCA tied for the strongest interaction with LRRK2, so the alphabetical tie-break selects PRKN.** The longest qualifying human parkin construct was **PDB 6N13, chain B, at 322 residues**. Only four human PRKN solution-NMR entries met the January 2020 cutoff, not five. [1](https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_indirect/) [2](https://version-12-0.string-db.org/api/json/network?identifiers=LRRK2%0dSNCA%0dATP13A2%0dPINK1%0dPRKN&species=9606) [3](https://www.ebi.ac.uk/pdbe/api/mappings/best_structures/O60260)\n\n### Steps 1–2. Disease ranking and interaction tie-break\n\nI used the Open Targets **26.03** overall association score for Parkinson’s disease (`MONDO_0005180`), including evidence propagated from disease subtypes. I then compared the other four targets with LRRK2 using the human STRING **v12.0** combined score, the version current in March 2026. A STRING score measures confidence in a functional association, not binding affinity. [1](https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_indirect/) [2](https://version-12-0.string-db.org/api/json/network?identifiers=LRRK2%0dSNCA%0dATP13A2%0dPINK1%0dPRKN&species=9606) [4](https://string-db.org/cgi/access)\n\n| Rank | Gene | UniProt | Overall Parkinson’s association | STRING score with LRRK2 |\n|---:|---|---|---:|---:|\n| 1 | LRRK2 | Q5S007 | 0.881025 | — |\n| 2 | SNCA | P37840 | 0.875741 | **0.986** |\n| 3 | PINK1 | Q9BXM7 | 0.861397 | 0.955 |\n| 4 | ATP13A2 | Q9NQ11 | 0.858068 | 0.848 |\n| 5 | **PRKN** | **O60260** | 0.857964 | **0.986** |\n\n### Steps 3–4. Human parkin structures\n\nThese are the four matching entries publicly released by **31 January 2020**, ordered by deposited parkin-chain length. The mapped span is shown separately because some constructs contain expression-tag residues. [3](https://www.ebi.ac.uk/pdbe/api/mappings/best_structures/O60260)\n\n| PDB ID | Parkin chain | Deposited length | Residues mapped to human parkin | Release date |\n|---|---|---:|---|---|\n| **6N13** | **B** | **322 aa** | **144–465** | 2018-11-28 |\n| 1IYF | A | 81 aa | 1–76 | 2003-03-25 |\n| 2JMO | A | 80 aa | 308–384 | 2007-02-27 |\n| 5TR5 | A | 76 aa | 1–76 | 2016-12-21 |\n\n**6N13 is an NMR-guided model of a complex, not full-length parkin.** Its other author-numbered chains are **A**, Ser65-phosphorylated ubiquitin (P0CG48, 76 aa); **C**, UbcH7/UBE2L3 (P68036, 156 aa); and **D**, ubiquitin (P0CG47, 76 aa). Chain D is covalently linked to chain C. The only separately deposited nonpolymer is zinc, associated with parkin chain B. Thus **none of the three partner chains has a deposited small-molecule ligand** for a CYP3A4 calculation. [5](https://www.rcsb.org/structure/6N13) [6](https://pubmed.ncbi.nlm.nih.gov/30446597/)\n\n### Steps 5–7. Partner-associated compounds and CYP3A4 predictions\n\nTo look beyond the PDB entry, I treated “associated” as **a compound tested in a published assay linked by ChEMBL to a partner protein**. That is broader than “confirmed binder.” The smallest compound in this set was **CHEMBL4080789, 413.31 g/mol**, tested against UbcH7. The original paper established activity against **UbcH5c**; the UbcH7 record does not establish potency against UbcH7. The ubiquitin profiling result likewise does **not** establish binding to Ser65-phosphorylated ubiquitin. [7](https://pubmed.ncbi.nlm.nih.gov/28696694/) [8](https://pubmed.ncbi.nlm.nih.gov/30929949/) [9](https://pubmed.ncbi.nlm.nih.gov/29928781/)\n\n| 6N13 partner associated with the assay | Compound | Molecular weight (g/mol) | Predicted probability of being a CYP3A4 substrate | Percentage of compound metabolized by CYP3A4 |\n|---|---|---:|---:|---|\n| C · UbcH7 | **CHEMBL4080789**, santonin derivative | **413.31** | **68.5%** | Not determined |\n| D · ubiquitin; UBB/UBC protein-profiling result | CHEMBL4438535, withanolide-derived probe | 490.64 | 68.3% | Not determined |\n| C · UbcH7 | CHEMBL3752910, NVP-BHG712 regioisomer series | 503.49 | 53.9% | Not determined |\n| C · UbcH7 | CHEMBL5653589, other regioisomer | 503.49 | 52.4% | Not determined |\n\n**The two percentage columns answer different questions.** I calculated substrate probabilities with a random-forest classifier using molecular fingerprints and physicochemical descriptors, trained on the 667 unique compounds in the TDC CYP3A4 substrate dataset. Five-fold validation with chemical scaffolds held apart gave a ROC AUC of **0.704**. The two lightest compounds also had low fingerprint similarity to their nearest training examples (Tanimoto **0.216** and **0.223**), so their nearly identical predictions do not support ranking one above the other. [10](https://tdcommons.ai/single_pred_tasks/adme/)\n\nA **68.5% substrate probability does not mean CYP3A4 metabolizes 68.5% of the compound**. The fraction of clearance attributable to CYP3A4 requires reaction-phenotyping data; percentage disappearance in an incubation additionally requires defined conditions and a time point. Neither quantity follows from these structures or the substrate classifier.\n\n## References\n1. Open Targets Platform 26.03 — archived overall associations including indirect evidence — https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_indirect/\n2. STRING v12.0 — human interaction scores for the five targets — https://version-12-0.string-db.org/api/json/network?identifiers=LRRK2%0dSNCA%0dATP13A2%0dPINK1%0dPRKN&species=9606\n3. PDBe — experimental structures and residue coverage for human parkin, O60260 — https://www.ebi.ac.uk/pdbe/api/mappings/best_structures/O60260\n4. STRING database version history — https://string-db.org/cgi/access\n5. RCSB PDB 6N13 — UbcH7–Ub complex with R0RBR parkin and phosphoubiquitin — https://www.rcsb.org/structure/6N13\n6. Synergistic recruitment of UbcH7~Ub and phosphorylated Ubl domain triggers parkin activation — https://pubmed.ncbi.nlm.nih.gov/30446597/\n7. Discovery of potent small-molecule inhibitors of UbcH5c from santonin derivatives — https://pubmed.ncbi.nlm.nih.gov/28696694/\n8. Profiling withanolide A for therapeutic targets in neurodegenerative diseases — https://pubmed.ncbi.nlm.nih.gov/30929949/\n9. NVP-BHG712: effects of regioisomers on affinity and selectivity — https://pubmed.ncbi.nlm.nih.gov/29928781/\n10. Therapeutics Data Commons — CYP3A4 Substrate, Carbon-Mangels et al., binary classification benchmark — https://tdcommons.ai/single_pred_tasks/adme/",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

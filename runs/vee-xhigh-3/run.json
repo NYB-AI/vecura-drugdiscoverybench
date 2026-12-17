@@ -1,0 +1,35 @@
+{
+  "name": "vee-xhigh-3",
+  "agent": "Vee (Vecura production agent)",
+  "environment": "production",
+  "agent_version": "v0.5.6",
+  "effort": "xhigh",
+  "benchmark_split": "full (82 tasks)",
+  "trial": 1,
+  "started_utc": "2026-12-10T04:15:46",
+  "finished_utc": "2026-12-10T06:33:11",
+  "judge": "gpt-5.4, the benchmark's own outcome-rubric judge prompt, final answer only",
+  "task_timeout_s": 3300,
+  "concurrency": 2,
+  "tasks": 82,
+  "solved": 63,
+  "pass_rate_pct": 76.83,
+  "mean_score": 81.45,
+  "by_capability_mean_score": {
+    "sar_affinity": 69.3,
+    "patent_mining": 69.2,
+    "cheminformatics": 100,
+    "molecular_biology": 47.6,
+    "database_screening": 90.5,
+    "target_id_genetics": 66.1,
+    "structural_reasoning": 100
+  },
+  "accounting": {
+    "solved": 63,
+    "partial": 6,
+    "wrong": 10,
+    "refused_model": 2,
+    "no_answer": 1
+  },
+  "model_failover_during_run": false
+}

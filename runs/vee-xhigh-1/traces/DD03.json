@@ -1,0 +1,44 @@
+{
+ "task": "DD03",
+ "dataset_task_id": "69b03699a937c74c3ac4222a",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how 7RT2 identifies the inhibitor and whether the deposited structure states its charge.",
+   "command": "cat /vecura/docs/apis/kb-ligand-charge.md; curl -fsSL https://files.rcsb.org/download/7RT2.cif -o 7RT2.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7RT2.cif').sole_block(); print(b.find_value('_struct.title')); print(b.find_mmcif_category('_chem_comp.')); print(b.find_mmcif_category('_citation.')); print(b.find_mmcif_category('_exptl_crystal_grow.'))\nfor c in ['_chem_comp.','_struct_conn.','_exptl_crystal_grow.','_citation.']:\n t=b.find_mmcif_category(c); print(c,list(t.tags)); print(*[list(r) for r in t],sep='\\n')\nPY",
+   "returncode": 0,
+   "output_chars": 7042,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n;Crystal Structure of KRAS G12D with compound 25 (4-(4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-8-fluoro-2-{[(2R,4R,7aS)-2-fluorotetrahydro-1H-pyrrolizin-7a(5H)-yl]methoxy}pyrido[4,3-d]pyrimidin-7-yl)naphthalen-2-ol) bound\n;\n<gemmi.cif.Table 25 x 7>\n<gemmi.cif.Table 1 x 28>\n<gemmi.cif.Table 1 x 17>\n_chem_comp. ['_chem_comp.id', '_chem_comp.type', '_chem_comp.mon_nstd_flag', '_chem_comp.name', '_chem_comp.pdbx_synonyms', '_chem_comp.formula', '_chem_comp.formula_weight']\n['7NL', 'non-polymer', '.', ';4-(4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-8-fluoro-2-{[(2R,4R,7aS)-2-fluorotetrahydro"
+  },
+  {
+   "step": 2,
+   "t_s": 25.9,
+   "tool": "bash",
+   "intent": "I’ll check the inhibitor’s protonation at the reported crystal pH against its contacts in the binding pocket.",
+   "command": "curl -fsSL https://files.rcsb.org/ligands/download/7NL.cif -o 7NL.cif; python - <<'PY'\nfrom vecura import struct\ntry: print(struct.ligand_charge('7RT2',ccd='7NL'))\nexcept Exception as e: print(str(e)[:300]);\nimport gemmi\nfrom rdkit import Chem\nfrom dimorphite_dl import protonate_smiles\nb=gemmi.cif.read('7NL.cif').sole_block(); t=b.find_mmcif_category('_pdbx_chem_comp_descriptor.'); print(list(t.tags)); sm=None\nfor r in t:\n if 'SMILES' in r[1]:\n  print(list(r)); sm=gemmi.cif.as_string(r[4])\nprint('pH 5 prediction',[(s,Chem.GetFormalCharge(Chem.MolFromSmiles(s))) for s in protonate_smiles(sm,ph_min=5,ph_max=5,precision=0)])\nst=gemmi.read_structure('7RT2.cif'); ch=st[0][0]; l=next(r for r in ch if r.name=='7NL'); print('ligand contacts')\nfor a in l:\n if a.element.name not in ['O','N']: continue\n print(a.name,[(r.name,r.seqid.num,b.name,round(a.pos.dist(b.pos),2)) for r in ch if r.name!='7NL' for b in r if b.element.name in ['N','O'] and a.pos.dist(b.pos)<3.6]);\n if a.element.name=='O': print('bonded C',[(b.name,round(a.pos.dist(b.pos),3)) for b in l if b.element.name=='C' and a.pos.dist(b.pos)<1.6]);\nPY",
+   "returncode": 0,
+   "output_chars": 1729,
+   "output_preview": "{'pdb_id': '7RT2', 'ligand': '7NL', 'chain': 'A', 'seq': 203, 'heavy_atoms': 41, 'formal_charge': 0, 'charged_atoms': {}, 'formal_charge_source': \"_atom_site.pdbx_formal_charge, this entry's own per-atom values\"}\n['_pdbx_chem_comp_descriptor.comp_id', '_pdbx_chem_comp_descriptor.type', '_pdbx_chem_comp_descriptor.program', '_pdbx_chem_comp_descriptor.program_version', '_pdbx_chem_comp_descriptor.descriptor']\n['7NL', 'SMILES', 'ACDLabs', '12.01', '\"FC1CC2(CCCN2C1)COc1nc2c(F)c(ncc2c(n1)N1CC2CCC(N2)C1)c1cc(O)cc2ccccc21\"']\n['7NL', 'SMILES_CANONICAL', 'CACTVS', '3.385', '\"Oc1cc2ccccc2c(c1)c3ncc4c(n"
+  },
+  {
+   "step": 3,
+   "t_s": 38.7,
+   "tool": "bash",
+   "intent": "I’ll verify whether the atom records actually specify ligand charges or leave them unassigned.",
+   "command": "python - <<'PY'\nimport gemmi,collections\nb=gemmi.cif.read('7RT2.cif').sole_block(); a=b.find('_atom_site.',['label_comp_id','label_atom_id','pdbx_formal_charge']); print(collections.Counter(r[2] for r in a if r[0]=='7NL')); print(collections.Counter(r[2] for r in a)); print([(r[1],r[2]) for r in a if r[0]=='7NL' and r[1] in ('N18','N24')]);\nPY",
+   "returncode": 0,
+   "output_chars": 69,
+   "output_preview": "Counter({'?': 41})\nCounter({'?': 1607})\n[('N18', '?'), ('N24', '?')]\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "+2",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "vee-medium-2",
+  "agent": "Vee (Vecura production agent)",
+  "environment": "production",
+  "agent_version": "v0.5.5",
+  "effort": "medium",
+  "benchmark_split": "full (82 tasks)",
+  "trial": 1,
+  "started_utc": "2026-12-01T14:01:42",
+  "finished_utc": "2026-12-02T02:36:02",
+  "judge": "gpt-5.4, the benchmark's own outcome-rubric judge prompt, final answer only",
+  "task_timeout_s": 3300,
+  "concurrency": 2,
+  "tasks": 82,
+  "solved": 60,
+  "pass_rate_pct": 73.17,
+  "mean_score": 80,
+  "by_capability_mean_score": {
+    "sar_affinity": 63.6,
+    "patent_mining": 69.2,
+    "cheminformatics": 100,
+    "molecular_biology": 52.4,
+    "database_screening": 86,
+    "target_id_genetics": 70.3,
+    "structural_reasoning": 94.7
+  },
+  "accounting": {
+    "solved": 60,
+    "partial": 9,
+    "wrong": 10,
+    "refused_model": 1,
+    "refused_guardrail": 1,
+    "no_answer": 1
+  },
+  "model_failover_during_run": false
+}

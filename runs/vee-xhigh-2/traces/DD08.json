@@ -1,0 +1,114 @@
+{
+ "task": "DD08",
+ "dataset_task_id": "69b34fde93a696047cbf9c6d",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited chain A coordinates and match the bound ligand to the protonated structure you supplied.",
+   "command": "pwd; curl -fsSL https://files.rcsb.org/download/7BUC.cif -o 7BUC.cif && python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7BUC.cif').sole_block();print(b.find_value('_struct.title'));print(b.find_mmcif_category('_chem_comp.'));s=gemmi.make_structure_from_block(b);print([(c.name,len(c),[(r.name,str(r.seqid)) for r in c if r.het_flag!='A' and r.name!='HOH'][:150]) for c in s[0]]);print(b.find_mmcif_category('_struct_conn.'));print(b.find_value('_refine.ls_d_res_high'));print('pH',b.find_value('_exptl_crystal_grow.pH'))\nPY\ngrep -nE '^covale|^_struct_conn|primary ' 7BUC.cif | head -35",
+   "returncode": 0,
+   "output_chars": 1772,
+   "output_preview": "/work/[id]\n'Crystal structure of EHMT2 SET domain in complex with compound 13'\n<gemmi.cif.Table 24 x 7>\n[('A', 273, []), ('B', 269, []), ('A', 6, [('ZN', '1501'), ('ZN', '1502'), ('ZN', '1503'), ('ZN', '1504'), ('SAM', '1505'), ('F80', '1506')]), ('B', 6, [('ZN', '1501'), ('ZN', '1502'), ('ZN', '1503'), ('ZN', '1504'), ('SAM', '1505'), ('F80', '1506')]), ('A', 13, []), ('B', 11, [])]\n<gemmi.cif.Table 34 x 35>\n2.6000\npH ?\n101:_citation.id                        primary \n126:primary 'Katayama, K.'  1  ? \n127:primary 'Ishii, K.'     2  ? \n128:primary 'Tsuda, E.'   "
+  },
+  {
+   "step": 2,
+   "t_s": 11.7,
+   "tool": "bash",
+   "intent": "I’ll measure which protein, water, and ligand atoms are close enough to qualify before testing hydrogen-bond angles.",
+   "command": "python - <<'PY'\nimport gemmi,itertools\nb=gemmi.cif.read('7BUC.cif').sole_block();s=gemmi.make_structure_from_block(b);s.merge_chain_parts();c=s[0]['A'];lig=next(r for r in c if r.name=='F80');print('lig',[(a.name,a.element.name,a.pos.tolist(),a.altloc,a.occ) for a in lig]);\nfor a in lig:\n if a.element.name not in ['O','N','S']:continue\n print(a.name,[(r.name,str(r.seqid),b.name,round(a.pos.dist(b.pos),3),b.altloc) for r in c if r.name!='F80' for b in r if b.element.name in ('N','O','S') and a.pos.dist(b.pos)<=4.1]);print('intra',[(b.name,round(a.pos.dist(b.pos),3)) for b in lig if b.name!=a.name and b.element.name in ('N','O','S') and a.pos.dist(b.pos)<=4.1]);\nprint('deposited H',sum(a.element.is_hydrogen for r in c for a in r));print([(x[0],x[1]) for x in b.find('_chem_comp.',['id','name']) if x[0] in ['F80','SAM']]);\nPY\ncurl -fsSL https://files.rcsb.org/ligands/download/F80.cif -o F80.cif; head -85 F80.cif",
+   "returncode": 0,
+   "output_chars": 7899,
+   "output_preview": "lig [('C2', 'C', [11.627, 19.78, 26.973], '\\x00', 1.0), ('C1', 'C', [10.182, 19.335, 26.995], '\\x00', 1.0), ('N1', 'N', [9.95, 18.087, 27.448], '\\x00', 1.0), ('C3', 'C', [9.139, 20.17, 26.572], '\\x00', 1.0), ('C5', 'C', [7.858, 19.627, 26.65], '\\x00', 1.0), ('N2', 'N', [6.749, 20.377, 26.255], '\\x00', 1.0), ('C4', 'C', [5.412, 19.797, 26.34], '\\x00', 1.0), ('N3', 'N', [7.646, 18.381, 27.104], '\\x00', 1.0), ('C20', 'C', [8.699, 17.672, 27.478], '\\x00', 1.0), ('N5', 'N', [8.511, 16.393, 27.947], '\\x00', 1.0), ('C6', 'C', [7.362, 15.679, 28.308], '\\x00', 1.0), ('C8', 'C', [6.222, 16.376, 28.738],"
+  },
+  {
+   "step": 3,
+   "t_s": 23.1,
+   "tool": "bash",
+   "intent": "I’ll place the missing hydrogens using the ligand’s specified charges and check how nearby cysteine and arginine atoms are bonded.",
+   "command": "grep -E '^(metalc|disulf|covale)' 7BUC.cif | head -40; python - <<'PY'\nimport gemmi\ns=gemmi.read_structure('7BUC.cif');s.merge_chain_parts();c=s[0]['A'];print([(r.name,str(r.seqid),[(a.name,a.pos.tolist()) for a in r]) for r in c if r.seqid.num in [1098,1157,1078]])\nfrom rdkit import Chem\nm=Chem.MolFromSmiles('CC1=CC(NC)=NC(NC2=CC=C(OC)C(C3=CC[NH2+]CCC3)=C2)=[NH+]1');print(Chem.MolToSmiles(m));print([(a.GetIdx(), a.GetSymbol(),a.GetHybridization(),a.GetTotalNumHs(),a.GetFormalCharge()) for a in m.GetAtoms() if a.GetSymbol() not in ['C','H']]);\nimport prolif as plf,inspect\nfrom prolif.interactions import HBAcceptor, Cationic\nprint(inspect.getsource(HBAcceptor)); print(inspect.getsource(Cationic));\nPY",
+   "returncode": 0,
+   "output_chars": 7910,
+   "output_preview": "disulf1  disulf ? ? A CYS 13  SG ? ? ? 1_555 A CYS 36 SG ? ? A CYS 923  A CYS 946  1_555 ? ? ? ? ? ? ? 2.070 ? ? \ndisulf2  disulf ? ? B CYS 13  SG ? ? ? 1_555 B CYS 36 SG ? ? B CYS 923  B CYS 946  1_555 ? ? ? ? ? ? ? 2.080 ? ? \nmetalc1  metalc ? ? A CYS 64  SG ? ? ? 1_555 D ZN  .  ZN ? ? A CYS 974  A ZN  1502 1_555 ? ? ? ? ? ? ? 2.406 ? ? \nmetalc2  metalc ? ? A CYS 64  SG ? ? ? 1_555 E ZN  .  ZN ? ? A CYS 974  A ZN  1503 1_555 ? ? ? ? ? ? ? 2.456 ? ? \nmetalc3  metalc ? ? A CYS 66  SG ? ? ? 1_555 E ZN  .  ZN ? ? A CYS 976  A ZN  1503 1_555 ? ? ? ? ? ? ? 2.413 ? ? \nmetalc4  metalc ? ? A CYS 70  "
+  },
+  {
+   "step": 4,
+   "t_s": 41.9,
+   "tool": "bash",
+   "intent": "I’ll apply the angle cutoff to each candidate hydrogen bond and count salt bridges once per charged-group pair.",
+   "command": "cat > geom.py <<'PY'\nimport gemmi, numpy as np, itertools\nfrom rdkit import Chem\nfrom rdkit.Chem import AllChem\nfrom math import cos,sin,pi\ns=gemmi.read_structure('7BUC.cif');s.merge_chain_parts();del s[0]['B'];c=s[0]['A'];lig=next(r for r in c if r.name=='F80');ss=s.clone();cc=ss[0]['A'];\nfor i in reversed(range(len(cc))):\n if cc[i].name!='F80': del cc[i]\nm=Chem.MolFromPDBBlock(ss.make_pdb_string()); tmpl=Chem.MolFromSmiles('CC1=CC(NC)=NC(NC2=CC=C(OC)C(C3=CC[NH2+]CCC3)=C2)=[NH+]1');m=AllChem.AssignBondOrdersFromTemplate(tmpl,m);m=Chem.AddHs(m,addCoords=True);conf=m.GetConformer().GetPositions();\ndef u(p):return p/np.linalg.norm(p)\ndef ang(A,B,C):return np.degrees(np.arccos(np.clip(np.dot(u(A-B),u(C-B)),-1,1)))\ndef nm(a):return a.GetPDBResidueInfo().GetName().strip()\nAA=lambda a:np.array(a.pos.tolist());dist=lambda a,b:np.linalg.norm(a-b)\nfor a in m.GetAtoms():\n if a.GetSymbol() not in ['N','O']:continue\n p=conf[a.GetIdx()];hs=[t.GetIdx() for t in a.GetNeighbors() if t.GetAtomicNum()==1]; atoms=[t.GetIdx() for t in a.GetNeighbors() if t.GetAtomicNum()!=1];\n for r in c:\n  for t in r:\n   if t.element.name not in ['N','O','S'] or (r.name=='F80' and t.name==nm(a)) or dist(AA(t),p)>4:continue\n   nums=[round(ang(p,conf[i],AA(t)),1) for i in hs];print(nm(a),r.name,str(r.seqid),t.name,'D-A',round(dist(AA(t),p),3),'DHA',nums)\nprint('INCOMING arg');arg=next(r for r in c if r.seqid.num==1157);xyz=lambda r,n:AA(r[n][0]);\nfor name,other in [('NE',['CD','CZ']),('NH1',['CZ']),('NH2',['CZ'])]:\n p=xyz(arg,name);cz=xyz(arg,'CZ');\n if len(other)==2: vs=[-u(sum(u(xyz(arg,o)-p) for o in other))];\n else:\n  ez=u(cz-p); et=u(np.cross(np.cross(ez,xyz(arg,'NE')-cz),ez));vs=[-0.5*ez+sign*(3**.5/2)*et for sign in [1,-1]]\n for a in lig:\n  if a.element.name in ['N','O'] and dist(p,AA(a))<=4: print(name,a.name,[round(ang(p,p+1.01*v,AA(a)),1) for v in vs]);\nasp=next(r for r in c if r.seqid.num==1078);ala=next(r for r in c if r.seqid.num==1077);p=xyz(asp,'N');h=p-1.01*u(u(xyz(asp,'CA')-p)+u(xyz(ala,'C')-p));print('Asp1078 NH to N2',ang(p,h,xyz(lig,'N2')))\n# prepare protein for ProLIF\nfor i in reversed(range(len(c))):\n if c[i].het_flag!='A': del c[i]\ns.write_pdb('prot.pdb');Chem.MolToMolFile(m,'lig.mol');print('Ligand positive heavy atoms:',[nm(a) for a in m.GetAtoms() if a.GetFormalCharge()>0]);\nPY\npython geom.py",
+   "returncode": 0,
+   "output_chars": 1409,
+   "output_preview": "N1 ASP 1088 OD1 D-A 2.491 DHA [np.float64(160.1)]\nN1 ASP 1088 OD2 D-A 3.766 DHA [np.float64(139.7)]\nN1 CYS 1098 SG D-A 3.484 DHA [np.float64(83.2)]\nN1 ARG 1157 NH1 D-A 3.643 DHA [np.float64(48.6)]\nN1 ARG 1157 NH2 D-A 3.223 DHA [np.float64(79.9)]\nN1 F80 1506 N3 D-A 2.348 DHA [np.float64(22.0)]\nN1 F80 1506 N5 D-A 2.278 DHA [np.float64(67.2)]\nN2 ALA 1077 O D-A 3.628 DHA [np.float64(90.3)]\nN2 ASP 1078 N D-A 3.409 DHA [np.float64(127.4)]\nN2 ASP 1078 OD1 D-A 3.177 DHA [np.float64(137.3)]\nN2 ARG 1157 NH1 D-A 3.933 DHA [np.float64(58.0)]\nN2 F80 1506 N3 D-A 2.347 DHA [np.float64(20.7)]\nN3 ARG 1157 NH1 "
+  },
+  {
+   "step": 5,
+   "t_s": 52.8,
+   "tool": "bash",
+   "intent": "I’ll verify the final tally, including whether any contacts within the ligand meet both hydrogen-bond cutoffs.",
+   "command": "cat > check.py <<'PY'\nimport prolif as plf\nfrom rdkit import Chem\nfrom rdkit.Chem import AllChem\nimport gemmi\nfrom pdbfixer import PDBFixer\nfrom openmm.app import PDBFile\nf=PDBFixer(filename='prot.pdb');f.findMissingResidues();f.missingResidues={};f.findMissingAtoms();f.addMissingAtoms();f.addMissingHydrogens(7.4)\nwith open('protH.pdb','w') as o:PDBFile.writeFile(f.topology,f.positions,o,keepIds=True)\nprotein=plf.Molecule.from_rdkit(Chem.MolFromPDBFile('protH.pdb',removeHs=False));ligand=plf.Molecule.from_rdkit(Chem.MolFromMolFile('lig.mol',removeHs=False));\nfp=plf.Fingerprint(['HBDonor','HBAcceptor','Cationic','Anionic'],parameters={**{k:dict(distance=4.0,DHA_angle=(100,180)) for k in ['HBDonor','HBAcceptor']},**{k:dict(distance=4.0) for k in ['Cationic','Anionic']}},count=True); data=fp.generate(ligand,protein,metadata=True); print(data);h=sum(len(hits) for res,row in data.items() for k,hits in row.items() if k in ['HBDonor','HBAcceptor']); salts=set((res,hit['indices']['ligand']) for res,row in data.items() for k,hits in row.items() if k in ['Cationic','Anionic'] for hit in hits);intr=fp.generate(ligand,ligand,metadata=True);print('intra',intr);print('HB',h,'salt bridges',len(salts),'total',h+len(salts));\nPY\nOPENMM_CPU_THREADS=1 python check.py",
+   "returncode": 1,
+   "output_chars": 982,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/MDAnalysis/topology/tables.py:52: DeprecationWarning: Deprecated in version 2.8.0\nMDAnalysis.topology.tables has been moved to MDAnalysis.guesser.tables. This import point will be removed in MDAnalysis version 3.0.0\n  warnings.warn(wmsg, category=DeprecationWarning)\n[14:06:25] Explicit valence for atom # 449 C, 5, is greater than permitted\nTraceback (most recent call last):\n  File \"/work/[id]/check.py\", line 9, in <module>\n    protein=plf.Molecule.from_rdkit(Chem.MolFromPDBFile('protH.pdb',removeHs=False));ligand=plf.Molec"
+  },
+  {
+   "step": 6,
+   "t_s": 71.3,
+   "tool": "bash",
+   "intent": "I’ll cross-check the contacts using just the binding-site residues, since a bond assignment elsewhere in the protein interfered with the whole-chain check.",
+   "command": "awk 'BEGIN{was=0}/^(ATOM  |HETATM)/{r=substr($0,23,4)+0;if((r>=1074 && r<=1101)||(r>=1154 && r<=1160)){print;was=1}else if(was){print \"TER\";was=0}}END{print \"END\"}' protH.pdb > site.pdb; (sed -n '1,5p' check.py; sed -n '/^protein=/,$p' check.py | sed 's/protH.pdb/site.pdb/') > site.py; python site.py",
+   "returncode": 1,
+   "output_chars": 979,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/MDAnalysis/topology/tables.py:52: DeprecationWarning: Deprecated in version 2.8.0\nMDAnalysis.topology.tables has been moved to MDAnalysis.guesser.tables. This import point will be removed in MDAnalysis version 3.0.0\n  warnings.warn(wmsg, category=DeprecationWarning)\n[14:06:37] Explicit valence for atom # 108 C, 5, is greater than permitted\nTraceback (most recent call last):\n  File \"/work/[id]/site.py\", line 6, in <module>\n    protein=plf.Molecule.from_rdkit(Chem.MolFromPDBFile('site.pdb',removeHs=False));ligand=plf.Molecul"
+  },
+  {
+   "step": 7,
+   "t_s": 88.2,
+   "tool": "bash",
+   "intent": "I’ll verify the count against the crystal geometry using standard amino-acid bonding, without inferring covalent bonds from proximity.",
+   "command": "cat > verify.py <<'PY'\nimport gemmi,prolif as plf\nfrom rdkit import Chem\nfrom rdkit.Geometry import Point3D\ns=gemmi.read_structure('7BUC.cif');s.merge_chain_parts();res={r.seqid.num:r for r in s[0]['A'] if r.het_flag=='A'}; pieces=[]\nfor a,b in [(1074,1101),(1154,1160)]:\n rs=[res[i] for i in range(a,b+1)]; p=Chem.MolFromSequence(''.join(gemmi.find_tabulated_residue(r.name).one_letter_code for r in rs));c=Chem.Conformer(p.GetNumAtoms());bad=[]\n for atom in p.GetAtoms():\n  k=atom.GetIdx(); info=atom.GetPDBResidueInfo();i=info.GetResidueNumber()-1;n=info.GetName().strip();r=rs[i];\n  if n=='OXT':pos=r['C'][0].pos.tolist();pos[1]+=1.2\n  else:pos=r[n][0].pos.tolist()\n  c.SetAtomPosition(k,Point3D(*pos));info.SetResidueNumber(r.seqid.num);info.SetChainId('A');\n  if (r.name,n) in [('ASP','OD2'),('GLU','OE2')]:atom.SetFormalCharge(-1)\n  if r.name=='ARG' and n in ('NH1','NH2') and any(b.GetBondTypeAsDouble()==2 for b in atom.GetBonds()):atom.SetFormalCharge(1)\n p.AddConformer(c);Chem.SanitizeMol(p);pieces.append(Chem.AddHs(p,addCoords=True,addResidueInfo=True))\nprotein=plf.Molecule.from_rdkit(Chem.CombineMols(*pieces));ligand=plf.Molecule.from_rdkit(Chem.MolFromMolFile('lig.mol',removeHs=False));\nPY\nsed -n '/^fp=/p' check.py >> verify.py;python verify.py",
+   "returncode": 1,
+   "output_chars": 509,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/MDAnalysis/topology/tables.py:52: DeprecationWarning: Deprecated in version 2.8.0\nMDAnalysis.topology.tables has been moved to MDAnalysis.guesser.tables. This import point will be removed in MDAnalysis version 3.0.0\n  warnings.warn(wmsg, category=DeprecationWarning)\nTraceback (most recent call last):\n  File \"/work/[id]/verify.py\", line 10, in <module>\n    else:pos=r[n][0].pos.tolist()\n             ~^^^\nRuntimeError: No such atom: CG\n"
+  },
+  {
+   "step": 8,
+   "t_s": 95.0,
+   "tool": "bash",
+   "intent": "I’ll finish the independent count using the residues with candidate contacts and complete coordinates.",
+   "command": "sed -i 's/\\[(1074,1101),(1154,1160)\\]/[(1076,1079),(1082,1089),(1097,1099),(1157,1157)]/;s/else:pos=r\\[n\\]\\[0\\].pos.tolist()/elif r.find_atom(n,\"*\"):pos=r[n][0].pos.tolist()\\n  else:pos=[200+k,200,200]/' verify.py;python verify.py",
+   "returncode": 1,
+   "output_chars": 907,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/MDAnalysis/topology/tables.py:52: DeprecationWarning: Deprecated in version 2.8.0\nMDAnalysis.topology.tables has been moved to MDAnalysis.guesser.tables. This import point will be removed in MDAnalysis version 3.0.0\n  warnings.warn(wmsg, category=DeprecationWarning)\nTraceback (most recent call last):\n  File \"/work/[id]/verify.py\", line 16, in <module>\n    protein=plf.Molecule.from_rdkit(Chem.CombineMols(*pieces));ligand=plf.Molecule.from_rdkit(Chem.MolFromMolFile('lig.mol',removeHs=False));\n                                "
+  },
+  {
+   "step": 9,
+   "t_s": 103.1,
+   "tool": "bash",
+   "intent": "I’ll sum the qualifying hydrogen bonds and distinct salt bridges for the ligand.",
+   "command": "sed -i '1i from functools import reduce' verify.py; sed -i 's/Chem.CombineMols(\\*pieces)/reduce(Chem.CombineMols,pieces)/' verify.py;python verify.py",
+   "returncode": 0,
+   "output_chars": 1525,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/MDAnalysis/topology/tables.py:52: DeprecationWarning: Deprecated in version 2.8.0\nMDAnalysis.topology.tables has been moved to MDAnalysis.guesser.tables. This import point will be removed in MDAnalysis version 3.0.0\n  warnings.warn(wmsg, category=DeprecationWarning)\n{(ResidueId(UNL, 1, None), ResidueId(ASP, 1078, A)): {'HBDonor': ({'indices': {'ligand': (5, 30), 'protein': (6,)}, 'parent_indices': {'ligand': (5, 30), 'protein': (20,)}, 'distance': 3.1771575346526335, 'DHA_angle': 137.2934131446641},)}, (ResidueId(UNL, 1, None), ResidueId(ASP, 1088, A)): "
+  },
+  {
+   "step": 10,
+   "t_s": 110.8,
+   "tool": "bash",
+   "intent": "The cross-check omitted the protonated ring nitrogen as a donor, so I’ll include its explicit N–H bond and recalculate.",
+   "command": "sed \"s/dict(distance=4.0,DHA_angle=(100,180))/dict(distance=4.0,DHA_angle=(100,180),donor='[O,S,\\x23\\x37;!\\x24([O-])]-[H]')/\" verify.py > final_check.py; python final_check.py | tail -2",
+   "returncode": 0,
+   "output_chars": 344,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/MDAnalysis/topology/tables.py:52: DeprecationWarning: Deprecated in version 2.8.0\nMDAnalysis.topology.tables has been moved to MDAnalysis.guesser.tables. This import point will be removed in MDAnalysis version 3.0.0\n  warnings.warn(wmsg, category=DeprecationWarning)\nintra {}\nHB 6 salt bridges 1 total 7\n"
+  }
+ ],
+ "n_steps": 10,
+ "final_answer": "7",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

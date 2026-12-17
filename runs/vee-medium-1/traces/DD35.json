@@ -1,0 +1,64 @@
+{
+ "task": "DD35",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c617",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look for the Gilgamesh publication by date and assignee, then check its CYP2D6 table directly.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md | head -90; vecura web.search --query 'site:patents.google.com Gilgamesh Pharmaceuticals \"2026-02-26\" mood disorders CYP2D6' ",
+   "returncode": 0,
+   "output_chars": 7086,
+   "output_preview": "[platform documentation omitted: kb-patent-chemistry.md]\n \"query\": \"site:patents.google.com Gilgamesh Pharmaceuticals \\\"2026-02-26\\\" mood disorders CYP2D6\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"US11440879B2 - Methods of treating mood disorders - Google Patents\",\n   \"url\": \"https://patents.google.com/patent/US11440879B2/en\",\n   \"snippet\": \"# US11440879B2 - Methods of treating mood disorders - Google Patents Methods of treating mood disorders [Download PDF](patentimages.storage.googleapis.com/c9/f4/7a/7aa95d76398982/US11440879.pdf) ## Info Publication number US11440879B2 US11440879B2 US17/510,080 US202117510080A US1144087"
+  },
+  {
+   "step": 2,
+   "t_s": 8.5,
+   "tool": "bash",
+   "intent": "I’ll narrow the patent index to US applications published on that exact day.",
+   "command": "python - <<'PY'\nimport requests\nfrom urllib.parse import urlencode\np=urlencode(dict(assignee='Gilgamesh Pharmaceuticals',country='US',after='publication:20260225',before='publication:20260227'))\nr=requests.get('https://patents.google.com/xhr/query',params={'url':p,'exp':''});print(r.status_code,r.text[:6000])\nPY\nvecura web.search --query 'Gilgamesh Pharmaceuticals patent \"Feb 26, 2026\" mood disorders site:patents.justia.com' | jq -r '.results[]|.title+\" \"+.url+\" \"+.snippet[:500]' ",
+   "returncode": 0,
+   "output_chars": 4698,
+   "output_preview": "500 \n<!DOCTYPE html>\n<html lang=en>\n  <meta charset=utf-8>\n  <meta name=viewport content=\"initial-scale=1, minimum-scale=1, width=device-width\">\n  <title>Error 500 (Internal Server Error)!!1</title>\n  <style>\n    *{margin:0;padding:0}html,code{font:15px/22px arial,sans-serif}html{background:#fff;color:#222;padding:15px}body{margin:7% auto 0;max-width:390px;min-height:180px;padding:30px 0 15px}* > body{background:url(//www.google.com/images/errors/robot.png) 100% 5px no-repeat;padding-right:205px}p{margin:11px 0 22px;overflow:hidden}ins{color:#777;text-decoration:none}a img{border:0}@media scre"
+  },
+  {
+   "step": 3,
+   "t_s": 17.1,
+   "tool": "bash",
+   "intent": "I found US 2026/0055059 A1 and will compare the entries in its CYP2D6 column.",
+   "command": "curl -Ls https://patents.google.com/patent/US20260055059A1/en -o gp.html; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('gp.html').read(),'html.parser'); print(s.title);text=' '.join(s.stripped_strings);import re\nfor m in list(re.finditer('CYP2D6|2D6',text,re.I))[-12:]:print(text[m.start()-230:m.end()+510]);\nPY",
+   "returncode": 0,
+   "output_chars": 3821,
+   "output_preview": "<title>US20260055059A1 - Methods of treating mood disorders \n      - Google Patents</title>\n96 0.52 4 (1 mg/kg) SC 0.25 187.99 197.70 0.39 5 SC 0.25 274.69 93.99 0.39 6 SC 2 6,158.42 30,638.13 2.09 Example 9. CYP Inhibition in Human Liver Microsomes Inhibition of five major cytochrome P450 (CYP) enzymes (1A2, 2C9, 2C19, 2D6, and 3A4) by the disclosed compounds was determined in human liver microsomes (HLM) by using LC-MS/MS to monitor the metabolic conversion of a cocktail of reference CYP substrates in the presence and absence of the test compounds (Table 8). For indicated compounds, a fixed "
+  },
+  {
+   "step": 4,
+   "t_s": 25.5,
+   "tool": "bash",
+   "intent": "I’ll check how the patent labels the numbered compounds and verify the structure of the highest named entry.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nimport re,requests\ns=' '.join(B(open('gp.html').read(),'html.parser').stripped_strings)\nfor m in list(re.finditer(r'(?:Compound 1\\b|ethylpropyltryptamine|4-HO-EPT)',s,re.I))[:18]: print(s[m.start()-110:m.end()+120]);\nr=requests.get('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/psilocin/property/SMILES,IUPACName/JSON').json();print(r);from rdkit import Chem\nprint(Chem.MolToSmiles(Chem.MolFromSmiles(r['PropertyTable']['Properties'][0]['SMILES'])))\nPY",
+   "returncode": 0,
+   "output_chars": 1874,
+   "output_preview": "ompositions for treating a mood disorder by administering to a subject in need thereof an effective amount of ethylpropyltryptamine (EPT; Compound 1) or a pharmaceutically acceptable salt thereof. In other embodiments provided are methods and composit\nood disorder by administering to a subject in need thereof an effective amount of ethylpropyltryptamine (EPT; Compound 1) or a pharmaceutically acceptable salt thereof. In other embodiments provided are methods and compositions for treating\ncrosomes (HLM), with the results summarized in Table 1. Compound 2 exhibited greater metabolic stability th"
+  },
+  {
+   "step": 5,
+   "t_s": 33.9,
+   "tool": "bash",
+   "intent": "I’ll verify ethylpropyltryptamine as well, since the highest percentage overall is in a numbered row rather than a name-labeled row.",
+   "command": "python - <<'PY'\nimport requests\nfrom rdkit import Chem\nr=requests.get('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/N-ethyl-N-propyltryptamine/property/SMILES/JSON');print(r.text[:500]); print(Chem.MolToSmiles(Chem.MolFromSmiles(r.json()['PropertyTable']['Properties'][0]['SMILES'])))\nPY",
+   "returncode": 0,
+   "output_chars": 172,
+   "output_preview": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 74405184,\n        \"SMILES\": \"CCCN(CC)CCC1=CNC2=CC=CC=C21\"\n      }\n    ]\n  }\n}\n\nCCCN(CC)CCc1c[nH]c2ccccc12\n"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "**Psilocin — `CN(C)CCc1c[nH]c2cccc(O)c12`** (RDKit canonical SMILES; PubChem CID 4980). [1](https://pubchem.ncbi.nlm.nih.gov/compound/4980)\n\nAmong the compounds listed **by name** in Example 9, Table 8, psilocin had the highest reported CYP2D6 inhibition at $10\\ \\mu\\mathrm{M}$: **13.7%**, versus 5.8% for DMT and 4.4% for 5-MeO-DMT. The highest percentage **overall** was 58.6% for the numbered entry *Compound 1*, identified elsewhere in the patent as ethylpropyltryptamine. [2](https://patents.google.com/patent/US20260055059A1/en)\n\n## References\n1. PubChem — Psilocin — https://pubchem.ncbi.nlm.nih.gov/compound/4980\n2. US 2026/0055059 A1, *Methods of treating mood disorders*, Example 9, Table 8 (26 February 2026) — https://patents.google.com/patent/US20260055059A1/en",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

@@ -1,0 +1,97 @@
+{
+ "task": "DD65",
+ "dataset_task_id": "69fa3ea7653acbc6d63b017a",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the original June 6 publication for the CVF-Bb assay table and its compound structures.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; curl -Ls https://patents.google.com/patent/US20240182503A1/en -o patent.html; ls -lh patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml'); print(s.title);print(s.find('meta',attrs={'name':'citation_pdf_url'}));print('tables',len(s.find_all('table')));open('text','w').write(s.get_text(' ',strip=True));\nfor t in s.find_all('table'):\n a=t.get_text(' ',strip=True); print(a[:200],len(a))\nPY",
+   "args": {
+    "timeout": 0
+   },
+   "returncode": 0,
+   "output_chars": 2397,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.1,
+   "tool": "bash",
+   "intent": "I’ll retrieve the as-published facsimile so the assay values and example numbers can be checked against the original pages.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup as B\nus=['https://patents.google.com/patent/US20240182503A1','https://patents.google.com/patent/US20240182503A1/en?oq=US20240182503A1','https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20240182503','https://www.freepatentsonline.com/20240182503.pdf','https://www.freepatentsonline.com/y2024/0182503.html','https://patentimages.storage.googleapis.com/']\ndef f(x):\n i,u=x\n try:\n  r=requests.get(u,timeout=30);print(i,r.status_code,len(r.content),r.content[:70]);open('src'+str(i),'wb').write(r.content)\n except Exception as e:print(str(e)[:100])\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(f,enumerate(us)))\nPY",
+   "returncode": 0,
+   "output_chars": 522,
+   "output_preview": "0 200 929830 b'<!DOCTYPE html>\\n<html lang=\"en\">\\n  <head>\\n    <title>US20240182503A1 -'\n2 403 118 b'<html>\\r\\n<head><title>403 Forbidden</title></head>\\r\\n<body>\\r\\n<center><h1'\n4 403 93 b'<html><body><h1>403 Forbidden</h1>\\nRequest forbidden by administrative'\n1 200 929830 b'<!DOCTYPE html>\\n<html lang=\"en\">\\n  <head>\\n    <title>US20240182503A1 -'\n5 403 359 b\"<?xml version='1.0' encoding='UTF-8'?><Error><Code>AccessDenied</Code>\"\n3 403 93 b'<html><body><h1>403 Forbidden</h1>\\nRequest forbidden by administrative'\n"
+  },
+  {
+   "step": 3,
+   "t_s": 14.0,
+   "tool": "bash",
+   "intent": "I’ll locate the ranked assay data and check how the publication labels exact versus qualified measurements.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('src0'),'lxml');print(s.title,s.find('meta',attrs={'name':'citation_pdf_url'}));print([a['href'] for a in s.select('a[href$=\".pdf\"]')][:4]);\nfor i,t in enumerate(s.find_all('table')):\n a=t.get_text(' ',strip=True); print(i,a[:270],len(a))\nopen('paras','w').write('\\n'.join(a.get_text(' ',strip=True) for a in s.select('.description-line, .heading')))\nPY\nrg -in 'CVF.{0,4}Bb' paras |cut -c1-900|tail -20",
+   "returncode": 0,
+   "output_chars": 4020,
+   "output_preview": "<title>US20240182503A1 - Macrocycle complement factor b inhibitors \n        - Google Patents</title> <meta content=\"https://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf\" name=\"citation_pdf_url\"/>\n['https://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf']\n0 Ex. No. Chemical structure Chemical name 40\n1 14 ((1 2 S,1 4 S)-1 1 -((5-methoxy-7-methyl-1H-indol- 4-yl)methyl)-3,10-dioxa-1(2,4)-piperidina- 2(1,2)-benzenacyclodecaphane-2 4 - yl)phosphonic acid 15 ((1 2 S,1 4 S)-1 1 -((5-methoxy-7-methyl-1H-indol- 4-yl)methyl)-3,10-dioxa-"
+  },
+  {
+   "step": 4,
+   "t_s": 19.8,
+   "tool": "bash",
+   "intent": "I’ll sort the exact measurements in Table 1 and identify the chemical examples for the three lowest values.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('src0'),'lxml');t=s.find_all('table');rows=[[c.get_text(' ',strip=True) for c in r.select('td')] for r in t[3].select('tr')];print(rows);print(sorted((float(x[1]), x[0],x[3]) for x in rows if len(x)==4 and all(v.replace('.','',1).isdigit() for v in x[1:]))[:8]);print(t[1].get_text(' ',strip=True))\nPY\ncat /vecura/docs/apis/kb-cocrystal-analogs.md|tail -35;grep -inE 'Example (4[0-9]|5[0-9])|CVF-Bb' paras|cut -c1-580|tail -45",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 26.1,
+   "tool": "bash",
+   "intent": "I’ll verify the structures of Examples 48, 77 and 33 against their names and reported masses before computing the common core.",
+   "command": "grep -inE 'Example[s]? (33|77|76)|\\(Example (33|77)\\)' paras|cut -c1-1000; sed -n '368,374p' paras |cut -c1-380; grep -nE 'oxet|Example 32' paras|tail -12|cut -c1-390;python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('src0'),'lxml');print(s.find_all('table')[1].get_text(' ',strip=True)[-1200:]);print('smiles in page',len(s.select('[itemprop=smiles]')));print(s.select('[itemprop=smiles]')[:2]);\nPY\ncurl -Ls 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20240182503/cids/JSON'|head -c 300",
+   "returncode": 0,
+   "output_chars": 5181,
+   "output_preview": "485:Step 10: (1 2 S,1 4 S)-1 1 -((5-methoxy-7-methyl-1H-indol-4-yl)methyl)-3-oxa-1(2,4)-piperidina-2(1,2)-benzenacyclodecaphane-2 4 -carboxylic acid (Example 77). To a solution of methyl (1 2 S,1 4 S)-1 1 -((1-(tert-butoxycarbonyl)-5-methoxy-7-methyl-1H-indol-4-yl)methyl)-3-oxa-1(2,4)-piperidina-2(1,2)-benzenacyclodecaphane-2 4 -carboxylate (58 mg, 0.096 mmol) in MeOH (3 mL)/H 2 O (1 mL) was added LiOH H 2 O (12 mg, 0.29 mmol) and the mixture was stirred at 55° C. for 2 days. The mixture was acidified with 1 N aq. HCl to pH˜4 and extracted with EtOAc twice. The combined organic layers were was"
+  },
+  {
+   "step": 6,
+   "t_s": 31.8,
+   "tool": "bash",
+   "intent": "I’ll check the macrocycle linkages and stereochemistry, which determine where the shared scaffold ends.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('src0'),'lxml');t=s.find_all('table')[1];print([r.get_text(' ',strip=True) for r in t.select('tr') if r.get_text(' ',strip=True).startswith('33 ')]);print(s.select('[itemprop=chem]')[:1].__str__()[:1000]);\nPY\nsed -n '475,485p' paras|cut -c1-430;curl -Ls 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20240182503/cids/JSON' -o ids;python - <<'PY'\nimport json,requests\nids=json.load(open('ids'))['IdentifierList']['CID'];print(len(ids));q=','.join(map(str,ids));\nif len(q)<7000:\n r=requests.get('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+q+'/property/SMILES,MolecularWeight,Title/JSON'); print(r.status_code);open('props','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 4477,
+   "output_preview": "['33 (1 2 S,1 4 S)-1 1 -((5-methoxy-7-methyl-1H-indol- 4-yl)methyl)-N-(methylsulfonyl)-3,10-dioxa- 1(2,4)-piperidina-2(1,2)- benzenacyclodecaphane-2 4 -carboxamide']\n[]\n\nStep 1: tert-butyl (2S)-2-(4-bromo-2-(hex-5-en-1-yloxy)phenyl)-4-hydroxypiperidine-1-carboxylate(1). To a solution of tert-butyl (2S)-2-(4-bromo-2-hydroxyphenyl)-4-hydroxypiperidine-1-carboxylate (2.0 g, 5.39 mmol) in DMF (20 mL) was added K 2 CO 3 (2.23 g, 16.17 mmol) and 6-bromohex-1-ene (1.44 mL, 10.78 mmol) and the mixture was stirred at 35° C. for 16 hours. The mixture was diluted with EtOAc, washed with water and brine,\n"
+  },
+  {
+   "step": 7,
+   "t_s": 36.3,
+   "tool": "bash",
+   "intent": "I’ll match the patent’s structures to the mass-compatible records and check that the stereoisomers are distinguished correctly.",
+   "command": "python - <<'PY'\nimport json\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors as D\nfor p in json.load(open('props'))['PropertyTable']['Properties']:\n m=Chem.MolFromSmiles(p['SMILES']);\n if m and round(D.ExactMolWt(m)) in (540,490,569):print(p)\nPY",
+   "returncode": 0,
+   "output_chars": 2031,
+   "output_preview": "[23:59:12] WARNING: not removing hydrogen atom without neighbors\n[23:59:12] WARNING: not removing hydrogen atom without neighbors\n[23:59:12] WARNING: not removing hydrogen atom without neighbors\n[23:59:12] WARNING: not removing hydrogen atom without neighbors\n{'CID': 164586103, 'MolecularWeight': '490.6', 'SMILES': 'CC1=CC2=C(CN3CC[C@@H](C[C@H]3C4=CC=C(C=C4)C(=O)O)OCCCCCCCCO2)C5=C1NC=C5', 'Title': 'US20240182503, Example 35'}\n{'CID': 164586116, 'MolecularWeight': '569.7', 'SMILES': 'CC1=CC(=C(C2=C1NC=C2)CN3CC[C@H]4C[C@H]3C5=C(C=C(C=C5)C(=O)NS(=O)(=O)C)OCCCCCCO4)OC', 'Title': 'US20240182503, Ex"
+  },
+  {
+   "step": 8,
+   "t_s": 40.4,
+   "tool": "bash",
+   "intent": "I’ll compute the ring-preserving common substructure and check which attachment points and stereocentres are shared by all three compounds.",
+   "command": "python - <<'PY'\nfrom vecura import struct\nimport json\nps=json.load(open('props'))['PropertyTable']['Properties'];d={str(i):next(p['SMILES'] for p in ps if p['Title']=='US20240182503, Example '+str(i)) for i in (48,77,33)};print(struct.scaffold(d))\nPY",
+   "returncode": 0,
+   "output_chars": 734,
+   "output_preview": "{'scaffold': '*[C@H]1CCN(Cc2c(OC)cc(C)c3[nH]ccc23)[C@H](*)C1', 'core_atoms': 19, 'attachment_points': 2, 'partial_attachment_points': {}, 'stereocentres_cleared': [], 'matched': ['33', '48', '77'], 'unmatched': [], 'unparsed': [], 'mcs_timed_out': False, 'mcs_smarts': '[#6&!R]-&!@[#6]1:&@[#6]:&@[#6](:&@[#6](:&@[#6]2:&@[#6]:&@1:&@[#7]:&@[#6]:&@[#6]:&@2)-&!@[#6&!R]-&!@[#7]1-&@[#6]-&@[#6]-&@[#6]-&@[#6]-&@[#6]-&@1)-&!@[#8&!R]-&!@[#6&!R]', 'note': '`[*]` marks only positions where EVERY member substitutes. `partial_attachment_points` are positions some members substitute and others leave as hydroge"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "`[*][C@H]1CCN(Cc2c(OC)cc(C)c3[nH]ccc23)[C@H]([*])C1`\n\nThe three lowest exact CVF-Bb $\\mathrm{IC}_{50}$ values in Table 1 were **Example 48** (0.0837 µM), **Example 77** (0.0856 µM), and **Example 33** (0.096 µM). No molecular-weight tiebreak was needed. The two `[*]` atoms mark the shared attachment points on the piperidine ring. [1](https://patents.google.com/patent/US20240182503A1)\n\n## References\n1. US20240182503A1, *Macrocycle complement factor B inhibitors*, published June 6, 2024 — https://patents.google.com/patent/US20240182503A1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

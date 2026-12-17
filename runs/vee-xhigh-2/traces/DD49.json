@@ -1,0 +1,124 @@
+{
+ "task": "DD49",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9329",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the patent’s cell-viability tables for exact values, then trace the qualifying compound to its structure.",
+   "command": "pwd; ls -la; cat /vecura/docs/apis/kb-patent-chemistry.md; curl -sSL https://patents.google.com/patent/US20250268894A1/en -o patent.html; ls -lh patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml');print(s.title); print(len(s.select('table'))); print(s.find('meta',attrs={'scheme':'datePublished'}))\nfor t in s.find_all(string=lambda x:x and 'viability' in x.lower())[-45:]: print(t.strip()[:1000])\nPY",
+   "returncode": 0,
+   "output_chars": 4231,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 11.6,
+   "tool": "bash",
+   "intent": "I’ll identify the table that reports all three KRAS variants and check its headers and units before filtering.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml');\nfor i,t in enumerate(s.select('table')):\n rows=t.select('tr');print(i,len(rows),' '.join(t.stripped_strings)[:550])\nfor x in s.select('meta[scheme],meta[itemprop=datePublished],dd[itemprop=publicationDate]')[:35]:print(x)\nPY",
+   "returncode": 0,
+   "output_chars": 8622,
+   "output_preview": "0 5 Composition A A compound of the present invention can be used in a manner known per se as the active ingredient for the production of tablets of the following composition:\n1 2 Per tablet\n2 7 Active ingredient 200 mg Microcrystalline cellulose 155 mg Corn starch 25 mg Talc 25 mg Hydroxypropylmethylcellulose 20 mg 425 mg\n3 5 Composition B A compound of the present invention can be used in a manner known per se as the active ingredient for the production of capsules of the following composition:\n4 2 Per capsule\n5 7 Active ingredient 100.0 mg Corn starch 20.0 mg Lactose 95.0 mg Talc 4.5 mg Mag"
+  },
+  {
+   "step": 3,
+   "t_s": 22.3,
+   "tool": "bash",
+   "intent": "I’ll apply both strict cutoffs to the reported values and check the matching example against its patent description and PubChem record.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nfrom decimal import Decimal as D\nimport re,requests\ns=B(open('patent.html'),'lxml');tab=s.select('table')[16];valid=0\nfor tr in tab.select('tr'):\n cells=[x.get_text(strip=True) for x in tr.select('td')];\n if len(cells)!=4 or not all(re.fullmatch(r'\\d+(?:\\.\\d+)?',a) for a in cells[1:]):continue\n c,d,v=map(D,cells[1:]);valid+=1;hit=c>2*v and d<12*v;print(cells,c/v,d/v,hit)\n if hit: example=cells[0]\nprint('complete:',valid,'hit:',example); print('table identifiers:',tab.attrs,tab.parent.attrs)\nfor x in s.find_all(string=lambda x:x and x.strip()==example):\n p=x.parent; print(p.name,p.attrs);print(str(p.find_next_sibling())[:1250]);\n if p.name not in ('td','span'):print(str(p.parent)[:450])\nfrom concurrent.futures import ThreadPoolExecutor\nbase='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/'\nurls={'cids':'xref/PatentID/US20250268894/cids/JSON','example':'name/US20250268894%2C%20Example%206/property/Title,MolecularFormula,SMILES,IUPACName,InChIKey/JSON'}\ndef get(kv):\n k,v=kv;r=requests.get(base+v,timeout=35);open(k+'.json','w').write(r.text);print(k,r.status_code,r.text[:1800])\nwith ThreadPoolExecutor(2) as t:list(t.map(get,urls.items()))\nPY",
+   "returncode": 1,
+   "output_chars": 115,
+   "output_preview": "Traceback (most recent call last):\n  File \"<stdin>\", line 10, in <module>\nNameError: name 'example' is not defined\n"
+  },
+  {
+   "step": 4,
+   "t_s": 30.1,
+   "tool": "bash",
+   "intent": "I’ll check how the patent formats its table rows so the compound labels stay paired with the correct measurements.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml');tab=s.select('table')[16];print(str(tab)[:3500]);\nfor x in s.find_all(string=lambda x:x and x.strip()=='Example 6')[:10]:\n p=x.parent; print(p.name,p.attrs,str(p.find_next_sibling())[:950]);print(str(p.parent)[:270]);\nPY\ncurl -sSL --max-time 30 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20250268894%2C%20Example%206/property/Title,MolecularFormula,SMILES,IUPACName,InChIKey/JSON' -o example.json & curl -sSL --max-time 30 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20250268894/cids/JSON' -o cids.json & wait; head -c 500 example.json; head -c 400 cids.json",
+   "returncode": 0,
+   "output_chars": 8087,
+   "output_preview": "<table align=\"left\" class=\"description-table\" cols=\"5\" colsep=\"0\" rowsep=\"0\" width=\"100%\">\n<tbody><tr class=\"description-tr\">\n<td class=\"description-td\"> </td>\n<td class=\"description-td\">A555</td>\n<td class=\"description-td\">0.003</td>\n<td class=\"description-td\">0.008</td>\n<td class=\"description-td\">0.003</td>\n</tr>\n<tr class=\"description-tr\">\n<td class=\"description-td\"> </td>\n<td class=\"description-td\">Example 1</td>\n<td class=\"description-td\">0.002</td>\n<td class=\"description-td\">0.013</td>\n<td class=\"description-td\">0.001</td>\n</tr>\n<tr class=\"description-tr\">\n<td class=\"description-td\"> </t"
+  },
+  {
+   "step": 5,
+   "t_s": 39.7,
+   "tool": "bash",
+   "intent": "The patent name mentions a ring fluorine that the PubChem structure lacks. I’ll check the patent’s analytical data to resolve that difference before calculating logP.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nfrom decimal import Decimal as D\nimport re,json\ns=B(open('patent.html'),'lxml'); valid=0\nfor tr in s.select('table')[16].select('tr'):\n cells=[x.get_text(strip=True) for x in tr.select('td')][1:];\n if len(cells)!=4 or not all(re.fullmatch(r'\\d+(?:\\.\\d+)?',a) for a in cells[1:]):continue\n c,d,v=map(D,cells[1:]);valid+=1;hit=c>2*v and d<12*v;print(cells,c/v,d/v,hit)\nprint('valid',valid)\nh=s.select_one('#h-0049');\nfor e in h.find_next_siblings(limit=17):\n print(e.name,e.get_text(strip=True)[:4000]); print('imgs:',[str(x)[:400] for x in e.select('img')]);\nprint(open('example.json').read())\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "['A555', '0.003', '0.008', '0.003'] 1 2.666666666666666666666666667 False\n['Example 1', '0.002', '0.013', '0.001'] 2 13 False\n['Example 2', '0.004', '0.016', '0.003'] 1.333333333333333333333333333 5.333333333333333333333333333 False\n['Example 3', '0.001', '0.015', '0.001'] 1 15 False\n['Example 4', '0.003', '0.017', '0.001'] 3 17 False\n['Example 5', '0.002', '0.004', '0.001'] 2 4 False\n['Example 6', '0.005', '0.020', '0.002'] 2.5 10 True\n['Example 8', '0.012', '0.057', '0.007'] 1.714285714285714285714285714 8.142857142857142857142857143 False\n['Example 9', '0.024', '0.091', '0.014'] 1.714285714"
+  },
+  {
+   "step": 6,
+   "t_s": 53.8,
+   "tool": "bash",
+   "intent": "I’ll compare the protonated masses with the patent’s measured value and look for a matching structure in the international filing.",
+   "command": "python - <<'PY'\nimport requests,json,re\nfrom bs4 import BeautifulSoup as B\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,rdMolDescriptors as R,Crippen\np=json.load(open('example.json'))['PropertyTable']['Properties'][0];sm=p['SMILES'];print(sm);print('base',Descriptors.ExactMolWt(Chem.MolFromSmiles(sm)),Crippen.MolLogP(Chem.MolFromSmiles(sm)));m=Chem.MolFromSmiles(sm.replace('=C7)NC','=C7F)NC'));print('F candidate', R.CalcMolFormula(m),Descriptors.ExactMolWt(m)+1.00727646662,Crippen.MolLogP(m));\ns=B(open('patent.html'),'lxml');e=s.select_one('#h-0049');print(str(e.find_next('img').parent)[:1300]);\nfor e in s.select('heading'):\n text=e.get_text();\n if re.search('fluoro-1H-indol|fluoro-.*indol-|Intermediate E|Intermediate B|Intermediate A',text):print(text.strip()[:650]);\nfrom concurrent.futures import ThreadPoolExecutor\nurls={'wo':'https://patents.google.com/patent/WO2024017859A1/en','wo6':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/WO2024017859%2C%20Example%206/property/Title,MolecularFormula,SMILES,InChIKey/JSON','image':'https://patentimages.storage.googleapis.com/US20250268894A1/US20250268894A1-20250828-C00061.png'}\ndef f(kv):\n k,u=kv;r=requests.get(u,timeout=35);open(k,'wb').write(r.content);print(k,r.status_code,len(r.content),r.text[:1100] if k=='wo6' else '')\nwith ThreadPoolExecutor(3) as t:list(t.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 982,
+   "output_preview": "C[C@@H](C1=C(C=C(C=N1)N2CCN(CC2)CC(F)(F)F)C3=C4CC(COC(=O)[C@@H]5CCCN(N5)C(=O)[C@H](CC6=NC(=CS6)C7=CC4=C(N3CC(F)(F)F)C=C7)NC(=O)[C@H](C(C)C)N(C)C(=O)N8CCOCC8)(C)C)OC\nbase 1076.474084772 6.837800000000008\nF candidate C51H65F7N10O7S 1095.4719394266199 6.976900000000008\n<a href=\"https://patentimages.storage.googleapis.com/US20250268894A1/US20250268894A1-20250828-C00061.png\"><img alt=\"Figure US20250268894A1-20250828-C00061\" class=\"patent-full-image\" file=\"US20250268894A1-20250828-C00061.TIF\" he=\"58.17mm\" height=\"233\" id=\"EMI-C00061\" img-content=\"chem\" img-format=\"tif\" inline=\"no\" orientation=\"portr"
+  },
+  {
+   "step": 7,
+   "t_s": 77.0,
+   "tool": "bash",
+   "intent": "The seven-fluorine structure matches the patent’s mass. I’ll check its connectivity against the related patent records and look for the correct compound identifier.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,Crippen, rdMolDescriptors as R\nfrom urllib.parse import quote\nimport json,requests\nfrom concurrent.futures import ThreadPoolExecutor\nfrom collections import Counter\ns=B(open('wo'),'lxml');\nfor x in s.find_all(string=lambda x:x and ('Example 6 (8.8 mg)' in x or '1095.5 (MH+)' in x)):\n print(x.parent.get_text(' ',strip=True)[:1700]);\nids=json.load(open('cids.json'))['IdentifierList']['CID']; print('total patent CIDs',len(ids));print(ids[-20:]);sm=json.load(open('example.json'))['PropertyTable']['Properties'][0]['SMILES'].replace('=C7)NC','=C7F)NC');m=Chem.MolFromSmiles(sm);print(Chem.MolToSmiles(m),Chem.MolToInchiKey(m));\nurls={'correctinchi':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/'+Chem.MolToInchiKey(m)+'/property/Title,MolecularFormula,SMILES,IUPACName,InChIKey/JSON'}\nfor i in range(0,len(ids),80): urls['patprops'+str(i)]= 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,ids[i:i+80]))+'/property/Title,MolecularFormula,SMILES,InChIKey/JSON'\ndef f(kv):\n k,u=kv;r=requests.get(u,timeout=40);open(k+'.json','wb').write(r.content);print(k,r.status_code,len(r.content));\n if k=='correctinchi':print(r.text[:2000]);return\n if r.ok:\n  rows=r.json()['PropertyTable']['Properties'];print([row for row in rows if row['MolecularFormula']=='C51H65F7N10O7S'][:10]);\nwith ThreadPoolExecutor(5) as t:list(t.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 3046,
+   "output_preview": "4-carboxamide The title compound was prepared in analogy to the preparation of Example 1 by using morpholine and (75',135')-7-amino-24-fluoro-(20M)-20-[2-[(15')-l-methoxyethyl]-5-[4-(2,2,2- trifluoroethyl)piperazin-l-yl]-3-pyridyl]-17,17-dimethyl-21-(2,2,2-trifluoroethyl)-15-oxa-4-thia- 9,21,27 ,28-tetrazapentacyclo[17.5.2.1 2 ’ 5 J 9 ’ 13 .0 22 ’ 26 ]octacosa- 1(25),2,5(28), 19, 22(26), 23-hexaene- 8, 14-dione (Intermediate E) instead of MMdimcthylazctidin-3-aminc dihydrochloride (compound ID) and (7S,13S)-7-ammo-24-fhioro-(20A0-20-[2-[(15')-l-methoxyethyl]-5-(4- methylpiperazin- l-yl)-3-pyri"
+  },
+  {
+   "step": 8,
+   "t_s": 96.2,
+   "tool": "bash",
+   "intent": "I’ll verify the 24-fluoro substitution in the named structure and recalculate the final Crippen value from that record.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem,rdBase\nfrom rdkit.Chem import Descriptors as D,rdMolDescriptors as R,Crippen\nfrom bs4 import BeautifulSoup as B\nimport json\nfor filename in ('correctinchi.json','example.json'):\n r=json.load(open(filename))['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(r['SMILES']);print(r['CID'],r['IUPACName'][:165],R.CalcMolFormula(m),f'[M+H]+ {D.ExactMolWt(m)+1.00727646662:.4f}',rdBase.rdkitVersion,Crippen.MolLogP(m),f'{Crippen.MolLogP(m):.2f}',Chem.MolToSmiles(m))\ns=B(open('patent.html'),'lxml');print(s.select_one('meta[name=citation_pdf_url]'))\nfor j in s.select('meta[content*=pdf]')[:10]:print(j)\nfor e in s.select('a[href$=\".pdf\"]')[:1]:print(e['href'])\nPY",
+   "returncode": 0,
+   "output_chars": 800,
+   "output_preview": "170733712 N-[(2S)-1-[[(7S,13S)-24-fluoro-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluoroethyl)piperazin-1-yl]-3-pyridinyl]-17,17-dimethyl-8,14-dioxo-21-(2,2,2-trifluoroethyl C51H65F7N10O7S [M+H]+ 1095.4719 2026.09.1 6.976900000000008 6.98 CO[C@@H](C)c1ncc(N2CCN(CC(F)(F)F)CC2)cc1-c1c2c3cc(c(F)cc3n1CC(F)(F)F)-c1csc(n1)C[C@H](NC(=O)[C@H](C(C)C)N(C)C(=O)N1CCOCC1)C(=O)N1CCC[C@H](N1)C(=O)OCC(C)(C)C2\n176873888 N-[(2S)-1-[[(7S,13S)-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluoroethyl)piperazin-1-yl]-3-pyridinyl]-17,17-dimethyl-8,14-dioxo-21-(2,2,2-trifluoroethyl)-15-oxa-4 C51H66F6N10O7S [M+H]+ 107"
+  },
+  {
+   "step": 9,
+   "t_s": 108.2,
+   "tool": "bash",
+   "intent": "I’ll check whether the patent’s published figure is accessible, since the structure indexed under “Example 6” differs from the patent text.",
+   "command": "grep -Eo '.{0,100}(\\.pdf|pdf_url|/pdf/).{0,140}' patent.html | head -8; grep -Eo '.{0,90}(\\.pdf|pdf_url).{0,130}' wo | head -8; cat image; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('wo'),'lxml');\nfor x in s.find_all(string=lambda x:x and 'Example 6 (8.8 mg)' in x):\n p=x.find_parent('div');print(str(p)[:350]);print(str(p.find_previous('img'))[:800]);\nPY",
+   "returncode": 0,
+   "output_chars": 1353,
+   "output_preview": "    <meta name=\"citation_pdf_url\" content=\"https://patentimages.storage.googleapis.com/01/83/f8/17cfdc9bf4a150/WO2024017859A1.pdf\">\na href=\"https://patentimages.storage.googleapis.com/01/83/f8/17cfdc9bf4a150/WO2024017859A1.pdf\" itemprop=\"pdfLink\">Download PDF</a>\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Access denied.</Message><Details>Anonymous caller does not have storage.objects.get access to the Google Cloud Storage object. Permission 'storage.objects.get' denied on resource '//storage.googleapis.com/projects/_/buckets/patentimages/objects/US202502688"
+  },
+  {
+   "step": 10,
+   "t_s": 118.7,
+   "tool": "bash",
+   "intent": "I’ll inspect the Example 6 figure in the international publication to cross-check the fluorine on the aromatic ring.",
+   "command": "curl -sLS --max-time 25 'https://patentimages.storage.googleapis.com/a5/e1/fb/588cf084f4292e/imgf000070_0001.png' -o wo6.png; file wo6.png; python - <<'PY'\nfrom PIL import Image,ImageOps\nim=Image.open('wo6.png'); print(im.size); print(im.getbbox());\nfrom scipy.ndimage import label,find_objects\nimport numpy as np\nar=np.asarray(im.convert('L'))<130;l,n=label(ar,structure=np.ones((3,3))); parts=find_objects(l);print(sorted([(s[1].stop-s[1].start,s[0].stop-s[0].start,s[1].start,s[0].start) for s in parts if s and s[1].stop-s[1].start>=6],key=lambda k:k[3])[:150]);\nPY",
+   "returncode": 0,
+   "output_chars": 1217,
+   "output_preview": "wo6.png: PNG image data, 1052 x 851, 8-bit grayscale, non-interlaced\n(1052, 851)\n(0, 0, 1052, 851)\n[(21, 30, 537, 11), (140, 75, 536, 43), (20, 30, 512, 72), (23, 30, 680, 107), (93, 90, 706, 115), (20, 30, 552, 124), (91, 101, 665, 138), (23, 30, 760, 211), (119, 100, 782, 243), (21, 26, 871, 285), (23, 48, 799, 292), (28, 30, 480, 296), (23, 29, 905, 307), (210, 176, 322, 327), (437, 435, 541, 338), (11, 9, 785, 342), (10, 8, 792, 351), (8, 7, 799, 359), (7, 6, 805, 367), (52, 10, 832, 373), (6, 5, 812, 376), (28, 31, 537, 394), (28, 30, 983, 411), (32, 41, 1007, 442), (24, 29, 425, 461), (2"
+  },
+  {
+   "step": 11,
+   "t_s": 134.7,
+   "tool": "bash",
+   "intent": "I’ll save the exact SMILES used for the calculation so the reported logP can be reproduced.",
+   "command": "python - <<'PY'\nimport json\nfrom rdkit import Chem\nfrom rdkit.Chem import Crippen\nr=json.load(open('correctinchi.json'))['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(r['SMILES']);s=Chem.MolToSmiles(m);open('Example_6.smi','w').write(s+'\\tUS20250268894A1_Example_6\\n');print(f'Round-trip Crippen logP: {Crippen.MolLogP(Chem.MolFromSmiles(s)):.2f}')\nPY\nvecura files.stage --path Example_6.smi",
+   "returncode": 0,
+   "output_chars": 171,
+   "output_preview": "Round-trip Crippen logP: 6.98\n{\n \"name\": \"Example_6.smi\",\n \"uri\": \"[internal storage link removed]\"\n}\n"
+  }
+ ],
+ "n_steps": 11,
+ "final_answer": "**Compound X is Example 6 of US20250268894A1. Its RDKit Crippen logP is 6.98.**\n\nOf the 16 compounds in Table 3 with exact values for all three cell-viability assays, only Example 6 passed both strict cutoffs. Its G12C, G12D, and G12V $\\mathrm{IC}_{50}$ values were 0.005, 0.020, and 0.002 $\\mu\\mathrm{M}$, respectively. The G12C/G12V ratio was **2.5** and the G12D/G12V ratio was **10**. [1](https://patents.google.com/patent/US20250268894A1/en)\n\nI calculated logP for the patent’s **24-fluoro** structure (PubChem CID 170733712). Its calculated $[\\mathrm{M}+\\mathrm{H}]^+$ of 1095.47 agrees with the patent’s measured 1095.5. The separate PubChem entry labeled “US20250268894, Example 6” lacks that fluorine and was not used. [1](https://patents.google.com/patent/US20250268894A1/en) [2](https://pubchem.ncbi.nlm.nih.gov/compound/170733712) [3](https://pubchem.ncbi.nlm.nih.gov/compound/176873888)\n\n[Download the SMILES used for the calculation]([internal storage link removed])\n\n## References\n1. US20250268894A1, *Macrocycle compounds for the treatment of cancer*, Table 3 and Example 6 — https://patents.google.com/patent/US20250268894A1/en\n2. PubChem CID 170733712, 24-fluoro structure — https://pubchem.ncbi.nlm.nih.gov/compound/170733712\n3. PubChem CID 176873888, entry labeled “US20250268894, Example 6” — https://pubchem.ncbi.nlm.nih.gov/compound/176873888",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

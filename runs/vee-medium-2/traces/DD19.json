@@ -1,0 +1,54 @@
+{
+ "task": "DD19",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f3",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll identify the PA3518 protein record and check which deposited structures map to it.",
+   "command": "python - <<'PY'\nimport requests\nu='https://rest.uniprot.org/uniprotkb/search';r=requests.get(u,params={'query':'gene:PA3518 AND organism_id:208964','format':'tsv','fields':'accession,id,protein_name,xref_pdb,length'});print(r.status_code,r.text[:5000])\nPY\nvecura help pdb",
+   "returncode": 0,
+   "output_chars": 189,
+   "output_preview": "[platform tool help omitted: pdb]\n200 Entry\tEntry Name\tProtein names\tPDB\tLength\nQ9HY91\tFLCD_PSEAE\tS-succinyl-2-(hydroxyimino)methanethiol synthase (EC 1.3.3.-) (Heme oxigenase-like enzyme FlcD)\t3BJD;8W1Q;9B9M;9B9N;9B9O;\t328"
+  },
+  {
+   "step": 2,
+   "t_s": 12.2,
+   "tool": "bash",
+   "intent": "I’ll apply the resolution cutoff in RCSB and read the deposited titles, phasing methods, and metal identities from the coordinate files.",
+   "command": "vecura pdb.ids --uniprot Q9HY91 --max_resolution 2 --method 'X-RAY DIFFRACTION'; cat > check.py <<'PY'\nimport requests,gemmi,concurrent.futures\nids='3BJD 8W1Q 9B9M 9B9N 9B9O'.split()\ndef run(i):\n r=requests.get('https://files.rcsb.org/download/'+i+'.cif'); r.raise_for_status();open(i+'.cif','wb').write(r.content);b=gemmi.cif.read(i+'.cif').sole_block();return i,[(k,list(b.find_values(k))) for k in ['_struct.title','_pdbx_database_status.recvd_initial_deposition_date','_refine.ls_d_res_high','_exptl.method','_refine.pdbx_method_to_determine_struct','_chem_comp.id','_entity_poly.pdbx_strand_id','_entity_poly.pdbx_seq_one_letter_code_can']]\nfor x in concurrent.futures.ThreadPoolExecutor().map(run,ids): print(x)\nPY\npython check.py",
+   "returncode": 0,
+   "output_chars": 4895,
+   "output_preview": "[\n \"3BJD\",\n \"8W1Q\"\n]\n('3BJD', [('_struct.title', [\"'Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa'\"]), ('_pdbx_database_status.recvd_initial_deposition_date', ['2007-12-03']), ('_refine.ls_d_res_high', ['1.850']), ('_exptl.method', [\"'X-RAY DIFFRACTION'\"]), ('_refine.pdbx_method_to_determine_struct', ['SAD']), ('_chem_comp.id', ['ALA', 'ARG', 'ASN', 'ASP', 'EDO', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH', 'ILE', 'LEU', 'LYS', 'MSE', 'NI', 'PHE', 'PRO', 'SER', 'THR', 'TRP', 'TYR', 'VAL']), ('_entity_poly.pdbx_strand_id', ['A,B,C']), ('_entity_poly.p"
+  },
+  {
+   "step": 3,
+   "t_s": 21.5,
+   "tool": "bash",
+   "intent": "I’ll measure each metal-to-protein contact in the asymmetric unit and average the distances chain by chain.",
+   "command": "python - <<'PY'\nimport gemmi,numpy as np\nfor i in ['3BJD','8W1Q']:\n b=gemmi.cif.read(i+'.cif').sole_block();s=gemmi.make_structure_from_block(b);print(i,len(''.join(gemmi.cif.as_string(b.find_value('_entity_poly.pdbx_seq_one_letter_code_can')).split())));print([(x[0],x[1]) for x in b.find(['_chem_comp.id','_chem_comp.name']) if x[0] in ['EDO','MSE','NI','FE2']]); means=[]\n for c in s[0]:\n  for r in c:\n   if r.name not in ['FE2','NI']:continue\n   for metal in r:\n    arr=[(p.name,str(p.seqid),a.name,a.altloc,a.pos.dist(metal.pos)) for p in c if p.entity_type==gemmi.EntityType.Polymer for a in p if a.pos.dist(metal.pos)<=2.5]; print(c.name,r.name,r.seqid,arr);means.append(np.mean([x[-1] for x in arr]))\n print(means,np.mean(means))\nPY",
+   "returncode": 0,
+   "output_chars": 613,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:3862: RuntimeWarning: Mean of empty slice\n  return _methods._mean(a, axis=axis, dtype=dtype,\n/usr/local/lib/python3.12/site-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide\n  ret = ret.dtype.type(ret / rcount)\n3BJD 332\n[('EDO', '1,2-ETHANEDIOL'), ('MSE', 'SELENOMETHIONINE'), ('NI', \"'NICKEL (II) ION'\")]\nA NI 501 []\nB NI 502 []\nC NI 503 []\n[np.float64(nan), np.float64(nan), np.float64(nan)] nan\n8W1Q 351\n[('FE2', \"'FE (II) ION'\")]\nA FE2 401 []\nB FE2 401 []\n[np.float64(nan), np.float"
+  },
+  {
+   "step": 4,
+   "t_s": 29.8,
+   "tool": "bash",
+   "intent": "The files store ions separately from the protein polymers, so I’ll match them by deposited chain ID and verify the individual donor atoms.",
+   "command": "python - <<'PY'\nimport gemmi,numpy as np\nfor i in ['3BJD','8W1Q']:\n b=gemmi.cif.read(i+'.cif').sole_block();rows=list(b.find('_atom_site.', ['auth_asym_id','auth_comp_id','auth_seq_id','auth_atom_id','label_seq_id','Cartn_x','Cartn_y','Cartn_z','label_alt_id'])); means=[]\n for m in rows:\n  if m[1] not in ['NI','FE2']:continue\n  arr=[]\n  for a in rows:\n   if a[4] in ['.','?']:continue\n   d=np.linalg.norm(np.array([float(a[k])-float(m[k]) for k in [5,6,7]]));\n   if d<=2.5: print(i,m[0],list(a)[:5],a[8],d);arr.append(d)\n  means.append(np.mean(arr))\n print(means,np.mean(means))\nPY",
+   "returncode": 0,
+   "output_chars": 1120,
+   "output_preview": "3BJD A ['A', 'GLU', '181', 'OE1', '183'] . 2.140434301724774\n3BJD A ['A', 'HIS', '191', 'ND1', '193'] . 2.05275936241928\n3BJD A ['A', 'HIS', '274', 'NE2', '276'] . 2.151473216193957\n3BJD B ['B', 'GLU', '181', 'OE1', '183'] . 2.088585406441403\n3BJD B ['B', 'HIS', '191', 'ND1', '193'] . 2.044206202906152\n3BJD B ['B', 'HIS', '274', 'NE2', '276'] . 2.148781282494801\n3BJD C ['C', 'GLU', '181', 'OE1', '183'] . 2.1089580365668716\n3BJD C ['C', 'HIS', '191', 'ND1', '193'] . 2.0157155057199923\n3BJD C ['C', 'HIS', '274', 'NE2', '276'] . 2.1331061858238574\n[np.float64(2.1148889601126704), np.float64(2.093"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "Two FlcD (PA3518; UniProt Q9HY91) crystal structures meet the 2.0 Å cutoff. **8W1Q is the highest-resolution structure**, at 1.56 Å. It models one iron ion per active site, not a dinuclear center. The earlier structure, 3BJD, models nickel at the same site, coordinated by the same three protein atoms. [1](https://www.rcsb.org/structure/3BJD) [2](https://www.rcsb.org/structure/8W1Q)\n\n| PDB ID | Deposition year | Resolution (Å) | Deposited title | Active-site metal identity | Coordinating amino acid residues within 2.5 Å (donor atom) | Mean metal–protein distance (Å), averaged across ASU chains | Structure determination method |\n|---|---:|---:|---|---|---|---|---|\n| 3BJD [1](https://www.rcsb.org/structure/3BJD) | 2007 | 1.85 | Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa | Nickel(II) (`NI`) | Glu181 (OE1), His191 (ND1), His274 (NE2) | **2.098** (A: 2.115; B: 2.094; C: 2.086) | X-ray diffraction; single-wavelength anomalous diffraction (SAD) phasing |\n| 8W1Q [2](https://www.rcsb.org/structure/8W1Q) | 2024 | 1.56 | Aerobic crystal structure of iron-bound FlcD from Pseudomonas aeruginosa | Iron(II), as deposited (`FE2`) | Glu181 (OE1), His191 (ND1), His274 (NE2) | **2.215** (A: 2.200; B: 2.230) | X-ray diffraction; molecular replacement |\n\n*First-deposition footnote:* 3BJD was deposited on **3 December 2007**. Its asymmetric unit (ASU) contains **three protein chains** (A, B, C), each with a deposited sequence length of **332 residues**. The non-water, nonpolymer components are **1,2-ethanediol** (ethylene glycol, `EDO`) and **nickel(II)** (`NI`). **Selenomethionine** (`MSE`) is also present, incorporated into the protein rather than bound as a separate ligand. [1](https://www.rcsb.org/structure/3BJD)\n\nDistances were calculated from the deposited coordinates using author residue numbers. Each chain had exactly three protein atoms within 2.5 Å of its active-site metal. The bold values are equal-weight averages of the unrounded chain means; waters and other nonprotein atoms were excluded. [1](https://www.rcsb.org/structure/3BJD) [2](https://www.rcsb.org/structure/8W1Q)\n\n## References\n1. RCSB PDB: 3BJD — https://www.rcsb.org/structure/3BJD\n2. RCSB PDB: 8W1Q — https://www.rcsb.org/structure/8W1Q",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

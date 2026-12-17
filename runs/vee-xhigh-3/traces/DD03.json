@@ -1,0 +1,44 @@
+{
+ "task": "DD03",
+ "dataset_task_id": "69b03699a937c74c3ac4222a",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how 7RT2 represents the bound inhibitor and whether the deposit specifies its charge.",
+   "command": "cat /vecura/docs/apis/kb-ligand-charge.md; python - <<'PY'\nimport requests\nu='https://files.rcsb.org/download/7RT2.cif'; r=requests.get(u);r.raise_for_status();open('7rt2.cif','wb').write(r.content)\nimport gemmi\nb=gemmi.cif.read('7rt2.cif').sole_block()\nfor s in ['_struct.title','_citation.title','_citation.pdbx_database_id_PubMed','_exptl_crystal_grow.pH','_exptl_crystal_grow.pdbx_details']:\n print(s,list(b.find_values(s)))\nfor r in b.find(['_chem_comp.id','_chem_comp.name']):print(list(r))\nfor r in b.find(['_struct_conn.conn_type_id','_struct_conn.ptnr1_label_comp_id','_struct_conn.ptnr2_label_comp_id']):print(list(r))\nPY\nvecura help struct.ligand_charge",
+   "returncode": 1,
+   "output_chars": 5369,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 11.2,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor nitrogens are likely protonated at the reported crystallization pH of 5.0.",
+   "command": "python - <<'PY'\nfrom vecura import struct\nprint(struct.ligand_charge('7RT2',ccd='7NL'))\nimport requests,gemmi\nb=gemmi.cif.read_string(requests.get('https://files.rcsb.org/ligands/download/7NL.cif').text).sole_block()\nprint(b.find_value('_chem_comp.pdbx_formal_charge'))\nfor row in b.find(['_pdbx_chem_comp_descriptor.type','_pdbx_chem_comp_descriptor.program','_pdbx_chem_comp_descriptor.descriptor']):\n print(list(row))\n if row[0]=='SMILES_CANONICAL': smi=row.str(2)\nimport dimorphite_dl as dd, inspect\nprint(inspect.signature(dd.protonate_smiles)); print(smi)\nfrom rdkit import Chem\nfor p in dd.protonate_smiles(smi,ph_min=5,ph_max=5,precision=0):print(p,Chem.GetFormalCharge(Chem.MolFromSmiles(p)))\nst=gemmi.read_structure('7rt2.cif'); model=st[0]\nfor chain in model:\n for lig in chain:\n  if lig.name!='7NL':continue\n  for a in lig:\n   if a.element.name not in ('N','O'):continue\n   close=[]\n   for ch in model:\n    for res in ch:\n     if res.name=='7NL':continue\n     for at in res:\n      d=a.pos.dist(at.pos)\n      if d<3.8 and at.element.name in ('N','O'):close.append((res.name,res.seqid.num,at.name,round(d,2)))\n   print(a.name,close)\nPY",
+   "returncode": 0,
+   "output_chars": 2197,
+   "output_preview": "{'pdb_id': '7RT2', 'ligand': '7NL', 'chain': 'A', 'seq': 203, 'heavy_atoms': 41, 'formal_charge': 0, 'charged_atoms': {}, 'formal_charge_source': \"_atom_site.pdbx_formal_charge, this entry's own per-atom values\"}\n0\n['SMILES', 'ACDLabs', '\"FC1CC2(CCCN2C1)COc1nc2c(F)c(ncc2c(n1)N1CC2CCC(N2)C1)c1cc(O)cc2ccccc21\"']\n['InChI', 'InChI', '\"InChI=1S/C31H32F2N6O2/c32-19-12-31(8-3-9-39(31)14-19)17-41-30-36-28-25(29(37-30)38-15-20-6-7-21(16-38)35-20)13-34-27(26(28)33)24-11-22(40)10-18-4-1-2-5-23(18)24/h1-2,4-5,10-11,13,19-21,35,40H,3,6-9,12,14-17H2/t19-,20-,21+,31+/m1/s1\"']\n['InChIKey', 'InChI', 'LRWPFUDCD"
+  },
+  {
+   "step": 3,
+   "t_s": 17.9,
+   "tool": "bash",
+   "intent": "I’ll verify whether the crystal model explicitly assigns charges or leaves them unspecified.",
+   "command": "python - <<'PY'\nimport gemmi,collections\nb=gemmi.cif.read('7rt2.cif').sole_block(); r=b.find(['_atom_site.label_comp_id','_atom_site.pdbx_formal_charge']);print(collections.Counter(row[1] for row in r if row[0]=='7NL')); print([list(x) for x in b.find(['_atom_site.label_comp_id','_atom_site.type_symbol','_atom_site.label_atom_id']) if x[0]=='7NL' and x[1] in ('H','D')]);\nPY",
+   "returncode": 0,
+   "output_chars": 22,
+   "output_preview": "Counter({'?': 41})\n[]\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "+2",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

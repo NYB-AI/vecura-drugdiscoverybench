@@ -1,0 +1,94 @@
+{
+ "task": "DD17",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f0",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how UniProt interprets “histone demethylases” and locate the reviewed human records from the end of 2024.",
+   "command": "ls -a; cat /vecura/docs/apis/kb-uniprot.md | head -160; cat /srv/shared/MANIFEST.tsv | head -60",
+   "returncode": 0,
+   "output_chars": 79,
+   "output_preview": "[platform documentation omitted: kb-uniprot.md]\n.\n..\n.tmp\n\nname\tbytes\tmodified\nuniprot/human_reviewed.fasta\t13671780\t2026-10-28"
+  },
+  {
+   "step": 2,
+   "t_s": 17.3,
+   "tool": "bash",
+   "intent": "I’ll compare the UniProt text-search results with the 2024 archive so later annotation changes don’t affect the answer.",
+   "command": "cat > look.py <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup as B\nurls=['https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/','https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2024_06/','https://ftp.ebi.ac.uk/pub/databases/uniprot/previous_releases/release-2024_06/','https://ftp.ebi.ac.uk/pub/databases/uniprot/previous_releases/release-2024_06/knowledgebase/','https://rest.uniprot.org/uniprotkb/P38398.json']\nqs=['(histone demethylases) AND (reviewed:true) AND (organism_id:9606)','\"histone demethylases\" AND (reviewed:true) AND (organism_id:9606)','(histone demethylases) AND (reviewed:true) AND (organism_id:9606) AND (go:0010468)']\ndef work(arg):\n i,v=arg\n try:\n  if i<len(urls):\n   r=requests.get(v,timeout=35); print(r.status_code,v,'\\n',B(r.content,'html.parser').get_text(' ', strip=True)[-2200:] if i!=4 else (r.headers.get('X-UniProt-Release'),r.headers.get('X-UniProt-Release-Date')))\n  else:\n   r=requests.get('https://rest.uniprot.org/uniprotkb/search',params={'query':v,'format':'tsv','fields':'accession,id,gene_primary,length','size':500},timeout=35);print(r.status_code,v,r.headers.get('X-Total-Results'),'\\n',r.text[:4500]);open('query%d.tsv'%i,'w').write(r.text)\n except Exception as e: print(str(e))\nwith concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:list(ex.map(work,enumerate(urls+qs)))\nPY\npython look.py",
+   "returncode": 0,
+   "output_chars": 5378,
+   "output_preview": "HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries exceeded with url: /pub/databases/uniprot/previous_releases/release-2024_06/ (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 502 Bad Gateway')))\n200 https://ftp.ebi.ac.uk/pub/databases/uniprot/previous_releases/release-2024_06/knowledgebase/ \n Index of /pub/databases/uniprot/previous_releases/release-2024_06/knowledgebase Index of /pub/databases/uniprot/previous_releases/release-2024_06/knowledgebase Name Last modified Size Description Parent Directory - RELEASE.metalink 2025-02-05 09:07 3.4"
+  },
+  {
+   "step": 3,
+   "t_s": 34.5,
+   "tool": "bash",
+   "intent": "I’ll check which candidates list GO:0010468 itself, since UniProt’s GO search can also return proteins annotated only to narrower terms.",
+   "command": "cat > cand.py <<'PY'\nimport requests,concurrent.futures,pandas as pd,io\nqs={'gofilt':'(histone demethylases)','sg':'(histone demethylase)','enz':'(go:0032452)','kdm':'(gene:KDM* OR protein_name:\"histone demethylase\")'}\ndef work(item):\n k,v=item\n try:\n  r=requests.get('https://rest.uniprot.org/uniprotkb/search',params={'query':v+' AND organism_id:9606 AND reviewed:true','size':500,'format':'tsv','fields':'accession,gene_primary,length,go_id,cc_disease,protein_name'},timeout=60); df=pd.read_csv(io.StringIO(r.text),sep='\\t'); df.to_csv(k+'.tsv',sep='\\t',index=False)\n  df['exact']=df['Gene Ontology IDs'].str.contains('GO:0010468',na=False);df['id']=df['Involvement in disease'].str.contains(r'intellectual disabil|mental retardation',case=False,na=False);print(k,len(df),'exact:',df[df.exact].iloc[:,:3].to_string(index=False),'disease:',df[df.id].iloc[:,:3].to_dict('split')['data']);\n except Exception as e: print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(work,qs.items()))\nfor url in ['https://rest.uniprot.org/unisave/Q9UPP1?format=json','https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2024_06/relnotes.txt']:\n try:\n  r=requests.get(url,timeout=30);print(r.status_code,r.text[:1800]);\n except Exception as e: print(str(e))\nPY\npython cand.py",
+   "returncode": 0,
+   "output_chars": 5686,
+   "output_preview": "gofilt 19 exact:  Entry Gene Names (primary)  Length\nO75164                KDM4A    1064\nO15550                KDM6A    1401\nQ6B0I6                KDM4D     523\nO94953                KDM4B    1096\nQ9H3R0                KDM4C    1056\nO15054                KDM6B    1643 disease: [['P29375', 'KDM5A', 1690], ['Q9UGL1', 'KDM5B', 1544], ['O15550', 'KDM6A', 1401], ['Q9UMN6', 'KMT2B', 2715], ['Q9UPP1', 'PHF8', 1060], ['P41229', 'KDM5C', 1560], ['O94953', 'KDM4B', 1096], ['O15054', 'KDM6B', 1643], ['Q9H9P8', 'L2HGDH', 463]]\nenz 31 exact:      Entry Gene Names (primary)  Length\n    B2RXH2               "
+  },
+  {
+   "step": 4,
+   "t_s": 48.6,
+   "tool": "bash",
+   "intent": "I’ll retrieve the archived candidate records and check their exact GO terms, canonical sequence lengths, and curated disease annotations side by side.",
+   "command": "cat /vecura/docs/apis/kb-batch.md | head -180; vecura help http; python - <<'PY'\nimport requests\nu='https://rest.uniprot.org/unisave/Q9UPP1'\nfor f in ['txt','flat']:\n try:\n  r=requests.get(u,params={'format':f,'versions':'192'},timeout=20);print(r.url,r.status_code, r.text[:500]);\n except Exception as e:print(e)\nPY",
+   "returncode": 0,
+   "output_chars": 6184,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 65.5,
+   "tool": "bash",
+   "intent": "I’ll verify the shortlist against the Swiss-Prot entry versions in force on November 27, 2024, the final UniProt release that year.",
+   "command": "cat > archive.py <<'PY'\nimport re, datetime, json, os, pandas as pd\nfrom vecura import http\nfrom pathlib import Path\nfrom Bio import SwissProt\nfrom io import StringIO\nfolder=Path('arch');folder.mkdir(exist_ok=True)\nids=set(pd.read_csv('gofilt.tsv',sep='\\t').Entry) |set(pd.read_csv('enz.tsv',sep='\\t').Entry); ids=sorted(ids)\nversions={}\nneeds=[i for i in ids if not (folder/(i+'.json')).exists()]; base='https://rest.uniprot.org/unisave/'\nfor i,d in zip(needs,http.get_many([base+i+'?format=json' for i in needs],workers=6)):\n if 'results' in d: (folder/(i+'.json')).write_text(json.dumps(d))\n else: print(i,str(d)[:400])\nfor i in ids:\n if not (folder/(i+'.json')).exists(): continue\n for s in json.loads((folder/(i+'.json')).read_text())['results']:\n  if s['database']=='Swiss-Prot' and s['firstRelease'][:7]<='2024_06'<=s['lastRelease'][:7] and s['firstRelease'][:4]>='2010': versions[i]=s['entryVersion'];break\nneeds=[i for i in versions if not (folder/(i+'.txt')).exists()]\nfor i,d in zip(needs,http.get_many([base+i+'?format=txt&versions='+str(versions[i]) for i in needs],workers=6)):\n if isinstance(d,str) and d.startswith('ID'): (folder/(i+'.txt')).write_text(d)\n else:print(i,str(d)[:400])\nqs=set(pd.read_csv('gofilt.tsv',sep='\\t').Entry)\nres=[]\nfor i in ids:\n if not (folder/(i+'.txt')).exists():continue\n txt=(folder/(i+'.txt')).read_text(); rec=SwissProt.read(StringIO(txt)); dis=' '.join(c for c in rec.comments if c.startswith('DISEASE'));exact='DR   GO; GO:0010468;' in txt; gene=rec.entry_name.split('_')[0];\n res.append([gene,i,i in qs,exact,'demethylases' in txt.lower(),len(rec.sequence),versions[i],dis[:1500]])\nres=pd.DataFrame(res,columns=['gene','accession','query','exactGO','text','aa','version','disease']);res.to_csv('2024.tsv',sep='\\t',index=False);print(res.iloc[:,:7].to_string(index=False)); print(res[res.exactGO][['gene','disease']].to_string(index=False,max_colwidth=450))\nPY\npython archive.py",
+   "returncode": 0,
+   "output_chars": 6584,
+   "output_preview": " gene  accession  query  exactGO  text   aa  version\nKDM4F A0A1W2PPD8  False     True False  638       33\nKDM4E     B2RXH2  False     True False  506      106\n  UTY     O14607  False     True False 1347      200\nKDM6B     O15054   True     True  True 1643      183\nKDM6A     O15550   True     True  True 1401      216\n HAIR     O43593  False    False False 1189      192\nKDM1A     O60341  False    False False  852      230\n PHF2     O75151   True    False  True 1096      179\nKDM4A     O75164   True     True  True 1064      210\nKDM4B     O94953   True     True  True 1096      196\nKDM5A     P29375 "
+  },
+  {
+   "step": 6,
+   "t_s": 94.8,
+   "tool": "bash",
+   "intent": "I’ll check the published variant evidence for KDM4B and for shorter GO-matched enzymes, so the minimum doesn’t rely on sequence length alone.",
+   "command": "cat /vecura/docs/apis/kb-pubmed.md | head -85; vecura help lit; grep -n -Ei 'intellectual|619320|regulation of gene expression|genetic variation|germline|developmental disorder|demethylases' arch/O94953.txt | head -60; grep -n -Ei 'intellectual|neurodevelopment|developmental disorder|autism|schizophrenia' arch/{O75164,Q6B0I6,Q9H3R0}.txt | head -60",
+   "returncode": 0,
+   "output_chars": 3526,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 7,
+   "t_s": 105.2,
+   "tool": "bash",
+   "intent": "I’ll confirm the human genetics study cited in the KDM4B entry and check whether the shorter candidates have comparable evidence by 2024.",
+   "command": "sed -n '112,144p;195,211p' arch/O94953.txt; python - <<'PY'\nfrom vecura import lit\nfor q in ['KDM4B AND (developmental OR intellectual) AND (variants OR mutations) AND 1900:2024[dp]','(KDM4A OR KDM4C OR KDM4D) AND (\"intellectual disability\" OR \"developmental delay\" OR neurodevelopmental) AND 1900:2024[dp]']:\n r=lit.search(q,size=20);print(str(r)[:9500]);\nPY",
+   "returncode": 0,
+   "output_chars": 8660,
+   "output_preview": "RP   ACETYLATION [LARGE SCALE ANALYSIS] AT LYS-602, AND IDENTIFICATION BY MASS\nRP   SPECTROMETRY [LARGE SCALE ANALYSIS].\nRX   PubMed=19608861; DOI=10.1126/science.1175371;\nRA   Choudhary C., Kumar C., Gnad F., Nielsen M.L., Rehman M., Walther T.C.,\nRA   Olsen J.V., Mann M.;\nRT   \"Lysine acetylation targets protein complexes and co-regulates major\nRT   cellular functions.\";\nRL   Science 325:834-840(2009).\nRN   [11]\nRP   PHOSPHORYLATION [LARGE SCALE ANALYSIS] AT SER-566 AND THR-1065, AND\nRP   IDENTIFICATION BY MASS SPECTROMETRY [LARGE SCALE ANALYSIS].\nRC   TISSUE=Cervix carcinoma, and Erythroleu"
+  },
+  {
+   "step": 8,
+   "t_s": 125.7,
+   "tool": "bash",
+   "intent": "I’ll sort the proteins that pass both filters by canonical length and verify the shortest sequence against its archived entry header.",
+   "command": "python - <<'PY'\nimport pandas as pd\nfrom pathlib import Path\nfrom Bio import SwissProt\nx=pd.read_csv('2024.tsv',sep='\\t');f=x[x['query'] & x['text'] & x.exactGO & x.disease.str.contains('intellectual disability',case=False,na=False)].sort_values('aa');print(f[['gene','accession','aa','version']].to_string(index=False));w=f.iloc[0];p=Path('arch',w.accession+'.txt'); print(p.read_text().splitlines()[0]);print([l for l in p.read_text().splitlines() if l.startswith('DR   GO; GO:0010468;')]); print('verified length:',len(SwissProt.read(str(p)).sequence))\nPY",
+   "returncode": 0,
+   "output_chars": 271,
+   "output_preview": " gene accession   aa  version\nKDM4B    O94953 1096      196\nKDM6A    O15550 1401      216\nKDM6B    O15054 1643      183\nID   KDM4B_HUMAN             Reviewed;        1096 AA.\n['DR   GO; GO:0010468; P:regulation of gene expression; IBA:GO_Central.']\nverified length: 1096\n"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "**1,096 amino acids** — the canonical length of human **KDM4B** (UniProt **O94953**), the shortest protein meeting both filters. Its reviewed Swiss-Prot entry in release 2024_06 explicitly lists **“regulation of gene expression” (GO:0010468)** and identifies *KDM4B* variants as causing **autosomal dominant intellectual developmental disorder 65**. [1](https://rest.uniprot.org/unisave/O94953?format=txt&versions=196)\n\n## References\n1. UniProtKB/Swiss-Prot — KDM4B_HUMAN, archived entry version 196, release 2024_06 — https://rest.uniprot.org/unisave/O94953?format=txt&versions=196",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

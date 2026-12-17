@@ -1,0 +1,44 @@
+{
+ "task": "DD31",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c60e",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited ligand and how it coordinates zinc in 7KYF.",
+   "command": "cat /vecura/docs/apis/kb-ligand-charge.md; python - <<'PY'\nimport requests\nu='https://files.rcsb.org/download/7KYF.cif'\nr=requests.get(u);r.raise_for_status();open('7kyf.cif','wb').write(r.content)\nimport gemmi\nb=gemmi.cif.read('7kyf.cif').sole_block();print('title',b.find_value('_struct.title'));print('pH',list(b.find_values('_exptl_crystal_grow.pH')));print('chem comps',list(b.find_values('_chem_comp.id')));print('primary', [list(r) for r in b.find('_citation.',['id','title','pdbx_database_id_PubMed','pdbx_database_id_DOI'])]); print('conn', [list(r) for r in b.find('_struct_conn.',['conn_type_id','ptnr1_label_comp_id','ptnr1_label_atom_id','ptnr2_label_comp_id','ptnr2_label_atom_id','pdbx_dist_value'])][:100]);\nPY",
+   "returncode": 0,
+   "output_chars": 672,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\ntitle 'Botulism Neurooxin Light Chain A app form'\npH ['?']\nchem comps ['ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH', 'ILE', 'LEU', 'LYS', 'MET', 'PHE', 'PRO', 'SER', 'THR', 'TRP', 'TYR', 'VAL', 'XC1', 'ZN']\nprimary [['primary', \"'Discovery of Dipeptides as Potent Botulinum Neurotoxin A Light-Chain Inhibitors.'\", '33603978', '10.1021/acsmedchemlett.0c00674']]\nconn [['metalc', 'HIS', 'NE2', 'ZN', 'ZN', '2.041'], ['metalc', 'GLU', 'OE1', 'ZN', 'ZN', '2.425'], ['metalc', 'GLU', 'OE2', 'ZN', 'ZN', '2.418'], ['metalc', 'ZN', 'ZN', 'XC1', 'O02', '2.054'], ['metalc', 'ZN', 'ZN'"
+  },
+  {
+   "step": 2,
+   "t_s": 11.4,
+   "tool": "bash",
+   "intent": "I’ll compare the ligand’s ionizable groups with the atoms and charges modeled in the crystal.','",
+   "command": "python - <<'PY'\nfrom vecura import struct\nprint(struct.ligand_charge('7KYF',ccd='XC1'))\nPY\npython - <<'PY'\nimport requests,gemmi\nb=gemmi.cif.read('7kyf.cif').sole_block(); print(b.get_mmcif_category('_exptl_crystal_grow.'))\nc=b.get_mmcif_category('_atom_site.'); rows=[dict(zip(c,r)) for r in zip(*c.values())];print([[r[k] for k in ['label_atom_id','type_symbol','Cartn_x','Cartn_y','Cartn_z','pdbx_formal_charge','occupancy']] for r in rows if r['label_comp_id']=='XC1']);r=requests.get('https://files.rcsb.org/ligands/download/XC1.cif');r.raise_for_status();open('xc1.cif','wb').write(r.content);b=gemmi.cif.read('xc1.cif').sole_block();print(b.get_mmcif_category('_chem_comp.'));print([list(r) for r in b.find('_pdbx_chem_comp_descriptor.',['type','program','descriptor'])]); print([list(r) for r in b.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order'])]);\nPY\ncat /vecura/docs/apis/kb-fulltext.md | head -90",
+   "returncode": 0,
+   "output_chars": 5122,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n{'pdb_id': '7KYF', 'ligand': 'XC1', 'chain': 'C', 'seq': 502, 'heavy_atoms': 28, 'formal_charge': 0, 'charged_atoms': {}, 'formal_charge_source': \"_atom_site.pdbx_formal_charge, this entry's own per-atom values\"}\n{'apparatus': [None], 'atmosphere': [None], 'crystal_id': ['1'], 'details': [None], 'method': ['VAPOR DIFFUSION, HANGING DROP'], 'method_ref': [None], 'pH': [None], 'pressure': [None], 'pressure_esd': [None], 'seeding': [None], 'seeding_ref': [None], 'temp': ['298'], 'temp_details': [None], 'temp_esd': [None], 'time': [None], 'pdbx_details': ['50mM sodium cacodylate pH 7.0, 200mM ammo"
+  },
+  {
+   "step": 3,
+   "t_s": 21.3,
+   "tool": "bash",
+   "intent": "I’ll check the zinc-bound hydroxamate state separately from the free ligand at the reported pH.",
+   "command": "python - <<'PY'\nfrom dimorphite_dl import protonate_smiles\nfrom rdkit import Chem\nimport gemmi\nb=gemmi.cif.read('7kyf.cif').sole_block();st=gemmi.make_structure_from_block(b);res=next(r for c in st[0] for r in c if r.name=='XC1');sel={a.name:a for a in res};\nfor a,k in [('C04','O02'),('C04','N02'),('N02','O03')]: print(a,k,sel[a].pos.dist(sel[k].pos))\nfor k in ['O03','N02','O02','N03']:\n print(k, sorted([(round(sel[k].pos.dist(a.pos),2),r.name,a.name) for c in st[0] for r in c if r.name!='XC1' for a in r if a.element.name in ('Zn','O','N') and sel[k].pos.dist(a.pos)<3.55]))\ns='CCC[C@@H](C(=O)NO)NC(=O)[C@H]([C@@H](C)CC)NS(=O)(=O)c1cc(cc(c1)Cl)Cl';print('free in solution',protonate_smiles(s,ph_min=7,ph_max=7,precision=0));print('chelating hydroxamate bound ion',Chem.GetFormalCharge(Chem.MolFromSmiles(s.replace('C(=O)NO','C(=O)N[O-]'))))\nPY",
+   "returncode": 0,
+   "output_chars": 483,
+   "output_preview": "C04 O02 1.1815807208989129\nC04 N02 1.438208260301684\nN02 O03 1.5179229229443767\nO03 [(1.77, 'ZN', 'ZN'), (2.75, 'GLU', 'OE2'), (2.95, 'HIS', 'NE2')]\nN02 [(2.53, 'ZN', 'ZN'), (3.44, 'GLU', 'OE2'), (3.44, 'GLU', 'OE2'), (3.53, 'GLU', 'OE1')]\nO02 [(2.05, 'ZN', 'ZN'), (2.44, 'HIS', 'NE2'), (2.45, 'GLU', 'OE1'), (2.95, 'GLU', 'OE2'), (3.4, 'TYR', 'OH')]\nN03 []\nfree in solution ['CCC[C@H](NC(=O)[C@@H](NS(=O)(=O)c1cc(Cl)cc(Cl)c1)[C@@H](C)CC)C(=O)NO']\nchelating hydroxamate bound ion -1\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "-1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

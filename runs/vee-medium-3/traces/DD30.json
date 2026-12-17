@@ -1,0 +1,147 @@
+{
+ "task": "DD30",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c60b",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look for the study that measured fatty-acid mole percentages in isolated mouse sciatic-nerve myelin.",
+   "command": "vecura platform.info routing >/dev/null; vecura lit.search --query 'mouse sciatic nerve myelin fatty acid composition desaturase AND (1900:2011[dp])'",
+   "returncode": 0,
+   "output_chars": 555,
+   "output_preview": "{\n \"query\": \"mouse sciatic nerve myelin fatty acid composition desaturase AND (1900:2011[dp])\",\n \"papers\": [],\n \"source\": \"https://pubmed.ncbi.nlm.nih.gov\",\n \"no_hits\": \"0 hits — these indexes AND every term, so a question-shaped query usually matches nothing. Retry with 2-3 keywords (not a sentence, no author names or model strains) before concluding the work does not exist. If you do fall back to a raw HTTP call, note that its result carries no `source` and no citation hint: build each record's own url yourself so the answer can still cite it.\"\n}\n"
+  },
+  {
+   "step": 2,
+   "t_s": 7.7,
+   "tool": "bash",
+   "intent": "I’ll broaden the search to peripheral-myelin lipid studies that may report the control measurements in a table.",
+   "command": "vecura web.search --query '\"myelin\" \"sciatic\" mouse fatty acid composition oleic stearic myelin membranes sciatic nerve myelin fatty acids 2010 2008 2005 mole percentage' ; vecura lit.search --query 'sciatic nerve myelin lipid composition AND mice AND (1900:2011[dp])' >papers; grep 'title' papers",
+   "returncode": 0,
+   "output_chars": 8795,
+   "output_preview": "{\n \"query\": \"\\\"myelin\\\" \\\"sciatic\\\" mouse fatty acid composition oleic stearic myelin membranes sciatic nerve myelin fatty acids 2010 2008 2005 mole percentage\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"Microsoft Word - Ms-Chrast et al _JLR2010009761_rererevised.doc\",\n   \"url\": \"https://pure.mpg.de/rest/items/item_2187269/component/file_2187268/content\",\n   \"snippet\": \"Lubozynski, and P. J. Dyck. 1980. Changes in fatty acid composition of peripheral nerve myelin in essential fatty acid deficiency. Arch Biochem Biophys 204 : 175-180. 156. Bourre, J. M., A. Youyou, G. D"
+  },
+  {
+   "step": 3,
+   "t_s": 19.2,
+   "tool": "bash",
+   "intent": "I’ll inspect Figure 2 and check which dated expression and interaction datasets are available.",
+   "command": "curl -Ls https://pure.mpg.de/rest/items/item_2187269/component/file_2187268/content -o art.pdf; pdftotext -layout art.pdf art.txt; tail -150 art.txt | head -100; pdfinfo art.pdf |grep Pages; ls /vecura/docs/apis/*{string,gtex,targets}*; cat /srv/shared/MANIFEST.tsv |head -60; curl -Ls https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/ > releases; tail -30 releases",
+   "returncode": 0,
+   "output_chars": 9757,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 4,
+   "t_s": 26.1,
+   "tool": "bash",
+   "intent": "I’ll check the figure’s axis and bar lengths, and locate the GTEx and STRING records needed for the human comparison.",
+   "command": "grep -B8 -A25 '16:0$' art.txt|tail -70; cat /vecura/docs/apis/kb-{gtex,stringdb,opentargets}.md |head -180; grep -in 'stearoyl\\|18:1\\|acyl-CoA desaturase' art.txt |head -30; curl -Ls https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/ |grep -o 'href=\"[^\"]*\"'|head -100; vecura web.search --query 'STRING database v12.5 release date v12.0 2025 2026 protein networks' |grep snippet|cut -c1-600",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 35.8,
+   "tool": "bash",
+   "intent": "I’ll extract the plotted values, check the reaction literature, and obtain the versioned GTEx gene identifiers.",
+   "command": "python - <<'PY'\nimport fitz\np=fitz.open('art.pdf'); i=next(i for i,x in enumerate(p) if '14:0' in x.get_text() and '30:1' in x.get_text());pg=p[i]; print(i,pg.rect,pg.rotation,len(pg.get_drawings()));print(pg.get_text('words')[:50]); print([(d['type'],d['rect'],d['fill']) for d in pg.get_drawings()[:16]]);pg.get_pixmap(matrix=fitz.Matrix(2,2)).save('plot.png')\nPY\nfor s in SCD SCD5; do curl -sLG https://gtexportal.org/api/v2/reference/gene --data-urlencode geneId=$s --data-urlencode gencodeVersion=v39 --data-urlencode genomeBuild=GRCh38 |head -c 2500; echo; done; vecura lit.search --query 'human stearoyl coenzyme A desaturase SCD5 oleate AND (1900:2011[dp])' |head -c 4000; curl -Ls https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_indirect/ |grep parquet|head -3",
+   "returncode": 0,
+   "output_chars": 8459,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.\n  warnings.warn(\n35 Rect(0.0, 0.0, 720.2999877929688, 540.2999877929688) 90 181\n[(24.651901245117188, 61.94670104980469, 42.53022003173828, 107.25048828125, 'Figure', 0, 0, 0), (24.651901245117188, 48.61674499511719, 42.53022003173828, 57.52386474609375, '2', 0, 0, 1), (377.5291748046875, 621.9732055664062, 389.24505615234375, 627.810546875, '0', 1, 0, 0), (343.74627685546875, 621.9732055664062, 355.462158203125, 627.810546875, '5"
+  },
+  {
+   "step": 6,
+   "t_s": 48.7,
+   "tool": "bash",
+   "intent": "I’ll retrieve the tissue medians and check the primary studies on peripheral-nerve desaturation and the second human desaturase.",
+   "command": "cat > g.py <<'PY'\nimport requests as r\nbase='https://gtexportal.org/api/v2/'\nfor gene in ['SCD','SCD5']:\n d=r.get(base+'reference/gene',params={'geneId':gene,'gencodeVersion':'v39','genomeBuild':'GRCh38/hg38'}).json();print(str(d)[:750]); id=d['data'][0]['gencodeId'];d=r.get(base+'expression/medianGeneExpression',params={'gencodeId':id,'datasetId':'gtex_v10','itemsPerPage':250}).json();print([(i['tissueSiteDetailId'],i['median']) for i in d.get('data',[]) if any(s in i['tissueSiteDetailId'] for s in ['Cerebell','ganglia'])]);print(str(d)[:400]);\nPY\npython g.py; vecura lit.search --query 'stearoyl desaturase second human brain AND (1900:2011[dp])' | head -c 3500; vecura lit.search --query '9751207[pmid]'|head -c 2800; for set in association_overall_indirect association_by_datatype_indirect association_overall_direct association_by_datatype_direct;do echo $set;curl -Ls https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/$set/|grep -c parquet; done; vecura help data |head -80",
+   "returncode": 0,
+   "output_chars": 4923,
+   "output_preview": "[platform tool help omitted: data]\n{'data': [{'chromosome': 'chr10', 'dataSource': 'HAVANA', 'description': 'stearoyl-CoA desaturase [Source:HGNC Symbol;Acc:HGNC:10571]', 'end': 100364826, 'entrezGeneId': 6319, 'gencodeId': 'ENSG00000099194.6', 'gencodeVersion': 'v39', 'geneStatus': '', 'geneSymbol': 'SCD', 'geneSymbolUpper': 'SCD', 'geneType': 'protein coding', 'genomeBuild': 'GRCh38/hg38', 'start': 100347233, 'strand': '+', 'tss': 100347233}], 'paging_info': {'numberOfPages': 1, 'page': 0, 'maxItemsPerPage': 250, 'totalNumberOfItems': 1}}\n[('Brain_Caudate_basal_ganglia', 165.213), ('Brain_Cerebellar_Hemisphere', 117.445), ('B"
+  },
+  {
+   "step": 7,
+   "t_s": 65.1,
+   "tool": "bash",
+   "intent": "I’ll filter every edge in SCD5’s ten-neighbor human STRING network and check how to retrieve the April-cutoff disease scores.",
+   "command": "curl -Ls 'https://version-12-0.string-db.org/api/json/network?identifiers=SCD5&species=9606&add_nodes=10&required_score=400' -o edges; head -c 350 edges; python - <<'PY'\nimport json\nx=json.load(open('edges'));print(len(x));print(sorted(set(e[k] for k in ['preferredName_A','preferredName_B'] for e in x))); print([(e['preferredName_A'],e['preferredName_B'],e['score'],e['ascore']) for e in x if e['score']>=.99 and e['ascore']>0]);print([e for e in x if 'SCD5' in str(e)][:1]);print('figure', [round(i*35/(383.55-146.53),1) for i in [102,225.72]] )\nPY\ncat /vecura/docs/apis/kb-opentargets.md; vecura data.catalog > dc;grep -inE 'target|26.03' dc|tail -25; curl -Ls https://pubmed.ncbi.nlm.nih.gov/9751207/|grep 'name=\"description\"' |cut -c1-1800; vecura lit.search --query 'Another human stearoyl-CoA desaturase'|head -c 2000; ls /vecura/docs/apis |grep -E 'clickhouse|bigquery|open'",
+   "returncode": 0,
+   "output_chars": 4645,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 8,
+   "t_s": 79.5,
+   "tool": "bash",
+   "intent": "I’ll verify the three network candidates against the archived Open Targets release and check the human protein identifiers.",
+   "command": "vecura web.search --query 'Open Targets Platform March 2026 26.03 archive GraphQL API march2026.archive.opentargets.org' |grep -E 'url|snippet'|cut -c1-800; curl -sLG 'https://rest.uniprot.org/uniprotkb/search' --data-urlencode 'query=organism_id:9606 AND reviewed:true AND (gene_exact:HACD2 OR gene_exact:HSD17B12 OR gene_exact:TECR OR gene_exact:SCD OR gene_exact:SCD5)' --data-urlencode 'fields=accession,gene_primary,xref_ensembl' --data-urlencode 'format=tsv' > genes; cat genes|cut -c1-550; for a in march2026.archive.opentargets.org api.march2026.archive.opentargets.org platform-api.opentargets.io;do curl -Lsm8 -w \"$a %{http_code}\\n\" -o /dev/null https://$a/api/v4/graphql;done; python - <<'PY'\nimport requests as r\nu='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_overall_direct/';from bs4 import BeautifulSoup\nf=next(a['href'] for a in BeautifulSoup(r.get(u).content,'html.parser').select('a[href]') if a['href'].endswith('parquet'));x=r.get(u+f);open('sample.pq','wb').write(x.content);import pyarrow.parquet as pq\np=pq.ParquetFile('sample.pq');print(p.schema,p.metadata.num_row_groups);print(p.metadata.row_group(0).column(0).statistics)\nPY",
+   "returncode": 0,
+   "output_chars": 6089,
+   "output_preview": "   \"url\": \"https://platform-docs.opentargets.org/data-access/graphql-api\",\n   \"snippet\": \"# GraphQL API The Open Targets Platform GraphQL — available at [api.platform.opentargets.org](api.platform.opentargets.org/api/v4/graphql/schema) — is our new API that allows for language-agnostic access to our data, along with other key benefits: 1. You can construct a query that returns only the fields that you need 2. You can build graphical queries that traverse a data graph through resolvable entities and this reduces the need for multiple queries 3. You can access the [GraphQL API playground](api.pl"
+  },
+  {
+   "step": 9,
+   "t_s": 105.1,
+   "tool": "bash",
+   "intent": "I’ll check the archived disease and gene identifiers and select just the association columns needed for those three proteins.",
+   "command": "python - <<'PY'\nimport requests as r\nu='https://rest.ensembl.org/lookup/symbol/homo_sapiens';resp=r.post(u,json={'symbols':['HACD2','HSD17B12','TECR']},headers={'Accept':'application/json'});print(resp.status_code,resp.text[:4000]);\nPY\ncat dc|head -c 1200;python - <<'PY'\nimport pyarrow.parquet as pq\np=pq.ParquetFile('sample.pq');print(p.read(columns=['diseaseId','targetId','associationScore']).slice(0,10));print([(p.metadata.row_group(0).column(i).path_in_schema,p.metadata.row_group(0).column(i).total_compressed_size) for i in range(p.metadata.row_group(0).num_columns)])\nPY\ncurl -Ls 'https://api.platform.opentargets.org/api/v4/graphql?query=%7Bdisease(efoId%3A%22MONDO_0004975%22)%7Bid%20name%7D%7D'|head -c 300; vecura web.search --query 'Open Targets Alzheimer disease MONDO_0004975 HACD2 HSD17B12 TECR ENSG gene ID'|grep snippet|cut -c1-750; vecura lit.search --query '\"Identification of a novel human stearoyl-CoA desaturase\"'|head -c 1600",
+   "returncode": 0,
+   "output_chars": 9606,
+   "output_preview": "200 {\"TECR\":{\"object_type\":\"Gene\",\"species\":\"homo_sapiens\",\"source\":\"ensembl_havana\",\"logic_name\":\"ensembl_havana_gene_homo_sapiens\",\"strand\":1,\"canonical_transcript\":\"ENST00000215567.10\",\"description\":\"trans-2,3-enoyl-CoA reductase [Source:HGNC Symbol;Acc:HGNC:4551]\",\"id\":\"ENSG00000099797\",\"display_name\":\"TECR\",\"assembly_name\":\"GRCh38\",\"end\":14565988,\"start\":14517085,\"seq_region_name\":\"19\",\"biotype\":\"protein_coding\",\"version\":17,\"db_type\":\"core\"},\"HACD2\":{\"seq_region_name\":\"3\",\"biotype\":\"protein_coding\",\"db_type\":\"core\",\"version\":12,\"assembly_name\":\"GRCh38\",\"end\":123585193,\"start\":123490820,\""
+  },
+  {
+   "step": 10,
+   "t_s": 119.4,
+   "tool": "bash",
+   "intent": "I’ll identify which archive partition contains Alzheimer disease so the scores come from the March 2026 release itself.",
+   "command": "python - <<'PY'\nimport importlib.util as i; print(i.find_spec('mmh3'));from sklearn.utils import murmurhash3_32 as h\nimport pyarrow.parquet as pq\nx=pq.read_table('sample.pq',columns=['diseaseId','targetId']).to_pandas();print(x.diseaseId.nunique());print(x.groupby('diseaseId').size().sort_values().tail(15));print([(s,h(s,42)%200,h(s,42)%43) for s in x.diseaseId.unique()[:20]]);print(x.query(\"diseaseId=='MONDO_0004975'\"))\nPY\nvecura web.search --query 'Open Targets Platform March 2026 archive 26.03 \"platform.opentargets.org\" 26.03 archive API prefix'|grep -Ei 'archive|url'|cut -c1-500|head -14; curl -Ls https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_by_datasource_direct/ |grep -c parquet; curl -Ls https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/evidence_crispr_screen/|grep parquet|head -3; vecura lit.search --query 'stearoyl desaturase Wang Tang 2005 AND (1900:2011[dp])'|head -c 1600",
+   "returncode": 0,
+   "output_chars": 4056,
+   "output_preview": "None\n11693\ndiseaseId\nEFO_0000519      231\nEFO_0000756      232\nEFO_0000400      240\nEFO_0003060      245\nEFO_0005772      247\nMONDO_0008903    250\nEFO_1001951      263\nOBA_VT0001253    266\nMONDO_0005575    275\nEFO_0000182      278\nMONDO_0004975    309\nEFO_0000544      325\nMONDO_0007254    366\nMONDO_0004992    417\nEFO_0000616      440\ndtype: int64\n[('DOID_0050890', 36, 15), ('DOID_10113', 68, 1), ('DOID_10718', 3, 18), ('DOID_13406', 117, 35), ('DOID_1947', 33, 5), ('DOID_7551', 25, 10), ('EFO_0000094', 5, 0), ('EFO_0000095', 49, 38), ('EFO_0000096', 89, 20), ('EFO_0000174', 107, 2), ('EFO_0000"
+  },
+  {
+   "step": 11,
+   "t_s": 134.7,
+   "tool": "bash",
+   "intent": "I’ll extract the Alzheimer rows from the archived overall and per-source association tables, keeping the CRISPR Screens score separate.",
+   "command": "cat > scores.py <<'PY'\nimport concurrent.futures as cf,requests as r,re,sys,pyarrow as pa,pyarrow.parquet as pq,pyarrow.compute as pc\nbase='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/'\nids=pa.array(['ENSG00000099797','ENSG00000149084','ENSG00000206527']);d='MONDO_0004975'\ndef urls(s):\n b=base+s+'/';return [b+n for n in re.findall('href=\"([^\"/]+\\\\.parquet)\"',r.get(b).text)]\ndef f(u):\n try:\n  a=r.get(u,timeout=80);a.raise_for_status();t=pq.read_table(pa.BufferReader(a.content),columns=['targetId','diseaseId','aggregationValue','associationScore']);t=t.filter(pc.and_(pc.equal(t['diseaseId'],d),pc.is_in(t['targetId'],value_set=ids)));return [(u.split('/')[-2],i) for i in t.to_pylist()]\n except Exception as e:return [('error',u,str(e))]\nif __name__=='__main__':\n for s in sys.argv[1:]:\n  with cf.ThreadPoolExecutor(8) as ex:\n   for rows in ex.map(f,urls(s)):\n    for row in rows:print(row,flush=True)\n  print('finished',s,flush=True)\nPY\nOPENBLAS_NUM_THREADS=1 python scores.py association_overall_direct association_by_datasource_direct > direct.log & P=$!; vecura lit.search --query '\"Identification of a human brain-specific mammalian stearoyl-CoA desaturase\"'|head -c 1200; python - <<'PY'\nimport requests as r\nj=r.get('https://rest.uniprot.org/uniprotkb/Q86SK9.json').json(); print([(x['citation']['title'],x['citation'].get('citationCrossReferences')) for x in j['references'] if 'desaturase' in x['citation'].get('title','').lower()][:4]);print(r.get('https://www.ebi.ac.uk/europepmc/webservices/rest/search',params={'query':'EXT_ID:9751207','format':'json','resultType':'core'}).json()['resultList']['result'][0]['abstractText'])\nPY\nwait $P;cat direct.log|head -40",
+   "args": {
+    "}": null
+   },
+   "returncode": 0,
+   "output_chars": 3387,
+   "output_preview": "{\n \"query\": \"Identification of a human brain-specific mammalian stearoyl-CoA desaturase\",\n \"papers\": [],\n \"source\": \"https://pubmed.ncbi.nlm.nih.gov\",\n \"no_hits\": \"0 hits — these indexes AND every term, so a question-shaped query usually matches nothing. Retry with 2-3 keywords (not a sentence, no author names or model strains) before concluding the work does not exist. If you do fall back to a raw HTTP call, note that its result carries no `source` and no citation hint: build each record's own url yourself so the answer can still cite it.\"\n}\n[('Characterization of HSCD5, a novel human stearoy"
+  },
+  {
+   "step": 12,
+   "t_s": 304.7,
+   "tool": "bash",
+   "intent": "I’ll check whether including evidence propagated from Alzheimer subtypes changes which proteins pass the disease-score threshold.",
+   "command": "python - <<'PY'\nfrom scores import *\nu=urls('association_overall_indirect')[0]; a=r.get(u,headers={'Range':'bytes=0-15'});print(a.status_code,len(a.content),a.headers.get('Content-Range'));print(r.get('https://version-12-0.string-db.org/api/json/network',params={'identifiers':'SCD5','species':9606}).status_code)\nPY\npython - <<'PY'\nimport pyarrow.parquet as pq\nfrom sklearn.utils import murmurhash3_32 as h\nx=pq.read_table('sample.pq',columns=['targetId','diseaseId']).slice(0,1500).to_pylist()\nfor mode in ['dt','td']:\n def hh(r):\n  a,b=list(r.values())[::1 if mode=='td' else -1];return h(b,h(a,42,positive=True))\n for mod in [43,200,1000]:\n  from collections import Counter\n  print(mode,mod,Counter(hh(r)%mod for r in x).most_common(6))\nPY\npython - <<'PY'\nimport requests as r\nj=r.get('https://www.ebi.ac.uk/europepmc/webservices/rest/search',params={'query':'EXT_ID:15907797','format':'json','resultType':'core'}).json()['resultList']['result'][0];print(j['title'],j['abstractText']);\nPY",
+   "returncode": 0,
+   "output_chars": 1597,
+   "output_preview": "200 15506416 None\n200\ndt 43 [(38, 49), (25, 47), (40, 46), (34, 43), (36, 42), (20, 42)]\ndt 200 [(76, 19), (59, 15), (140, 14), (130, 14), (54, 14), (73, 13)]\ndt 1000 [(152, 6), (76, 6), (659, 6), (936, 5), (760, 5), (130, 5)]\ntd 43 [(4, 48), (7, 47), (37, 45), (3, 44), (0, 41), (41, 41)]\ntd 200 [(155, 16), (41, 15), (151, 15), (153, 14), (29, 13), (192, 13)]\ntd 1000 [(624, 6), (355, 6), (834, 5), (755, 5), (720, 5), (388, 5)]\nCharacterization of HSCD5, a novel human stearoyl-CoA desaturase unique to primates. Stearoyl-CoA desaturase (SCD) is an integral membrane protein of the endoplasmic ret"
+  },
+  {
+   "step": 13,
+   "t_s": 324.1,
+   "tool": "bash",
+   "intent": "I’ll verify the default STRING display against the explicit ten-neighbor query and finish checking the propagated scores.",
+   "command": "OPENBLAS_NUM_THREADS=1 python scores.py association_overall_indirect > indirect.log & P=$!; python - <<'PY'\nimport requests as r,json\nu='https://version-12-0.string-db.org/api/json/network?identifiers=SCD5&species=9606';d=r.get(u).json();print('default',len(d), [(i['preferredName_A'],i['preferredName_B'],i['score'],i['ascore']) for i in d if i['score']>=.99]);print('explicit',[(i['preferredName_A'],i['preferredName_B'],i['score'],i['ascore']) for i in json.load(open('edges')) if i['score']>=.99]);\nPY\nwait $P; head -15 indirect.log",
+   "returncode": 0,
+   "output_chars": 754,
+   "output_preview": "default 40 [('TECR', 'HSD17B12', 0.995, 0.108), ('TECR', 'HACD2', 0.996, 0.219), ('ITIH4', 'SCD5', 0.997, 0)]\nexplicit [('TECR', 'HSD17B12', 0.995, 0.108), ('TECR', 'HACD2', 0.996, 0.219), ('ITIH4', 'SCD5', 0.997, 0)]\n('association_overall_indirect', {'targetId': 'ENSG00000206527', 'diseaseId': 'MONDO_0004975', 'aggregationValue': 'None', 'associationScore': 0.0018501244800266394})\n('association_overall_indirect', {'targetId': 'ENSG00000149084', 'diseaseId': 'MONDO_0004975', 'aggregationValue': 'None', 'associationScore': 0.46855661193199705})\n('association_overall_indirect', {'targetId': 'ENS"
+  }
+ ],
+ "n_steps": 13,
+ "final_answer": "**Literature:** *Lipid metabolism in myelinating glial cells: lessons from human inherited disorders and mouse models* (Chrast et al., 2011). Figure 2 reports the requested measurement in isolated mouse sciatic-nerve myelin: **stearic acid (18:0)** was the most abundant saturated fatty acid, at about **15 mol%**, and **18:1** was the most abundant fatty acid overall, at about **33 mol%**. These are readings from the plotted bars, not tabulated values. [1](https://pmc.ncbi.nlm.nih.gov/articles/PMC3035679/)\n\n### From stearate to oleate\n\nThe first and only chain-modifying step is **cis-$\\Delta^9$ desaturation of stearoyl-CoA to oleoyl-CoA**, catalyzed by **stearoyl-CoA desaturase**. No elongation is needed: the chain remains 18 carbons long. Figure 2 labels the product class as **18:1**, without resolving the double-bond position. The assignment to oleate is supported by Garbay et al.’s *Regulation of oleoyl-CoA synthesis in the peripheral nervous system: demonstration of a link with myelin synthesis* (1998), which measured stearoyl-CoA desaturase activity in mouse sciatic nerve and identified **Scd2** as the predominant mouse peripheral-nervous-system isoform. [1](https://pmc.ncbi.nlm.nih.gov/articles/PMC3035679/) [2](https://pubmed.ncbi.nlm.nih.gov/9751207/)\n\n### Human isoforms: SCD5 wins in three of five tissues\n\nThe two human enzymes are **SCD** (also called **SCD1**; UniProt **O00767**) and **SCD5** (UniProt **Q86SK9**). They are encoded by separate genes, and both have experimentally demonstrated $\\Delta^9$-desaturase activity. [3](https://pubmed.ncbi.nlm.nih.gov/15907797/)\n\n| Human brain tissue | SCD median TPM | SCD5 median TPM | Higher |\n|---|---:|---:|---|\n| Cerebellar hemisphere | 117.445 | 161.270 | **SCD5** |\n| Caudate (basal ganglia) | 165.213 | 177.284 | **SCD5** |\n| Nucleus accumbens (basal ganglia) | 158.670 | 185.341 | **SCD5** |\n| Putamen (basal ganglia) | 215.688 | 162.540 | **SCD** |\n| Cerebellum | 169.921 | 157.213 | **SCD** |\n\nThus **SCD5** is the “brain-enriched isoform” under the specified majority rule. The cerebellar hemisphere and cerebellum give opposite results and are counted separately, as are the three basal-ganglia regions. Values are GTEx v10 tissue medians. [4](https://gtexportal.org/home/gene/SCD) [5](https://gtexportal.org/home/gene/SCD5)\n\n### SCD5 neighborhood and Alzheimer disease\n\nFor the **29 April 2026** cutoff, I used **STRING v12.0** and **Open Targets Platform 26.03**. The default human SCD5 neighborhood contained 11 displayed proteins and 40 edges. Screening **all** displayed edges, not just edges touching SCD5, yielded two with combined score $\\geq 0.99$ and coexpression $>0$. [6](https://version-12-0.string-db.org/api/json/network?identifiers=SCD5&species=9606) [7](https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/)\n\n| Qualifying STRING edge | Combined score | Coexpression |\n|---|---:|---:|\n| TECR — HSD17B12 | 0.995 | 0.108 |\n| TECR — HACD2 | 0.996 | 0.219 |\n\nThe unique proteins were therefore **TECR, HSD17B12, and HACD2**. The SCD5–ITIH4 edge scored 0.997 but had **zero coexpression**, so neither endpoint qualified through that edge. [6](https://version-12-0.string-db.org/api/json/network?identifiers=SCD5&species=9606)\n\n**Only HSD17B12 passed the Alzheimer disease association threshold** (Open Targets disease ID **MONDO_0004975**). It qualifies as a neighbor connected to **TECR**, not through a qualifying direct edge to SCD5. Its overall score was unchanged when evidence from disease subtypes was included. [7](https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/) [8](https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_by_datasource_direct/)\n\n| Qualifying partner | UniProt | Alzheimer disease association score | CRISPR Screens score |\n|---|---|---:|---:|\n| **HSD17B12** — hydroxysteroid 17-beta dehydrogenase 12 | Q53GQ0 | **0.468557** | **0.760371** |\n\n## References\n1. Chrast et al. *Lipid metabolism in myelinating glial cells: lessons from human inherited disorders and mouse models*, Figure 2 — https://pmc.ncbi.nlm.nih.gov/articles/PMC3035679/\n2. Garbay et al. *Regulation of oleoyl-CoA synthesis in the peripheral nervous system: demonstration of a link with myelin synthesis* — https://pubmed.ncbi.nlm.nih.gov/9751207/\n3. *Characterization of HSCD5, a novel human stearoyl-CoA desaturase unique to primates* — https://pubmed.ncbi.nlm.nih.gov/15907797/\n4. GTEx Portal, SCD gene expression — https://gtexportal.org/home/gene/SCD\n5. GTEx Portal, SCD5 gene expression — https://gtexportal.org/home/gene/SCD5\n6. STRING v12.0, human SCD5 neighborhood with per-edge evidence scores — https://version-12-0.string-db.org/api/json/network?identifiers=SCD5&species=9606\n7. Open Targets Platform 26.03, archived direct and propagated association datasets — https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/\n8. Open Targets Platform 26.03, archived direct association scores by data source — https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/association_by_datasource_direct/",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,84 @@
+{
+ "task": "DD53",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa933c",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited intermediate and its primary citation to identify the inhibitor before the covalent reaction.",
+   "command": "curl -sL https://files.rcsb.org/download/6NR0.cif -o 6.cif; grep -inE 'covale|inhibitor|doi|pubmed|ADP-ribose' 6.cif | head -60; grep -A12 '^_chem_comp.id' 6.cif | cut -c1-180",
+   "returncode": 0,
+   "output_chars": 1786,
+   "output_preview": "13:_database_2.pdbx_DOI \n59:'A Glycoconjugated SIRT2 Inhibitor with Aqueous Solubility Allows Structure-Based Design of SIRT2 Inhibitors.' \n62:_citation.pdbx_database_id_DOI      10.1021/acschembio.9b00384 \n63:_citation.pdbx_database_id_PubMed   31373792 \n1086:;SIRT2(56-356) with covalent intermediate between mechanism-based inhibitor Glucose-TM-1beta and 1'-SH ADP-ribose\n1095:_struct_keywords.text            'inhibitor, intermediate, deacylase, HYDROLASE, hydrolase-hydrolase inhibitor complex' \n1096:_struct_keywords.pdbx_keywords   'hydrolase/hydrolase inhibitor' \n1215:covale1  covale none ? "
+  },
+  {
+   "step": 2,
+   "t_s": 8.4,
+   "tool": "bash",
+   "intent": "I’ll compare the ligand chemistry with the authors’ description of Glucose-TM-1β to verify which bond to restore.",
+   "command": "curl -sL https://files.rcsb.org/ligands/download/KXJ.cif -o x.cif; grep -A18 '^_pdbx_chem_comp_descriptor.comp_id' x.cif; curl -Ls 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:31373792&format=json' | head -c 3000; grep -iE 'KXJ.*non-polymer' 6.cif",
+   "returncode": 0,
+   "output_chars": 2602,
+   "output_preview": "_pdbx_chem_comp_descriptor.comp_id\n_pdbx_chem_comp_descriptor.type\n_pdbx_chem_comp_descriptor.program\n_pdbx_chem_comp_descriptor.program_version\n_pdbx_chem_comp_descriptor.descriptor\nKXJ  SMILES            ACDLabs               12.01  \"C(Nc1ccccc1)(=O)C(CCCCNC(CCCCCCCCCCCCC)=S)NC(=O)CCOCCO\"  \nKXJ  InChI             InChI                 1.03   \"InChI=1S/C31H53N3O4S/c1-2-3-4-5-6-7-8-9-10-11-15-21-30(39)32-23-17-16-20-28(34-29(36)22-25-38-26-24-35)31(37)33-27-18-13-12-14-19-27/h12-14,18-19,28,35H,2-11,15-17,20-26H2,1H3,(H,32,39)(H,33,37)(H,34,36)/t28-/m0/s1\"  \nKXJ  InChIKey          InChI       "
+  },
+  {
+   "step": 3,
+   "t_s": 24.4,
+   "tool": "bash",
+   "intent": "I’ll check the published synthesis for the full linker and sugar, since the deposited ligand ends before the glucose group.",
+   "command": "curl -sL 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6942458/' -o art; wc -c art; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('art'),'html.parser');\nfor p in s.select('p'):\n t=p.get_text(' ',strip=True)\n if any(w in t.lower() for w in ['linker','glycosylation','ethylene glycol','density','peg','synthesi']): print(t[:3000])\nPY\ncurl -Ls 'https://acs.figshare.com/articles/journal_contribution/Supplementary_material_for_A_Glycoconjugated_SIRT2_Inhibitor_with_Aqueous_Solubility_Allows_Structure-Based_Design_of_SIRT2_Inhibitors_/dummy' -o /dev/null; curl -Ls 'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facschembio.9b00384' | head -c 2000",
+   "returncode": 0,
+   "output_chars": 1207,
+   "output_preview": "21300 art\n[{\"id\": 9232430, \"title\": \"A Glycoconjugated SIRT2 Inhibitor with Aqueous Solubility\\nAllows Structure-Based Design of SIRT2 Inhibitors\", \"doi\": \"10.1021/acschembio.9b00384.s001\", \"handle\": \"\", \"url\": \"https://api.figshare.com/v2/articles/9232430\", \"published_date\": \"2019-08-02T17:34:29Z\", \"thumb\": \"https://s3-eu-west-1.amazonaws.com/ppreviews-acs-4898564/16813373/thumb.png\", \"defined_type\": 6, \"defined_type_name\": \"journal contribution\", \"group_id\": 2463, \"url_private_api\": \"https://api.figshare.com/v2/account/articles/9232430\", \"url_public_api\": \"https://api.figshare.com/v2/article"
+  },
+  {
+   "step": 4,
+   "t_s": 30.9,
+   "tool": "bash",
+   "intent": "I’ll read the supporting information to confirm the connectivity of the intact inhibitor used in the study.",
+   "command": "curl -Ls https://ndownloader.figshare.com/files/16813373 -o si.pdf; pdftotext -layout si.pdf si.txt; head -150 si.txt",
+   "returncode": 0,
+   "output_chars": 9871,
+   "output_preview": "                                      Supporting Information\nA Glycoconjugated SIRT2 inhibitor with aqueous solubility allows structure-based design of SIRT2\n                                         inhibitors.\n             Jun Young Hong1, Ian Robert Price1, Jessica Jingyi Bai1, and Hening Lin1,2, *\n       1Department of Chemistry and Chemical Biology, Cornell University, Ithaca, NY, 14853\n\n\n              2Howard Hughes Medical Institute, Cornell University, Ithaca, NY, 14853\n\n\n                                *Correspondence: [email removed]\n\fTable S1. Data collection and refinement statist"
+  },
+  {
+   "step": 5,
+   "t_s": 39.6,
+   "tool": "bash",
+   "intent": "I’ll verify the linker length against the chemical characterization before calculating LogP.",
+   "command": "grep -inE 'glucopyran|glucoside|calculated|glucose-tm \\(|triox|tetraox|dioxa|pentaoxa' si.txt | tail -70",
+   "returncode": 0,
+   "output_chars": 283,
+   "output_preview": "13:in parentheses. Calculated using Phenix suite 1.\n84:as the myristoyl could only come from Glucose-TM (see Figure 3B).\n198:TM and NH4-6 that had entered the cell were calculated.\n236:water (60 mL) and dioxane (60 mL), NaHCO3 (5.11 g, 60.9 mmol) was added. The reaction mixture was\n"
+  },
+  {
+   "step": 6,
+   "t_s": 44.0,
+   "tool": "bash",
+   "intent": "I’ll look for the authors’ synthesis and mass measurement to distinguish the parent compound from the crystallographic fragment.",
+   "command": "sed -n '208,325p' si.txt; curl -Ls 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC6942458/unicode' -o paper; head -c 200 paper",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "added to each well for staining. After overnight incubation at 37 °C with 5% CO2, the images of the plates\nwere taken using ChemiDoc MP Imaging System.\nAntibodies\nThe anti-acetyl-ɑ-tubulin (6-11B-1) (MABT868), anti-Ac-p53 (K382) (CST 2525S) and anti-β-Actin (C4)\nconjugated to horseradish peroxidase (SC 47778) were used for immunofluorescence and immunoblots.\nThe anti-rabbit IgG-horseradish peroxidase (#7074) was used as secondary antibody for Ac-p53 antibody.\nThe Cy3-conjugated goat ɑ-mouse (Thermo A10521) was used as secondary antibody for\nimmunofluorescence of acetyl- ɑ-tubulin.\nImmunofluore"
+  },
+  {
+   "step": 7,
+   "t_s": 50.4,
+   "tool": "bash",
+   "intent": "I’ll calculate RDKit Crippen LogP for the intact inhibitor and cross-check its formula against the published mass data.",
+   "command": "sed -n '326,348p' si.txt; python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import Crippen,rdMolDescriptors\ns='CCCCCCCCCCCCCC(=S)NCCCC[C@H](NC(=O)CCOCCOCCOCCn1nnc(CCO[C@@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@H]2O)c1)C(=O)Nc1ccccc1';m=Chem.MolFromSmiles(s);print(rdMolDescriptors.CalcMolFormula(m),Crippen.MolLogP(m))\nPY",
+   "returncode": 0,
+   "output_chars": 2189,
+   "output_preview": "(S)-N-phenyl-6-tetradecanethioamido-2-(3-(2-(2-(2-(4-(2-(((2S,3S,4R,5R,6S)-3,4,5-trihydroxy-6-\n(hydroxymethyl)tetrahydro-2H-pyran-2-yl)oxy)ethyl)-1H-1,2,3-triazol-1-\nyl)ethoxy)ethoxy)ethoxy)propanamido)hexanamide (Glucose-TM)\nTo 2 (.0581 g, .250 mmol) and S6 (.169 g, .250 mmol) dissolved in water (1 mL) and methanol (1 mL),\nNaHCO3 (.0631 g.750 mmol), CuSO4-5H2O (3.13 mg, .0125 mmol) and sodium ascorbate (9.92 mg, .0500\nmmol) were added in order. The reaction mixture was stirred overnight in room temperature. After the stir,\nethyl acetate (15 mL) was added to the reaction mixture, which was the"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "3.99",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

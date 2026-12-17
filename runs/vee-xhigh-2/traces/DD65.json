@@ -1,0 +1,94 @@
+{
+ "task": "DD65",
+ "dataset_task_id": "69fa3ea7653acbc6d63b017a",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the June 6 publication itself for the assay values and compound structures.",
+   "command": "pwd; ls -la; cat /vecura/docs/apis/kb-patent-chemistry.md; cat /vecura/docs/apis/kb-cocrystal-analogs.md; curl -LsS --max-time 45 https://patents.google.com/patent/US20240182503A1/en -o patent.html; ls -lh patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml')\nprint(s.title);print([(x.get('scheme'),x.get('content')) for x in s.select('meta') if 'pdf' in str(x).lower() or '2024-06-06' in str(x)][:20]);print('tables',len(s.find_all('table'))); print([(i,' '.join(t.stripped_strings)[:150]) for i,t in enumerate(s.find_all('table'))][-80:]);open('patent.txt','w').write(s.get_text('\\n',strip=True))\nPY",
+   "returncode": 0,
+   "output_chars": 9745,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 10.2,
+   "tool": "bash",
+   "intent": "I’ll rank the numeric values in Table 1 and check whether a molecular-weight tie-break is needed.",
+   "command": "curl -sSL --max-time 60 'https://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf' -o publication.pdf & python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom decimal import Decimal\nfrom pathlib import Path\ns=BeautifulSoup(open('patent.html'),'lxml'); t=s.select('table')[3]; rows=[[' '.join(c.stripped_strings) for c in tr.select('td')] for tr in t.select('tr')]; print(rows); a=[]\nfor r in rows:\n if len(r)==4:\n  try: a.append((Decimal(r[1]),Decimal(r[3]),r[0],r[2]))\n  except: pass\nprint('ranking',sorted(a)[:20]);print('assay');\nfor p in s.select('.description-paragraph'):\n if 'cvf' in p.get_text().lower() and 'bb' in p.get_text().lower(): print(p.get_text(' ',strip=True)[:1700])\nPY\nwait; pdftotext -layout publication.pdf publication.txt; pdfinfo publication.pdf | head -18; grep -inE 'CVF-Bb|TABLE 1' publication.txt |tail -25; grep -inE 'CVF-Bb|Example [0-9]+:' patent.txt | tail -65",
+   "returncode": 0,
+   "output_chars": 5770,
+   "output_preview": "[['Compar. Ex. 1', '0.135', '0.73', '480'], ['Compar. Ex. 2', '0.395', '1.15', '571'], ['Ex. 3', '0.263', '1.37', '453'], ['Ex. 4', '3.55', '1.23', '453'], ['Ex. 5', '0.262', '1.64', '493'], ['Ex. 6', '0.313', '1.24', '524'], ['Ex. 7', '0.384', '1.86', '507'], ['Ex. 8', '0.397', '1.44', '479'], ['Ex. 9', '0.342', '1.41', '477'], ['Ex. 10', '0.384', '1.72', '505'], ['Ex. 11', '1.2', '1.58', '491'], ['Ex. 12', '0.28', '0.97', '518'], ['Ex. 13', '1.11', '1.00', '532'], ['Ex. 30', '4.91', '2.20', '535'], ['Ex. 31', '2.87', '2.34', '549'], ['Ex. 32', '>10', '2.45', '563'], ['Ex. 33', '0.096', '1.75"
+  },
+  {
+   "step": 3,
+   "t_s": 20.4,
+   "tool": "bash",
+   "intent": "I’ll match Examples 48, 77 and 33 to their structures and check each against the mass reported in the patent.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');t=s.select('table')[1];\nfor tr in t.select('tr'):\n td=tr.select('td');\n if td and td[0].get_text(strip=True) in ['33','48','77']: print(tr.prettify()[:3500]);\nfor a in s.select('.description-line,.heading,h2,h3,h4,.description-paragraph'):\n text=a.get_text(' ',strip=True); import re\n if re.search(r'^Examples? (33|48|77|47 and 48|48 and 49)',text):print(str(a)[:2000]);\nPY\ngrep -inE 'Examples?.{0,9}(33|48)|Example 77' patent.txt | tail -40; sed -n '7977,8022p' patent.txt; curl -sSL --max-time 40 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20240182503/cids/JSON' -o pubcids.json; head -c 800 pubcids.json; echo; grep -iE 'chemistry|chemistry_id|chemistry-link|>SMILES<' patent.html |cut -c 1-300|head -15",
+   "returncode": 0,
+   "output_chars": 7248,
+   "output_preview": "<tr class=\"description-tr\">\n <td class=\"description-td\">\n  33\n </td>\n <td class=\"description-td\">\n  <chemistry id=\"CHEM-US-00089\" num=\"00089\">\n   <div class=\"patent-image\">\n    <a href=\"https://patentimages.storage.googleapis.com/09/08/9a/1441b03397c82c/US20240182503A1-20240606-C00089.png\">\n     <img alt=\"Figure US20240182503A1-20240606-C00089\" class=\"patent-full-image\" file=\"US20240182503A1-20240606-C00089.TIF\" he=\"48.85mm\" height=\"195\" id=\"EMI-C00089\" img-content=\"table\" img-format=\"tif\" inline=\"no\" orientation=\"portrait\" src=\"https://patentimages.storage.googleapis.com/09/08/9a/1441b03397c8"
+  },
+  {
+   "step": 4,
+   "t_s": 40.8,
+   "tool": "bash",
+   "intent": "I’ll check the published drawings, since the example names alone may not distinguish all of the substitutions.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport json\ns=BeautifulSoup(open('patent.html'),'lxml');es=s.select('[itemprop=\"chemId\"], [itemprop=\"smiles\"], [itemprop=\"inchi\"], [itemprop=\"inchiKey\"]'); print('chem fields',len(es)); print([str(a)[:400] for a in es[:12]]); print('CIDs',len(json.load(open('pubcids.json'))['IdentifierList']['CID']));\nprint(s.select('meta[itemprop=\"publicationNumber\"]'));print('examples table:');t=s.select('table')[1]\nfor tr in t.select('tr'):\n td=tr.select('td');\n if td: print(td[0].get_text(strip=True),td[-1].get_text(strip=True)[:150]);\nprint('example 48 headers');\nfor a in s.find_all(string=lambda t:t and ('Examples 48 and 49:' in t or 'Example 77:' in t)):\n if a.parent.name=='span':continue\n p=a.parent; print(str(p)[:500]); print(p.find_next('img').get('src'));print('prev img',p.find_previous('img').get('src'))\nPY\nvecura help pubchem; vecura help http; grep -in 'itemprop=\"smiles\"\\|SMILES\\|<meta itemprop=\"name\"' patent.html|cut -c 1-420|head -40; sed -n '5744,5789p;6011,6055p' patent.txt; sed -n '8238,8278p' patent.txt",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform tool help omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 53.8,
+   "tool": "bash",
+   "intent": "I’ll cross-check the three structures against chemical records indexed to this US publication, including their stereochemistry.",
+   "command": "python - <<'PY'\nfrom vecura import pubchem\nimport inspect,json\nprint(inspect.signature(pubchem.properties));print(pubchem.properties.__doc__)\nPY\nsed -n '72,114p' bash_outputs/call_0841ae8ac430401f8789d65b2df3eb0e.txt; python - <<'PY'\nfrom vecura import pubchem\nimport json\nids=json.load(open('pubcids.json'))['IdentifierList']['CID']; rs=pubchem.properties(ids,properties='Title,MolecularFormula,MolecularWeight,SMILES,IUPACName'); print(str(rs)[:1800]); open('properties.json','w').write(json.dumps(rs))\nPY",
+   "returncode": 1,
+   "output_chars": 3166,
+   "output_preview": "(cids, props='MolecularFormula,MolecularWeight,SMILES,IsomericSMILES,ConnectivitySMILES,InChIKey,XLogP,TPSA,HBondDonorCount,HBondAcceptorCount,RotatableBondCount')\nProperties for many CIDs: one POST per 200 CIDs -> list of {CID, ...}.\n47 (12S,14S)-N-(isopropylsulfonyl)-11-((5- methoxy-7-methyl-1H-indol-4-yl)methyl)-3,10- dioxa-1(2,4)-piperidina-2(1,2)- benzenacyclodecaphane-24-carboxam\n \nexample 48 headers\n<heading id=\"h-0024\">Examples 48 and 49: (1<sup>2</sup>S,1<sup>4</sup>S,E)-1<sup>1</sup>-((5-methoxy-7-methyl-1H-indol-4-yl)methyl)-3,10-dioxa-1(2,4)-piperidina-2(1,7)-naphthalenacyclodecaph"
+  },
+  {
+   "step": 6,
+   "t_s": 62.3,
+   "tool": "bash",
+   "intent": "I’ll compare the mass-matched records with the patent’s substitution patterns, particularly for Example 33.",
+   "command": "python - <<'PY'\nfrom vecura import pubchem\nfrom rdkit import Chem\nimport json\nids=json.load(open('pubcids.json'))['IdentifierList']['CID']; rs=pubchem.properties(ids,props='Title,MolecularFormula,MolecularWeight,SMILES,IUPACName'); print(len(rs),str(rs)[:600]); open('properties.json','w').write(json.dumps(rs))\nfor k in rs:\n try:\n  if int(float(k['MolecularWeight'])) in [490,540,569]:print(k)\n except: pass\nPY\npython - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml'); print(len(s.find_all(itemprop='chem')))\nfor link in s.select('[itemprop=\"chem\"]')[:1]:print(link.prettify()[:3800]);\nfor link in s.select('[itemprop=\"match\"]')[:1]:print(link.prettify()[:1200]);\nPY",
+   "returncode": 0,
+   "output_chars": 4312,
+   "output_preview": "371 [{'CID': 241, 'MolecularFormula': 'C6H6', 'MolecularWeight': '78.11', 'SMILES': 'C1=CC=CC=C1', 'IUPACName': 'benzene', 'Title': 'Benzene'}, {'CID': 297, 'MolecularFormula': 'CH4', 'MolecularWeight': '16.043', 'SMILES': 'C', 'IUPACName': 'methane', 'Title': 'Methane'}, {'CID': 323, 'MolecularFormula': 'C9H6O2', 'MolecularWeight': '146.14', 'SMILES': 'C1=CC=C2C(=C1)C=CC(=O)O2', 'IUPACName': 'chromen-2-one', 'Title': 'Coumarin'}, {'CID': 795, 'MolecularFormula': 'C3H4N2', 'MolecularWeight': '68.08', 'SMILES': 'C1=CN=CN1', 'IUPACName': '1H-imidazole', 'Title': 'Imidazole'}, {'CID': 931, 'Molec"
+  },
+  {
+   "step": 7,
+   "t_s": 74.0,
+   "tool": "bash",
+   "intent": "I’ll compute the shared ring-preserving scaffold in RDKit and verify its attachment points and stereocentres against all three compounds.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,rdMolDescriptors\nfrom vecura import struct\nimport json\nrs=json.load(open('properties.json')); tab={k['Title']:k for k in rs}; d={}\nfor n in (48,77,33):\n t=tab[f'US20240182503, Example {n}']; m=Chem.MolFromSmiles(t['SMILES']); sm=Chem.MolToSmiles(m);print(n,sm,Descriptors.MolWt(m),rdMolDescriptors.CalcExactMolWt(m)+1.007276, Chem.FindMolChiralCenters(m));d[str(n)]=sm\njson.dump(d,open('top.json','w'))\ns=struct.scaffold(d);print(s);json.dump(s,open('mcs.json','w'))\nPY",
+   "returncode": 0,
+   "output_chars": 1139,
+   "output_preview": "48 COc1cc(C)c2[nH]ccc2c1CN1CC[C@H]2C[C@H]1c1ccc(C(=O)O)c3ccc(cc13)OCCC/C=C/CO2 540.6600000000003 541.2696982519999 [(14, 'S'), (16, 'S')]\n77 COc1cc(C)c2[nH]ccc2c1CN1CC[C@@H]2CCCCCCCOc3cc(C(=O)O)ccc3[C@@H]1C2 490.6440000000003 491.29043369599987 [(14, 'S'), (25, 'S')]\n33 COc1cc(C)c2[nH]ccc2c1CN1CC[C@H]2C[C@H]1c1ccc(C(=O)NS(C)(=O)=O)cc1OCCCCCCO2 569.7240000000003 570.2632329679999 [(14, 'S'), (16, 'S')]\n{'scaffold': '*[C@H]1CCN(Cc2c(OC)cc(C)c3[nH]ccc23)[C@H](*)C1', 'core_atoms': 19, 'attachment_points': 2, 'partial_attachment_points': {}, 'stereocentres_cleared': [], 'matched': ['33', '48', '77'"
+  },
+  {
+   "step": 8,
+   "t_s": 138.1,
+   "tool": "bash",
+   "intent": "I’ll make one final check that the bracketed SMILES matches all three examples with chirality enforced.",
+   "command": "python - <<'PY'\nimport json\nfrom rdkit import Chem\ns=json.load(open('mcs.json'))['scaffold']; q=Chem.MolFromSmiles(s); out=Chem.MolToSmiles(q).replace('*','[*]'); p=Chem.AdjustQueryParameters.NoAdjustments(); p.makeDummiesQueries=True; q=Chem.AdjustQueryProperties(Chem.MolFromSmiles(out),p)\nprint(out); print({n:Chem.MolFromSmiles(v).HasSubstructMatch(q,useChirality=True) for n,v in json.load(open('top.json')).items()})\nPY",
+   "returncode": 0,
+   "output_chars": 88,
+   "output_preview": "[*][C@H]1CCN(Cc2c(OC)cc(C)c3[nH]ccc23)[C@H]([*])C1\n{'48': True, '77': True, '33': True}\n"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "`[*][C@H]1CCN(Cc2c(OC)cc(C)c3[nH]ccc23)[C@H]([*])C1`\n\nThis ring-complete maximum common substructure retains both shared stereocentres. The three lowest uncensored CVF-Bb $\\mathrm{IC}_{50}$ values in Table 1 were **Example 48** ($0.0837\\,\\mu\\mathrm{M}$), **Example 77** ($0.0856\\,\\mu\\mathrm{M}$), and **Example 33** ($0.096\\,\\mu\\mathrm{M}$). No molecular-weight tie-break was needed. [1](https://patents.google.com/patent/US20240182503A1/en)\n\n## References\n1. US20240182503A1, *Macrocycle complement factor B inhibitors*, published June 6, 2024; Biological Example 1, Table 1 — https://patents.google.com/patent/US20240182503A1/en",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

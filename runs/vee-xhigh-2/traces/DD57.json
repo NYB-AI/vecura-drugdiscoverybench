@@ -1,0 +1,84 @@
+{
+ "task": "DD57",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa935f",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the patent’s assay tables for exact paired measurements, then verify the structure of the compound with the highest ratio.",
+   "command": "pwd; ls -la; cat /vecura/docs/apis/kb-patent-chemistry.md; curl -Ls -w '%{http_code} %{size_download}\\n' https://patents.google.com/patent/US20250002504A1/en -o patent.html; ls -lh patent.html",
+   "returncode": 0,
+   "output_chars": 2538,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.1,
+   "tool": "bash",
+   "intent": "I’ll locate the SAS and AsPC-1 proliferation columns and check how the patent marks missing values and assay limits.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as BS\nfrom collections import Counter\ns=BS(open('patent.html').read(),'lxml')\nprint(s.title.get_text(),s.select_one('meta[scheme=\"datePublished\"]'))\nprint('tables',len(s.select('table')), 'patent tables',len(s.select('tables')))\nfor typ in ['table','tables']:\n for i,t in enumerate(s.select(typ)):\n  print(typ,i,' '.join(t.stripped_strings)[:190])\nprint('SAS nodes')\nfor st in s.find_all(string=lambda x:x and 'AsPC' in x):\n print(st.parent.name,st.parent.get('class'),str(st)[:250])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "US20250002504A1 - Annulated 2-amino-3-cyano thiophenes and derivatives for the treatment of cancer \n      - Google Patents None\ntables 216 patent tables 110\ntable 0 List of abbreviations\ntable 1 Ac acetyl ACN acetonitrile aq. aquatic, aqueous ATP adenosine triphosphate Bn benzyl Boc tert-butyloxycarbonyl Bu butyl C concentration CDI 1,1′-carbonyldiimidazole d day(s) TLC thin layer c\ntable 2 HPLC Agilent 1100 system MS 1200 Series LC/MSD(API-ES +/− 3000 V, Quadrupol, G6140) MSD signal Scan pos/neg 120-900 m/z settings Detection signal 315 nm (bandwidth 170 nm, reference off) Spe\ntable 3 Gradien"
+  },
+  {
+   "step": 3,
+   "t_s": 20.9,
+   "tool": "bash",
+   "intent": "I’ll rank the compounds in Table 76 by SAS divided by AsPC-1, keeping only rows with two exact values, and check whether the maximum is unique.",
+   "command": "cat > assay.py <<'PY'\nfrom bs4 import BeautifulSoup as BS\nimport re\nfrom fractions import Fraction\nfrom collections import Counter\ns=BS(open('patent.html').read(),'lxml'); t=s.select('tables')[99]\nrows=[[td.get_text(' ',strip=True) for td in tr.select('td,th')] for tr in t.select('tr')]; print(rows[:12],rows[-4:]); print(Counter(len(r) for r in rows))\nvals=[]; exc=[]\nfor r in rows:\n if len(r)==7 and re.match(r'^I',r[0]):\n  a,b=r[4],r[6]\n  if all(re.fullmatch(r'\\d+(\\.\\d+)?',k) for k in [a,b]): vals.append((Fraction(b)/Fraction(a),r))\n  else:exc.append((a,b))\nprint(len(vals),len(exc)); print(sorted(vals,reverse=True)[:12]); print('excluded special',Counter(z for p in exc for z in p if z and not z.isnumeric()).most_common())\nw=max(vals)[1][0]; print('top id',w); print('matches:')\nfor st in s.find_all(string=lambda x:x and w in x):\n if re.search(r'(?<![\\w-])'+w+r'(?![\\w-])',st):\n  print(str(st)[:500]);\n  if st.parent.name=='td' and st.parent.parent.find('img'): print(str(st.parent.parent)[:1800]);\nPY\npython assay.py",
+   "returncode": 0,
+   "output_chars": 2580,
+   "output_preview": "[['TABLE 76'], [''], ['', '', 'H358', 'H358', '', '', ''], ['', 'H2122', '(assay 1)', '(assay 2)', 'AsPC-1', 'GP2D', 'SAS'], ['', 'IC50', 'IC50', 'IC50', 'IC50', 'IC50', 'IC50'], ['Ex #', '(nM)', '(nM)', '(nM)', '(nM)', '(nM)', '(nM)'], [''], [''], ['I-1', '4119', '', '577', '5899', '', '2876'], ['I-3', '3373', '', '1322', '273', '2', '4889'], ['I-4', '3750', '', '740', '64', '1', '395'], ['I-5', '2422', '813', '852', '86', '1', '2038']] [['II-212', '', '', '1', '170', '', '19'], ['II-213', '', '', '1', '275', '', '13'], ['II-214', '', '', '', '3517'], ['']]\nCounter({7: 243, 1: 5, 5: 1})\n230 9"
+  },
+  {
+   "step": 4,
+   "t_s": 33.8,
+   "tool": "bash",
+   "intent": "Example II-184 has the highest ratio. I’ll check its patent drawing, synthesis entry, and reported mass before calculating QED.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as BS\nimport requests\ns=BS(open('patent.html').read(),'lxml'); tbl=s.select('tables')[84]; print('previous',[(tag.name,tag.get_text(' ',strip=True)[:300]) for tag in tbl.find_all_previous(['div','heading','li'],limit=35)]); print('context',str(tbl)[:800]); print('family',[(x.get_text(strip=True), x.attrs) for x in s.select('[itemprop=publicationNumber]')][-25:]); print('pdf',s.find('meta',attrs={'name':'citation_pdf_url'}))\nfrom concurrent.futures import ThreadPoolExecutor\nurls=['https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20250002504/cids/JSON','https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20250002504%2C%20Example%20II-184/property/MolecularFormula,SMILES/JSON',s.select_one('#EMI-C00604')['src']];\ndef f(iz):\n i,url=iz; r=requests.get(url,timeout=50); open(['cids.json','ex184.json','drawing.png'][i],'wb').write(r.content); print(i,r.status_code,len(r.content), r.text[:220] if i!=2 else '')\nwith ThreadPoolExecutor() as e: list(e.map(f, enumerate(urls)))\nPY",
+   "returncode": 0,
+   "output_chars": 6369,
+   "output_preview": "previous [('div', 'TABLE 61 # structure t ret [min] [M + H] + HPLC method II-17 1.50 633 A II-18 1.50 633 A II-184 1.43 631 A II-185 1.63 647 A II-186 1.54 645 A II-187 1.41 631 A'), ('li', 'TABLE 61 # structure t ret [min] [M + H] + HPLC method II-17 1.50 633 A II-18 1.50 633 A II-184 1.43 631 A II-185 1.63 647 A II-186 1.54 645 A II-187 1.41 631 A'), ('div', 'The following final compounds II (Table 61) are available in an analogous manner. The crude product is purified by chromatography if necessary.'), ('li', 'The following final compounds II (Table 61) are available in an analogous manner."
+  },
+  {
+   "step": 5,
+   "t_s": 66.0,
+   "tool": "bash",
+   "intent": "I’ll cross-check the structure against patent-family records and the original chemical drawing so the QED is calculated for II-184 itself.",
+   "command": "python - <<'PY'\nimport requests,io\nfrom bs4 import BeautifulSoup as BS\nfrom concurrent.futures import ThreadPoolExecutor\ns=BS(open('patent.html').read(),'lxml'); from collections import Counter\nprint(Counter(x.get('itemprop') for x in s.select('[itemprop]')).most_common(70));\nprint([(x.get_text(' ',strip=True)[:170]) for x in s.select('[itemprop=familyToFamilyCitationsOrig]')][:4]);print([(x.get_text(' ',strip=True)[:180]) for x in s.select('[itemprop=familyApplications]')][:14]);\nurls={ref:'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/'+ref+'/cids/JSON' for ref in ['US-20250002504-A1','US-20240174690-A1','WO-2023099624-A1','WO2023099624']};\nurls.update({'epo':'https://data.epo.org/publication-server/rest/v1.2/publication-dates/20241009/patents/EP4441055NWA1/document.zip','eplink':'https://patents.google.com/patent/EP4441055A1/en'});\ndef f(kv):\n k,url=kv; r=requests.get(url,timeout=55); print(k,r.status_code,len(r.content),r.text[:200] if k!='epo' else r.content[:100]);open(k,'wb').write(r.content)\nwith ThreadPoolExecutor() as e: list(e.map(f,urls.items()))\nfrom PIL import Image,ImageOps\nim=Image.open('drawing.png').convert('L');print(im.size)\n# Braille map - with threshold\nim=ImageOps.invert(im); im=im.crop(im.getbbox()); im.thumbnail((212,150)); import numpy as np\nbm=np.pad(np.array(im)>35,((0,4-im.height%4),(0,2-im.width%2))); \nfor y in range(0,bm.shape[0],4):\n print(''.join(chr(0x2800+sum(2**b*int(bm[y+i,x+j]) for b,(i,j) in enumerate([(0,0),(1,0),(2,0),(0,1),(1,1),(2,1),(3,0),(3,1)]))) for x in range(0,bm.shape[1],2)))\nPY",
+   "returncode": 0,
+   "output_chars": 6660,
+   "output_preview": "[('definitions', 619), ('subject', 619), ('definition', 619), ('num_attr', 619), ('primaryLanguage', 159), ('title', 137), ('publicationNumber', 133), ('publicationDate', 133), ('priorityDate', 112), ('assigneeOriginal', 103), ('classifications', 74), ('Code', 62), ('Description', 62), ('IsCPC', 62), ('forwardReferencesFamily', 60), ('backwardReferencesFamily', 40), ('countryCode', 38), ('applicationNumber', 31), ('filingDate', 31), ('type', 30), ('representativePublication', 27), ('documentId', 22), ('inventor', 21), ('landscapes', 20), ('name', 20), ('application', 20), ('legalStatusCat', 19"
+  },
+  {
+   "step": 6,
+   "t_s": 81.0,
+   "tool": "bash",
+   "intent": "I’ll narrow the patent-linked PubChem structures by the reported mass, then compare their connectivity with the Table 61 drawing.",
+   "command": "cat > props.py <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\nimport json,requests\nfrom rdkit import Chem\nfrom rdkit.Chem import QED,Descriptors\nrefs=['US-20250002504-A1','WO-2023099624-A1','US-20240174690-A1']; d={k:set(json.load(open(k))['IdentifierList']['CID']) for k in refs}; print([(k,len(v)) for k,v in d.items()]); ids=sorted(set.union(*d.values())); chunks=[ids[i:i+90] for i in range(0,len(ids),90)];\ndef f(it):\n i,l=it; path=Path('props%02d.json'%i); url='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,l))+'/property/Title,MolecularFormula,SMILES,ExactMass,IUPACName/JSON';\n if not path.exists():\n  resp=requests.get(url,timeout=80); \n  if resp.ok:path.write_bytes(resp.content)\n  else:print(i,resp.status_code);return []\n return json.loads(path.read_bytes())['PropertyTable']['Properties']\nwith ThreadPoolExecutor(max_workers=6) as ex:props=sum(ex.map(f,enumerate(chunks)),[])\nsubset=[p for p in props if 629.7<float(p['ExactMass'])<630.6]; print('all',len(props),'subset',len(subset));\nfor p in subset:\n print(p['CID'],[k for k,v in d.items() if p['CID'] in v],p.get('Title'),p['MolecularFormula'],p['SMILES'],QED.weights_mean(Chem.MolFromSmiles(p['SMILES'])))\nPY\npython props.py",
+   "returncode": 0,
+   "output_chars": 1030,
+   "output_preview": "[('US-20250002504-A1', 330), ('WO-2023099624-A1', 1404), ('US-20240174690-A1', 719)]\n12 503\nall 1567 subset 4\n168850618 ['US-20240174690-A1'] US20240174690, Example I-10 C33H42N8O3S C[C@@H]([C@@H]1CCCN1C)OC2=NC(=NC(=C2)N3CCNCC34CCOC4)C5=C6CCC[C@]7(C6=NO5)CCCC8=C7C(=C(S8)N)C#N 0.4224592770134478\n168850805 ['US-20240174690-A1'] US20240174690, Example II-50 C33H42N8O3S C[C@@H]([C@@H]1CCCN1C)OC2=NC(=NC(=C2)N3CCNC[C@]34CCOC4)C5=NOC6=C5CCC[C@@]67CCCC8=C7C(=C(S8)N)C#N 0.4224592770134478\n170030407 ['US-20240174690-A1'] Schembl25868676 C33H42N8O3S C[C@@H]([C@@H]1[C@H](CCN1C)OC)OC2=NC(=NC(=C2)N3CCNC4(C3"
+  },
+  {
+   "step": 7,
+   "t_s": 104.4,
+   "tool": "bash",
+   "intent": "I’ll calculate RDKit’s mean-weighted QED on the structure transcribed from Table 61 and verify that its predicted protonated mass matches the patent value of 631.",
+   "command": "python - <<'PY'\nimport glob,json\nfrom rdkit import Chem,rdBase\nfrom rdkit.Chem import QED,rdMolDescriptors,Descriptors\ncs=sorted(set(sum((json.load(open(k))['IdentifierList']['CID'] for k in ['US-20250002504-A1','WO-2023099624-A1','US-20240174690-A1']),[])));print('missing chunk',[(cs[i],cs[min(i+89,len(cs)-1)]) for i in range(0,len(cs),90) if 'props%02d.json'%(i//90) not in glob.glob('props*.json')]); \nfor f in glob.glob('props*.json'):\n data=json.load(open(f))['PropertyTable']['Properties'];\n for p in data:\n  if ('II-184' in str(p['Title']) or 'II-17' == str(p['Title'])[-5:] or 'II-18' == str(p['Title'])[-5:] or 'II-187' in str(p['Title'])): print(p['CID'],p['Title'],p['SMILES'])\ns='C[C@@H]([C@@H]1[C@H](CCN1C)OC)OC2=NC(=NC(=C2)N3CCNC4(C3)CC4)C5=NOC6=C5CCC[C@@]67CCCC8=C7C(=C(S8)N)C#N';m=Chem.MolFromSmiles(s);print('molecule',Chem.MolToSmiles(m),rdMolDescriptors.CalcMolFormula(m));print('protonated mass',Descriptors.ExactMolWt(m)+1.00727647);print('RDKit',rdBase.rdkitVersion,'properties',QED.properties(m),'mean-weighted QED',QED.weights_mean(m),f'{QED.weights_mean(m):.2f}');print('ratio:',882/8)\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html').read(),'lxml'); t=s.select('tables')[99];print('last row',t.select('tr')[-2]);print('date',s.select_one('meta[name=citation_publication_date]'))\nPY",
+   "returncode": 0,
+   "output_chars": 1201,
+   "output_preview": "missing chunk [(168850816, 168850953)]\n168850598 US20240174690, Example II-18 CCCC1=C(ON=C1C2=NC(=CC(=N2)O[C@@H](C)[C@@H]3C[C@H](CN3C)F)N4C[C@@H](NC5(C4)CC5)C)[C@]6(CCCC7=C6C(=C(S7)N)C#N)C\n168850702 US20240174690, Example II-187 CCCC1=C(ON=C1C2=NC(=CC(=N2)O[C@@H](C)[C@@H]3C[C@H](CN3C)OC)N4CCNC5(C4)CC5)[C@]6(CCCC7=C6C(=C(S7)N)C#N)C\n168850981 US20240174690, Example II-17 CCCC1=C(ON=C1C2=NC(=CC(=N2)O[C@@H](C)[C@@H]3C[C@H](CN3C)F)N4C[C@H](NC5(C4)CC5)C)[C@]6(CCCC7=C6C(=C(S7)N)C#N)C\n168850473 US20240174690, Example II-184 CCCC1=C(ON=C1C2=NC(=CC(=N2)O[C@@H](C)[C@@H]3[C@H](CCN3C)OC)N4CCNC5(C4)CC5)[C@]"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "0.41",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

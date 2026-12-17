@@ -1,0 +1,64 @@
+{
+ "task": "DD50",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9335",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor 9PZY contains and whether the crystal shows the intact molecule or a covalent adduct.",
+   "command": "curl -sSL -w '%{http_code}\\n' https://files.rcsb.org/download/9PZY.cif -o 9PZY.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9PZY.cif').sole_block()\nfor k in ['_struct.title','_citation.title','_citation.pdbx_database_id_PubMed','_citation.pdbx_database_id_DOI','_chem_comp.id','_chem_comp.name','_chem_comp.formula','_struct_conn.conn_type_id']:\n print(k,list(b.find_values(k)))\nPY\ngrep -i 'covale' 9PZY.cif | head -c 1600",
+   "returncode": 0,
+   "output_chars": 136,
+   "output_preview": "200\nTraceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\nValueError: 9PZY.cif:1:0(0): expected block header (data_)\n"
+  },
+  {
+   "step": 2,
+   "t_s": 6.8,
+   "tool": "bash",
+   "intent": "I’ll cross-check the entry title, ligand identity and primary citation against the PDB record.",
+   "command": "file 9PZY.cif; head -c 500 9PZY.cif; echo; curl -sSL https://data.rcsb.org/rest/v1/core/entry/9PZY -o entry.json; head -c 2400 entry.json; echo; vecura help pdb",
+   "returncode": 0,
+   "output_chars": 2984,
+   "output_preview": "[platform tool help omitted: pdb]\n9PZY.cif: gzip compressed data, was \"9pzy.cif\", last modified: Sat Mar 14 15:38:17 2026, max compression, original size modulo 2^32 954257\n\u001f�\b\b逵i\u0002�9pzy.cif\\x00ܽ[s\u001b9�.��_Q�V��L�ũ\u0002�z��G�dQc�,��v�X������\u0014�!)w�w��~��&P\\x00��L?�#G�H��\\x002�\\x00\u0012��z�l&�����{������f�c0{H�\u0004~K���ׇ�f<].�-Wσ��t3^L��D�=?Og��/\u000f��\u0003�\u000f�ޮֳ�\u0002�� �R?j��N6\u0002��ټ�?�\u001bO{��\u001e,W�\u0003\u0010#OV�v���z:���͜\u0015w�\\����\u000fL��ɺ\u001d������\u0013�ˇ�&A���d:m�\\�.���,ٻ>\u001e*��?F\u001c���y��G��\u0003B��o�G�\u000e�d履��x�1\u0014i��)��\t����?$!�]�q�~�A��O��f�jp�z�-&�$�\u0002Q�\n6��Ǜ\u001f/m\u000f�y�?˕��\u000f<[l\u000f�?�\"���e�b\u0006��|߮��,ٿݬ^���U�<�j��'Y�&$%�AJ\u000f���q�xQ�F\u0011�<�u_�\u000f�f2���R�_�ã@�}<�jI<叧��Z~�=0\r��U��\\�@�=�2O�o�l1�̘"
+  },
+  {
+   "step": 3,
+   "t_s": 13.6,
+   "tool": "bash",
+   "intent": "I’ll read the deposited chemical components and check for any reported covalent linkage to the protein.",
+   "command": "python - <<'PY'\nimport gzip,gemmi,json\nb=gemmi.cif.read_string(gzip.open('9PZY.cif','rt').read()).sole_block()\nfor k in ['_struct.title','_citation.title','_citation.pdbx_database_id_PubMed','_citation.pdbx_database_id_DOI','_chem_comp.id','_chem_comp.name','_chem_comp.formula','_struct_conn.conn_type_id']:\n print(k,list(b.find_values(k)))\nd=json.load(gzip.open('entry.json')); print(d.get('rcsb_primary_citation'))\nPY\nzgrep -i 'covale' 9PZY.cif | head -c 1600",
+   "returncode": 0,
+   "output_chars": 3929,
+   "output_preview": "_struct.title [\"'Structure of KRAS G12C bound to Divarasib (GDC6036)'\"]\n_citation.title [\"'Discovery and Characterization of Divarasib (GDC-6036), a Potent Covalent Inhibitor of KRAS G12C.'\", \"'Discovery and Optimization of a Potent, Efficacious, and Brain-Penetrant Inhibitor of KRAS G12C'\"]\n_citation.pdbx_database_id_PubMed ['41766690', '?']\n_citation.pdbx_database_id_DOI ['10.1021/acs.jmedchem.5c02272', '10.1021/acs.jmedchem.5c02279']\n_chem_comp.id ['A1AWR', 'ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'DMS', 'EDO', 'GDP', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH', 'ILE', 'LEU', 'LYS', 'MET', 'MG', 'PEG', 'PH"
+  },
+  {
+   "step": 4,
+   "t_s": 23.5,
+   "tool": "bash",
+   "intent": "The crystal shows divarasib bonded to Cys12. I’ll verify the free inhibitor’s structure before calculating its properties.",
+   "command": "python - <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests, gzip\nfrom bs4 import BeautifulSoup\nurls={'div.json':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/divarasib/property/SMILES,MolecularFormula,MonoisotopicMass/JSON','citation.html':'https://pubmed.ncbi.nlm.nih.gov/41766690/', 'ccd.cif':'https://files.rcsb.org/ligands/download/A1AWR.cif'}\ndef run(kv):\n k,u=kv;r=requests.get(u,timeout=30);c=r.content; c=gzip.decompress(c) if c.startswith(b'\\x1f\\x8b') else c;open(k,'wb').write(c);print(k,r.status_code); \n if k=='div.json': print(c[:2000]);\n if k=='citation.html':\n  s=BeautifulSoup(c,'html.parser'); a=s.select_one('#abstract'); print(a.get_text(' ',strip=True)[:2200] if a else s.title)\nwith ThreadPoolExecutor(3) as ex: list(ex.map(run, urls.items()))\nPY\npython - <<'PY'\nimport gemmi\nb=gemmi.cif.read('ccd.cif').sole_block();print(list(b.find(['_pdbx_chem_comp_descriptor.type','_pdbx_chem_comp_descriptor.descriptor']).width() for i in [0]));\nfor r in b.find(['_pdbx_chem_comp_descriptor.type','_pdbx_chem_comp_descriptor.descriptor']): print(*r)\nfor r in b.find(['_chem_comp_bond.atom_id_1','_chem_comp_bond.atom_id_2','_chem_comp_bond.value_order']):\n if 'C17' in r or 'C16' in r: print(*r)\nPY",
+   "returncode": 0,
+   "output_chars": 1241,
+   "output_preview": "ccd.cif 200\ndiv.json 200\nb'{\\n  \"PropertyTable\": {\\n    \"Properties\": [\\n      {\\n        \"CID\": 146624881,\\n        \"MolecularFormula\": \"C29H32ClF4N7O2\",\\n        \"SMILES\": \"C[C@H]1CN(CCN1C2=NC(=NC3=C(C(=C(C=C32)Cl)C4=C(C(=CC(=N4)N)C)C(F)(F)F)F)OC[C@@H]5CCCN5C)C(=O)C=C\",\\n        \"MonoisotopicMass\": \"621.2242136\"\\n      }\\n    ]\\n  }\\n}\\n'\ncitation.html 203\n<title>pubmed.ncbi.nlm.nih.gov</title>\n[2]\nSMILES \"CN1CCCC1COc1nc2c(F)c(c3nc(N)cc(C)c3C(F)(F)F)c(Cl)cc2c(n1)N1CCN(CC1C)C(=O)CC\"\nInChI \"InChI=1S/C29H34ClF4N7O2/c1-5-21(42)40-9-10-41(16(3)13-40)27-18-12-19(30)22(26-23(29(32,33)34)15(2)11-20("
+  },
+  {
+   "step": 5,
+   "t_s": 36.8,
+   "tool": "bash",
+   "intent": "I’ll calculate the three values for free divarasib and verify that its acrylamide double bond accounts for the difference from the crystal component.",
+   "command": "python - <<'PY'\nimport json, gemmi, requests,gzip\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as rd\nfrom collections import Counter\nfrom xml.etree import ElementTree as ET\nb=gemmi.cif.read('ccd.cif').sole_block(); ccd=next(gemmi.cif.as_string(r[1]) for r in b.find(['_pdbx_chem_comp_descriptor.type','_pdbx_chem_comp_descriptor.descriptor']) if r[0]=='SMILES_CANONICAL'); p=json.load(open('div.json'))['PropertyTable']['Properties'][0]; print('PubChem:',p)\nassert ccd.startswith('CCC(=O)');s='C=CC(=O)'+ccd[len('CCC(=O)'):];m=Chem.MolFromSmiles(s);m2=Chem.MolFromSmiles(p['SMILES']);print('Reconstruction matches parent:',Chem.MolToSmiles(m)==Chem.MolToSmiles(m2));\nd=Counter(a.GetSymbol() for a in Chem.AddHs(m2).GetAtoms()); mass=rd.CalcExactMolWt(m2);dbe=(2+2*d['C']+d['N']-d['H']-sum(d[k] for k in ('Cl','F','Br','I')))/2;fsp3=rd.CalcFractionCSP3(m2);print(d,'sp3 carbons',sum(a.GetAtomicNum()==6 and a.GetHybridization()==Chem.HybridizationType.SP3 for a in m2.GetAtoms()));print(f'{mass:.4f}, {dbe:.0f}, {fsp3:.2f}');\nu='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi';r=requests.get(u,params={'db':'pubmed','id':'41766690','retmode':'xml'},timeout=20);c=r.content;c=gzip.decompress(c) if c.startswith(b'\\x1f\\x8b') else c;print(r.status_code);print(' '.join(ET.fromstring(c).find('.//Abstract').itertext())[:3000])\nPY",
+   "returncode": 0,
+   "output_chars": 906,
+   "output_preview": "PubChem: {'CID': 146624881, 'MolecularFormula': 'C29H32ClF4N7O2', 'SMILES': 'C[C@H]1CN(CCN1C2=NC(=NC3=C(C(=C(C=C32)Cl)C4=C(C(=CC(=N4)N)C)C(F)(F)F)F)OC[C@@H]5CCCN5C)C(=O)C=C', 'MonoisotopicMass': '621.2242136'}\nReconstruction matches parent: True\nCounter({'H': 32, 'C': 29, 'N': 7, 'F': 4, 'O': 2, 'Cl': 1}) sp3 carbons 13\n621.2242, 15, 0.45\n200\nKRAS G12C is one of the most prevalent oncogenic mutations in nonsmall cell lung cancer. Herein we describe the discovery and optimization of divarasib (GDC-6036), an orally available, highly potent, and selective covalent KRAS G12C inhibitor. We demonstr"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "`621.2242`, `15`, `0.45`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

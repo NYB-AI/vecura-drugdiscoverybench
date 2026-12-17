@@ -1,0 +1,57 @@
+{
+ "task": "DD64",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0177",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which residues and covalent links the PDB assigns to chain T before reconstructing the inhibitor.",
+   "command": "curl -fsSL https://files.rcsb.org/download/9L3Q.cif -o 9L3Q.cif && python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9L3Q.cif').sole_block()\nfor cat in ['_struct.','_entity.','_entity_poly.','_struct_asym.','_citation.','_pdbx_entity_nonpoly.','_pdbx_molecule.','_pdbx_reference_molecule.','_struct_conn.']:\n t=b.find_mmcif_category(cat);print(cat,t.tags if t else '',len(t));\n for r in t:\n  if cat=='_struct_conn.' and not any(x=='T' for x in r):continue\n  print(' '.join(r)[:650])\nt=b.get_mmcif_category('_atom_site.');print('T', sorted(set((a,c,s,l) for a,c,s,l,z in zip(t['label_asym_id'],t['label_comp_id'],t['auth_seq_id'],t['label_seq_id'],t['auth_asym_id']) if z=='T'),key=lambda x:int(x[2])))\nPY",
+   "returncode": 0,
+   "output_chars": 6127,
+   "output_preview": "_struct. <gemmi.cif.Table.Row: _struct.entry_id _struct.title _struct.pdbx_model_details _struct.pdbx_formula_weight _struct.pdbx_formula_weight_method _struct.pdbx_model_type_details _struct.pdbx_CASP_flag> 1\n9L3Q 'Cryo-EM structure of SARS-CoV-2 PT Spike Protein complex with a potent broad-spectrum macrocyclic peptide inhibitor 6L3-3P11K' ? ? ? ? N\n_entity. <gemmi.cif.Table.Row: _entity.id _entity.type _entity.src_method _entity.pdbx_description _entity.formula_weight _entity.pdbx_number_of_molecules _entity.pdbx_ec _entity.pdbx_mutation _entity.pdbx_fragment _entity.details> 4\n1 polymer man"
+  },
+  {
+   "step": 2,
+   "t_s": 10.8,
+   "tool": "bash",
+   "intent": "I’ll verify the stereochemistry of the nonstandard residues and the bond that closes the macrocycle.",
+   "command": "python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9L3Q.cif').sole_block();print([c for c in b.get_mmcif_category_names() if 'chem_comp' in c]);\nt=b.get_mmcif_category('_atom_site.');\nfor i,a in enumerate(t['auth_asym_id']):\n if a=='T' and t['label_comp_id'][i] in ['28J','CCS','NH2']:print(*(t[k][i] for k in ('label_comp_id','label_atom_id','type_symbol','label_alt_id','occupancy')))\nPY\ncat /vecura/docs/apis/kb-fulltext.md | head -70\npython - <<'PY'\nimport requests,concurrent.futures\nids='CCS 28J TYR ASP PRO LEU THR GLY PHE LYS NH2'.split();\ndef one(ccd):\n r=requests.get('https://files.rcsb.org/ligands/download/'+ccd+'.cif',timeout=20);r.raise_for_status();open(ccd+'.cif','wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=8) as p:list(p.map(one,ids))\nimport gemmi\nfor c in ('28J','CCS','TYR','THR'):\n b=gemmi.cif.read(c+'.cif').sole_block();print(c,b.find_value('_chem_comp.name'));print(list(map(list,b.find('_pdbx_chem_comp_descriptor.',['type','descriptor']))))\n print(list(map(list,b.find('_chem_comp_atom.',['atom_id','type_symbol','charge','pdbx_stereo_config'])) )[:20]);\nPY",
+   "returncode": 0,
+   "output_chars": 3767,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n['_chem_comp.', '_pdbx_chem_comp_identifier.', '_chem_comp_atom.', '_chem_comp_bond.']\n28J N N False 1.00\n28J CA C False 1.00\n28J CB C False 1.00\n28J CG2 C False 1.00\n28J CG1 C False 1.00\n28J CD1 C False 1.00\n28J C C False 1.00\n28J O O False 1.00\nCCS N N False 1.00\nCCS CA C False 1.00\nCCS CB C False 1.00\nCCS SG S False 1.00\nCCS CD C False 1.00\nCCS CE C False 1.00\nCCS OZ1 O False 1.00\nCCS C C False 1.00\nCCS O O False 1.00\nNH2 N N False 1.00\n\n28J D-alloisoleucine\n[['SMILES', '\"O=C(O)C(N)C(C)CC\"'], ['InChI', '\"InChI=1S/C6H13NO2/c1-3-4(2)5(7)6(8)9/h4-5H,3,7H2,1-2H3,(H,8,9)/t4-,5+/m0/s1\"'], ['InChI"
+  },
+  {
+   "step": 3,
+   "t_s": 28.4,
+   "tool": "bash",
+   "intent": "I’ll generate the neutral SMILES with RDKit and check each stereocenter against the PDB chemical definitions.",
+   "command": "cat > assemble.py <<'PY'\nimport gemmi\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors\nfrom rdkit.Chem import Descriptors\nfrom rdkit.Geometry import Point3D\nfrom collections import defaultdict\nb=gemmi.cif.read('9L3Q.cif').sole_block();t=b.get_mmcif_category('_atom_site.');rows=[dict(zip(t,x)) for x in zip(*t.values()) if True];rows=[x for x in rows if x['auth_asym_id']=='T' and x['type_symbol']!='H'];rw=Chem.RWMol();conf=Chem.Conformer(len(rows));conf.Set3D(True);ids={};comps={}\nfor r in rows:\n s=int(r['label_seq_id']);comp=r['label_comp_id'];name=r['label_atom_id'];comps[s]=comp;atom=Chem.Atom(r['type_symbol'].title());idx=rw.AddAtom(atom);ids[s,name]=idx;conf.SetAtomPosition(idx,Point3D(*[float(r['Cartn_'+k]) for k in 'xyz']))\nwanted={};bt={'sing':Chem.BondType.SINGLE,'doub':Chem.BondType.DOUBLE,'arom':Chem.BondType.AROMATIC}\nfor s,comp in comps.items():\n d=gemmi.cif.read(comp+'.cif').sole_block();\n for n,ster in d.find('_chem_comp_atom.',['atom_id','pdbx_stereo_config']):\n  if ster in ('S','R'):wanted[ids[s,n]]=(s,comp,n,ster)\n for a,c,order in d.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order']):\n  if (s,a) in ids and (s,c) in ids:rw.AddBond(ids[s,a],ids[s,c],bt[order.lower()]);\n if s>1:rw.AddBond(ids[s-1,'C'],ids[s,'N'],Chem.BondType.SINGLE)\nrw.AddBond(ids[12,'CE'],ids[1,'N'],Chem.BondType.SINGLE);m=rw.GetMol();m.AddConformer(conf);Chem.SanitizeMol(m);Chem.AssignStereochemistryFrom3D(m);print('stereo',[(spec,m.GetAtomWithIdx(k).GetProp('_CIPCode')) for k,spec in wanted.items()]);print('SMILES',Chem.MolToSmiles(m));print(rdMolDescriptors.CalcMolFormula(m),Descriptors.MolWt(m),Chem.GetFormalCharge(m),[(a.GetSymbol(),a.GetFormalCharge()) for a in m.GetAtoms() if a.GetFormalCharge()]);print('roundtrip',Chem.MolToSmiles(Chem.MolFromSmiles(Chem.MolToSmiles(m)))==Chem.MolToSmiles(m));\nPY\npython assemble.py\ncurl -fsSL 'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=41587975&format=json' | head -c 1500",
+   "returncode": 0,
+   "output_chars": 1076,
+   "output_preview": "stereo [((1, 'TYR', 'CA', 'S'), 'S'), ((2, 'ASP', 'CA', 'S'), 'S'), ((3, 'PRO', 'CA', 'S'), 'S'), ((4, '28J', 'CA', 'R'), 'R'), ((4, '28J', 'CB', 'S'), 'S'), ((5, 'LEU', 'CA', 'S'), 'S'), ((6, 'THR', 'CA', 'S'), 'S'), ((6, 'THR', 'CB', 'R'), 'R'), ((7, 'PRO', 'CA', 'S'), 'S'), ((8, 'LEU', 'CA', 'S'), 'S'), ((10, 'PHE', 'CA', 'S'), 'S'), ((11, 'LYS', 'CA', 'S'), 'S'), ((12, 'CCS', 'CA', 'R'), 'R')]\nSMILES CC[C@H](C)[C@H]1NC(=O)[C@@H]2CCCN2C(=O)[C@H](CC(=O)O)NC(=O)[C@H](Cc2ccc(O)cc2)NC(=O)CSC[C@@H](C(=O)NCC(N)=O)NC(=O)[C@H](CCCCN)NC(=O)[C@H](Cc2ccccc2)NC(=O)CNC(=O)[C@H](CC(C)C)NC(=O)[C@@H]2CCCN2"
+  },
+  {
+   "step": 4,
+   "t_s": 36.4,
+   "tool": "bash",
+   "intent": "I’ll cross-check the chain assignment against the authors’ description of 6L3-3P11K.",
+   "command": "curl -fsSL 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC12913791/unicode' -o paper.json && python - <<'PY'\nimport json,re\nx=json.load(open('paper.json'))[0]['documents'][0]['passages'];\nfor p in x:\n s=p['text'];\n for z in re.split(r'(?<=[.!?])\\s+',s):\n  if re.search(r'allo.isoleucine|alloisoleucine|thioether|amidat|6L3-3P11K',z,re.I) and re.search('residue|cysteine|proline|lysine|termin|cyclic|thioether|isoleucine',z,re.I):print(z[:800]);\nPY",
+   "args": {
+    "timeout": 20000
+   },
+   "returncode": 0,
+   "output_chars": 1683,
+   "output_preview": "Here, we obtain a macrocyclic peptide, 6L3-3P11K, that effectively inhibits a wide range of SARS-CoV-2 variants and subvariants.\nc Interactions between three macrocyclic peptides in the complex structure of 6L3-3P11K and Prototype S trimer.\nd Interactions between three macrocyclic peptides in the complex structure of 6L3-3P11K and Omicron BA.2.75 S trimer.\nTo elucidate the molecular mechanism of how 6L3-related macrocyclic peptides inhibit virus infection, we prepared the S proteins of SARS-CoV-2 Prototype (PT S) and BA.2.75 (BA.2.75 S), and then incubated them with the 6L3-3P11K peptide to ob"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "`CC[C@H](C)[C@H]1NC(=O)[C@@H]2CCCN2C(=O)[C@H](CC(=O)O)NC(=O)[C@H](Cc2ccc(O)cc2)NC(=O)CSC[C@@H](C(=O)NCC(N)=O)NC(=O)[C@H](CCCCN)NC(=O)[C@H](Cc2ccccc2)NC(=O)CNC(=O)[C@H](CC(C)C)NC(=O)[C@@H]2CCCN2C(=O)[C@H]([C@@H](C)O)NC(=O)[C@H](CC(C)C)NC1=O`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "task": "DD66",
+ "dataset_task_id": "69fa3ea7653acbc6d63b017f",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll search the PDB for OX-40L complexes as well as ligand-only structures, then check each entry against your filters.",
+   "command": "cat /vecura/docs/apis/kb-pdb.md | head -90; vecura pdb.search --help 2>/dev/null | head -40; vecura help pdb",
+   "returncode": 0,
+   "output_chars": 3082,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 10.2,
+   "tool": "bash",
+   "intent": "I’ll cross-check the candidate list using OX-40L’s gene name, protein names, and UniProt accessions.",
+   "command": "cat > find.py <<'PY'\nfrom vecura import pdb\nfrom concurrent.futures import ThreadPoolExecutor\nqs=[('text',x) for x in ['OX40L','OX40 ligand','TNFSF4','OX-40L','CD252','GP34']]+[('uniprot',x) for x in ['P23510','P43488']]\ndef f(q):\n try: print(q,str(pdb.ids(**dict([q]),max_resolution=5,method='X-RAY DIFFRACTION'))[:1800],flush=True)\n except Exception as e: print(e)\nwith ThreadPoolExecutor(8) as ex: list(ex.map(f,qs))\nPY\npython find.py",
+   "returncode": 0,
+   "output_chars": 433,
+   "output_preview": "('uniprot', 'P23510') ['2HEV']\n('uniprot', 'P43488') ['2HEW', '2HEY']\n('text', 'GP34') ['4UXF', '4UXG', '4UXE', '5NXH', '5NXF', '4PN6', '3ROL', '3ROO', '9EJW', '3TID', '4HS3', '2HEV']\n('text', 'OX40L') ['2HEY', '2HEV', '6OGX', '2HEW', '6OKM', '6OKN', '7YK4', '8AG1', '1D0A']\n('text', 'OX40 ligand') ['2HEV', '2HEY', '2HEW']\n('text', 'OX-40L') []\n('text', 'CD252') ['2HEV', '2HEW', '2HEY']\n('text', 'TNFSF4') ['2HEV', '2HEW', '2HEY']\n"
+  },
+  {
+   "step": 3,
+   "t_s": 25.5,
+   "tool": "bash",
+   "intent": "I’ll inspect the deposited sequences, source species, and mutation annotations for every protein chain in the candidate structures.",
+   "command": "cat > check.py <<'PY'\nfrom vecura import pdb\nids='2HEV 2HEW 2HEY 6OGX 6OKM 6OKN 7YK4 8AG1 1D0A 4UXF 4UXG 4UXE 5NXH 5NXF 4PN6 3ROL 3ROO 9EJW 3TID 4HS3'.split(); x=pdb.entries(ids,fields='rcsb_id struct { title } rcsb_accession_info {initial_release_date} exptl {method} rcsb_entry_info { resolution_combined } polymer_entities { rcsb_polymer_entity {pdbx_description pdbx_mutation} entity_poly {rcsb_mutation_count} rcsb_entity_source_organism { scientific_name } }'); print(str(x)[:12000])\nPY\npython check.py\nfor i in 2HEV 2HEW 2HEY; do curl -s https://files.rcsb.org/download/$i.cif > $i.cif & done; wait; python - <<'PY'\nimport gemmi,glob\nfor p in glob.glob('*.cif'):\n b=gemmi.cif.read(p).sole_block(); print(p);print(b.get_mmcif_category('_struct_ref_seq_dif.')); print(b.get_mmcif_category('_entity.').get('pdbx_mutation'))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[{'rcsb_id': '2HEV', 'struct': {'title': 'Crystal structure of the complex between OX40L and OX40'}, 'rcsb_accession_info': {'initial_release_date': '2006-08-29T00:00:00Z'}, 'exptl': [{'method': 'X-RAY DIFFRACTION'}], 'rcsb_entry_info': {'resolution_combined': [2.41]}, 'polymer_entities': [{'rcsb_polymer_entity': {'pdbx_description': 'Tumor necrosis factor receptor superfamily member 4', 'pdbx_mutation': None}, 'entity_poly': {'rcsb_mutation_count': 0}, 'rcsb_entity_source_organism': [{'scientific_name': 'Homo sapiens'}]}, {'rcsb_polymer_entity': {'pdbx_description': 'Tumor necrosis factor lig"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "**Only one OX-40L X-ray structure met all your criteria as of December 31, 2024:**\n\n| PDB ID | Source species | X-ray resolution |\n|---|---|---|\n| **2HEW** [1](https://www.rcsb.org/structure/2HEW) | *Mus musculus* | 1.45 Å |\n\n2HEW contains mouse OX-40L with no annotated point mutations. Its four extra N-terminal residues are annotated as cloning artifacts, not substitutions. [1](https://www.rcsb.org/structure/2HEW)\n\nNo human OX-40L structure qualified: **2HEV** contains two point mutations in human OX-40L (N90D and N114D). [2](https://www.rcsb.org/structure/2HEV) **2HEY** was excluded because it contains mouse OX-40L bound to the human OX40 receptor. [3](https://www.rcsb.org/structure/2HEY)\n\n## References\n1. RCSB PDB 2HEW: The X-ray crystal structure of murine OX40L — https://www.rcsb.org/structure/2HEW\n2. RCSB PDB 2HEV: Crystal structure of the complex between OX40L and OX40 — https://www.rcsb.org/structure/2HEV\n3. RCSB PDB 2HEY: Crystal structure of murine OX40L bound to human OX40 — https://www.rcsb.org/structure/2HEY",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

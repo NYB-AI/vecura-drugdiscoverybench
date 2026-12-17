@@ -1,0 +1,44 @@
+{
+ "task": "DD61",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9371",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited coordinates and chemistry of 7OE in chain A before measuring its internal hydrogen bonds.",
+   "command": "pwd; ls -la; curl -fsSL https://files.rcsb.org/download/7RT5.cif -o 7RT5.cif; curl -fsSL https://files.rcsb.org/ligands/download/7OE.cif -o 7OE.cif; head -85 7OE.cif; grep -E -i '^_struct.title|covale|^(HETATM|ATOM) +[0-9]+ +[A-Z]+ +[^ ]+ +. +7OE ' 7RT5.cif | head -120",
+   "returncode": 0,
+   "output_chars": 9997,
+   "output_preview": "/work/[id]\ntotal 4\ndrwx------ 3 10225 10225   26 Dec  7 08:21 .\ndrwx--x--x 1 root  root  4096 Dec  7 08:21 ..\ndrwx------ 2 10225 10225   10 Dec  7 08:21 .tmp\ndata_7OE\n#\n\n_chem_comp.id                                   7OE\n_chem_comp.name                                 \"4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-7-(8-ethynyl-7-fluoronaphthalen-1-yl)-8-fluoro-2-{[(4s,7as)-tetrahydro-1H-pyrrolizin-7a(5H)-yl]methoxy}pyrido[4,3-d]pyrimidine\"\n_chem_comp.type                                 non-polymer\n_chem_comp.pdbx_type                            HETAIN\n_chem_co"
+  },
+  {
+   "step": 2,
+   "t_s": 15.8,
+   "tool": "bash",
+   "intent": "I’ll measure the donor–acceptor distances and hydrogen angles, including how protonation of the bicyclic amines affects the count.",
+   "command": "grep -A2 '^_struct.title' 7RT5.cif; grep -i -E 'crystal_grow.pH|pH [0-9]' 7RT5.cif; sed -n '84,96p;120,225p' 7OE.cif; python - <<'PY'\nimport gemmi, numpy as np\nfrom rdkit import Chem\nfrom itertools import product\nst=gemmi.read_structure('7RT5.cif'); lig=next(r for r in st[0]['A'] if r.name=='7OE'); c=gemmi.cif.read('7OE.cif').sole_block()\nxyz={a.name:np.array(list(a.pos)) for a in lig}; elems={a.name:a.element.name for a in lig}; m=Chem.RWMol(); ix={}\nfor k,v in xyz.items(): ix[k]=m.AddAtom(Chem.Atom(elems[k])); m.GetAtomWithIdx(ix[k]).SetProp('name',k)\nfor a,b,t in c.find('_chem_comp_bond.', ['atom_id_1','atom_id_2','value_order']):\n if a in ix and b in ix: m.AddBond(ix[a],ix[b],{'SING':Chem.BondType.SINGLE,'DOUB':Chem.BondType.DOUBLE,'TRIP':Chem.BondType.TRIPLE}[t])\nconf=Chem.Conformer(len(ix));\nfor k,i in ix.items():conf.SetAtomPosition(i,xyz[k].tolist())\nm.AddConformer(conf); Chem.SanitizeMol(m)\nfor prot in [(),('N05',),('N06',),('N05','N06')]:\n mc=Chem.Mol(m)\n for k in prot: mc.GetAtomWithIdx(ix[k]).SetFormalCharge(1)\n Chem.SanitizeMol(mc); mc=Chem.AddHs(mc,addCoords=True); co=mc.GetConformer().GetPositions(); hits=[]\n print('protonated',prot)\n for d,a in product([k for k in ix if elems[k] in ('N','O')],repeat=2):\n  if d==a or a in prot or len(Chem.GetShortestPath(mc,ix[d],ix[a]))<4:continue\n  for h in mc.GetAtomWithIdx(ix[d]).GetNeighbors():\n   if h.GetSymbol()!='H':continue\n   x,y,z=co[[ix[d],h.GetIdx(),ix[a]]]; dist=np.linalg.norm(x-z); u=x-y;v=z-y;deg=np.degrees(np.arccos(np.clip(u@v/(np.linalg.norm(u)*np.linalg.norm(v)),-1,1)))\n   if dist<3.5:\n    print('close',d,h.GetIdx(),a,dist,deg)\n    if deg>90:hits.append((d,h.GetIdx(),a))\n print('count',len(hits));\nPY",
+   "returncode": 0,
+   "output_chars": 6421,
+   "output_preview": "_struct.title                        \n;Crystal structure of KRAS G12D with compound 36 (4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-7-(8-ethynyl-7-fluoronaphthalen-1-yl)-8-fluoro-2-{[(4s,7as)-tetrahydro-1H-pyrrolizin-7a(5H)-yl]methoxy}pyrido[4,3-d]pyrimidine) bound\n;\n_exptl_crystal_grow.pH              ? \n_exptl_crystal_grow.pdbx_details    '100 mM sodium citrate, pH 4.5, 26% PEG8000, 200 mM ammonium acetate' \n7OE  N02  N2   N  0  1  Y  N  N   4.087   5.204  -22.854  -1.924  -1.663  -0.086  N02  7OE  37  \n7OE  N03  N3   N  0  1  Y  N  N   0.364   2.649  -24.578   2.698  -1.594  -0.952  N03  "
+  },
+  {
+   "step": 3,
+   "t_s": 25.8,
+   "tool": "bash",
+   "intent": "The count depends on whether one amine carries a hydrogen, so I’ll check its predicted state at the reported crystallization pH of 4.5.",
+   "command": "grep -A24 '^_citation.id' 7RT5.cif | head -26; python - <<'PY'\nfrom dimorphite_dl import protonate_smiles\nimport gemmi\nfrom rdkit import Chem\nc=gemmi.cif.read('7OE.cif').sole_block(); sm=next(r[2].strip('\"') for r in c.find('_pdbx_chem_comp_descriptor.', ['type','program','descriptor']) if r[0]=='SMILES_CANONICAL' and r[1]=='CACTVS'); print('before',sm); print(protonate_smiles(sm,ph_min=4.5,ph_max=4.5,precision=0))\nst=gemmi.read_structure('7RT5.cif'); lig=next(r for r in st[0]['A'] if r.name=='7OE');\nfor a in lig:\n if a.element.name not in ('N','O'): continue\n print(a.name, [(str(r.seqid)+':'+r.name,b.name,round(b.pos.dist(a.pos),2)) for r in st[0]['A'] if r.name!='7OE' for b in r if b.element.name in ('O','N') and b.pos.dist(a.pos)<3.6]);\nPY",
+   "returncode": 0,
+   "output_chars": 1671,
+   "output_preview": "_citation.id                        primary \n_citation.journal_abbrev            J.Med.Chem. \n_citation.journal_id_ASTM           JMCMAR \n_citation.journal_id_CSD            0151 \n_citation.journal_id_ISSN           0022-2623 \n_citation.journal_full              ? \n_citation.journal_issue             ? \n_citation.journal_volume            65 \n_citation.language                  ? \n_citation.page_first                3123 \n_citation.page_last                 3133 \n_citation.title                     'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.' \n_citati"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

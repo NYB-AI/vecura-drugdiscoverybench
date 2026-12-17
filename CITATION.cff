@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use these results, please cite them as below."
+title: "Vecura on DrugDiscoveryBench: results, settings and per-task outputs"
+type: dataset
+version: "1.0.0"
+authors:
+  - name: "Nanyang Biologics"
+repository-code: "https://github.com/NYB-AI/vecura-drugdiscoverybench"
+license: MIT
+keywords:
+  - DrugDiscoveryBench
+  - benchmark
+  - drug discovery
+  - AI agents
+references:
+  - type: software
+    title: "DrugDiscoveryBench"
+    authors:
+      - name: "Scale AI"
+      - name: "Phylo"
+    url: "https://github.com/scaleapi/DrugDiscoveryBench"

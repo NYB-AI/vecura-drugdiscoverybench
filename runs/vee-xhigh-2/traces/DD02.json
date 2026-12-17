@@ -1,0 +1,264 @@
+{
+ "task": "DD02",
+ "dataset_task_id": "69b03699a937c74c3ac42225",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the RAF1 sequence, the pET-28a(+) reading frame, and which binding partners could remain on the resin after TEV cleavage.",
+   "command": "pwd; ls -la; cat /vecura/docs/apis/kb-fulltext.md | head -90; vecura help lit; vecura help web; vecura help uniprot",
+   "returncode": 0,
+   "output_chars": 190,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md; platform tool help omitted: lit, web, uniprot]\n/work/[id]\ntotal 12\ndrwx------ 3 10467 10467   26 Dec  9 13:43 .\ndrwx--x--x 1 root  root  8192 Dec  9 13:43 ..\ndrwx------ 2 10467 10467   10 Dec  9 13:43 .tmp"
+  },
+  {
+   "step": 2,
+   "t_s": 31.4,
+   "tool": "bash",
+   "intent": "I’ll translate the primer junctions and look up the human RAF1 isoform X1 record to identify the expressed termini.",
+   "command": "python - <<'PY'\nfrom Bio.Seq import Seq\nfor name,s in [('F','GTAACGGATCCATGGAGCACATACAGGGAGC'),('R','CTCGAGGCTCTGAAAATACAGATTCTCGAAGACAGGCAGCCTCGGGG')]:\n t=Seq(s) if name=='F' else Seq(s).reverse_complement(); print(name,len(t),t); print([str(t[i:].translate()) for i in range(3)])\nimport requests\nurl='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi';r=requests.get(url,params={'db':'protein','term':'Homo sapiens[orgn] AND RAF1[gene] AND \"isoform X1\"[Title] AND refseq[filter]','retmode':'json'}); print(r.status_code,r.text[:4000])\nif r.ok:\n u=r.json()['esearchresult']['idlist']; r=requests.get(url.replace('esearch','efetch'),params={'db':'protein','rettype':'gp','retmode':'text','id':','.join(u)}); open('rafx1.gp','w').write(r.text);print(r.text[:4000]);\nPY",
+   "returncode": 0,
+   "output_chars": 5181,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/Bio/Seq.py:2874: BiopythonWarning: Partial codon, len(sequence) not a multiple of three. Explicitly trim the sequence or add trailing N before translation. This may become an error in future.\n  warnings.warn(\nF 31 GTAACGGATCCATGGAGCACATACAGGGAGC\n['VTDPWSTYRE', '*RIHGAHTGS', 'NGSMEHIQG']\nR 47 CCCCGAGGCTGCCTGTCTTCGAGAATCTGTATTTTCAGAGCCTCGAG\n['PRGCLSSRICIFRAS', 'PEAACLRESVFSEPR', 'PRLPVFENLYFQSLE']\n200 {\"header\":{\"type\":\"esearch\",\"version\":\"0.3\"},\"esearchresult\":{\"count\":\"6\",\"retmax\":\"6\",\"retstart\":\"0\",\"idlist\":[\"2462591665\",\"2462591663\",\"2462591661\",\"22173"
+  },
+  {
+   "step": 3,
+   "t_s": 31.4,
+   "tool": "bash",
+   "intent": "I’ll retrieve the pET-28a(+) sequence to see which His tags the BamHI–XhoI insert actually keeps in frame.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls={'snap':'https://www.snapgene.com/sequences/pet_and_duet_vectors_(novagen)/pET-28a(%2B)','snapgb':'https://media.addgene.org/snapgene-media/v1.7.1/data/[id]/dna/pET-28a(%2B).dna','novagen':'https://www.novoprolabs.com/vector/Vge2taoa','efetch':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=nuccore&term=pET-28a%28%2B%29%5BTitle%5D&retmax=20&retmode=json','snap2':'https://www.snapgene.com/plasmids/pet_and_duet_vectors_(novagen)/pET-28a(%2B)'}\ndef f(kv):\n k,u=kv; \n try:\n  r=requests.get(u,timeout=18);open(k+'.data','wb').write(r.content);print(k,r.status_code,r.url,len(r.content),r.text[:400] if 'text' in r.headers.get('Content-Type','') else r.headers.get('Content-Type',''))\n except Exception as e: print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor() as ex: list(ex.map(f,urls.items()))\nPY\nfor f in snap.data snap2.data; do grep -Eoi '.{0,55}(\\.dna|\\.gb|download-sequence|media.addgene).{0,80}' \"$f\" | head -12; done",
+   "returncode": 0,
+   "output_chars": 3198,
+   "output_preview": "novagen HTTPSConnectionPool(host='www.novoprolabs.com', port=443): Max retries exceeded with url: /vector/Vge2taoa (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 403 Forbidden')))\nsnapgb 404 https://media.addgene.org/snapgene-media/v1.7.1/data/[id]/dna/pET-28a(%2B).dna 9 Not Found\nsnap2 200 https://www.snapgene.com/plasmids/pet_and_duet_vectors_(novagen)/pET-28a(%2B) 133374 <!DOCTYPE html><html lang=\"en-US\" prefix=\"og: https://ogp.me/ns#\"><head><meta charSet=\"utf-8\" data-next-head=\"\"/><meta name=\"viewport\" content=\"width=d"
+  },
+  {
+   "step": 4,
+   "t_s": 31.4,
+   "tool": "bash",
+   "intent": "I’ll check the interaction annotations and published evidence for which untagged proteins bind kinase-dead RAF1.",
+   "command": "python - <<'PY'\nfrom vecura import lit,uniprot\nimport json,concurrent.futures\nqueries={'p1':'(\"RAF1\" OR \"c-Raf\") AND (\"K375M\" OR \"Lys375Met\")','p2':'(\"c-Raf\" OR \"RAF1\") AND (\"p38\" OR \"MAPK14\") AND (binding OR interaction) AND (kinase-dead OR kinase-inactive OR K375M)','p3':'Raf-1 14-3-3 Escherichia coli phosphorylation binding'}\ndef f(kv):\n k,q=kv;a=lit.search(q,size=18);open(k+'.json','w').write(json.dumps(a)); print(k,str(a)[:6500])\ndef uni():\n try:\n  a=uniprot.entries(['P04049','P31946','Q04917','Q16539','P01111'],fields='accession,id,gene_names,sequence,cc_subunit,cc_interaction,ft_mutagen,ft_mod_res,ft_chain');open('uni.json','w').write(json.dumps(a)); print([(e['primaryAccession'],e['sequence']['length'],e['sequence']['molWeight']) for e in a]);\n except Exception as e: print(str(e))\nwith concurrent.futures.ThreadPoolExecutor() as ex:\n x=ex.submit(uni);list(ex.map(f,queries.items()));x.result()\nPY",
+   "returncode": 0,
+   "output_chars": 5475,
+   "output_preview": "[('P04049', 648, 73052), ('P31946', 246, 28082), ('Q04917', 246, 28219), ('Q16539', 360, 41293), ('P01111', 189, 21229)]\np3 {'query': 'Raf-1 14-3-3 Escherichia coli phosphorylation binding', 'papers': [{'pmid': '8663231', 'title': 'Activation-modulated association of 14-3-3 proteins with Cbl in T cells.', 'authors': ['Liu YC', 'Elly C', 'Yoshida H', 'Bonnefoy-Berard N', 'Altman A'], 'journal': 'The Journal of biological chemistry', 'year': '1996', 'doi': '10.1074/jbc.271.24.14591', 'url': 'https://doi.org/10.1074/jbc.271.24.14591'}, {'pmid': '7499362', 'title': 'Identification of the site of i"
+  },
+  {
+   "step": 5,
+   "t_s": 50.8,
+   "tool": "bash",
+   "intent": "I’ll map the reverse primer against RAF1 rather than assuming it amplifies the whole coding sequence.",
+   "command": "python - <<'PY'\nfrom Bio import SeqIO\nfrom bs4 import BeautifulSoup\nimport json,re\nfor r in SeqIO.parse('rafx1.gp','genbank'):\n print(r.id, len(r.seq),r.seq[:35], r.seq[374],r.seq[-55:],r.seq.find('PRLPVF'),r.seq.find('MEHIQG'))\ns=BeautifulSoup(open('snap2.data').read(),'html.parser'); d=json.loads(s.find(id='__NEXT_DATA__').string); print(d.keys());p=d['props']['pageProps'];print(p.keys());\ndef walk(d,p=''):\n if isinstance(d,dict):\n  for k,v in d.items():\n   if 'sequence' in k.lower() or ('pET-28a' in str(v) and len(str(v))<300) or ('file' in k.lower() and 'related' not in p.lower() and not isinstance(v,(dict,list))): print(p+'.'+k,str(v)[:200])\n   if isinstance(v,(dict,list)) and ('related' not in k.lower() and 'collection' not in k.lower()): walk(v,p+'.'+k)\n elif isinstance(d,list):\n  if len(d)<4:\n   for v in d: walk(v,p+'[]')\nwalk(p)\na=json.load(open('uni.json'))\nfor e in a:\n print(e['primaryAccession'],e['sequence']['value'][:40],e['sequence']['value'][-40:]);\n if e['primaryAccession']=='P04049':\n  for c in e['comments']:\n   if c['commentType']=='SUBUNIT': print(c)\n   elif c['commentType']=='INTERACTION': print([i['interactant2'] for i in c['interactions'] if any(t in str(i['interactant2']) for t in ['P31946','Q04917','Q16539','P01111'])]);\n  print('Mut annotation', [f for f in e.get('features',[]) if f.get('location',{}).get('start',{}).get('value') in (375,621,259)])\nPY\ncat efetch.data",
+   "returncode": 0,
+   "output_chars": 6753,
+   "output_preview": "XP_054203391.1 648 MEHIQGAWKTISNGFGFKDAVFDGSSCISPTIVQQ K EERPLFPQILSSIELLQHSLPKINRSASEPSLHRAAHTEDINACTLTTSPRLPVF 642 0\nXP_054203390.1 648 MEHIQGAWKTISNGFGFKDAVFDGSSCISPTIVQQ K EERPLFPQILSSIELLQHSLPKINRSASEPSLHRAAHTEDINACTLTTSPRLPVF 642 0\nXP_054203389.1 648 MEHIQGAWKTISNGFGFKDAVFDGSSCISPTIVQQ K EERPLFPQILSSIELLQHSLPKINRSASEPSLHRAAHTEDINACTLTTSPRLPVF 642 0\nXP_047304606.1 648 MEHIQGAWKTISNGFGFKDAVFDGSSCISPTIVQQ K EERPLFPQILSSIELLQHSLPKINRSASEPSLHRAAHTEDINACTLTTSPRLPVF 642 0\nXP_047304605.1 648 MEHIQGAWKTISNGFGFKDAVFDGSSCISPTIVQQ K EERPLFPQILSSIELLQHSLPKINRSASEPSLHRAAHTEDINACTLTTSPRLPVF 642 0\nXP_01"
+  },
+  {
+   "step": 6,
+   "t_s": 74.9,
+   "tool": "bash",
+   "intent": "I’ll check the RAF1 X1 coding sequence for internal restriction sites and compare the reference records at the mutation and primer sites.",
+   "command": "python - <<'PY'\nimport requests, re\nfrom Bio import SeqIO\nfrom collections import defaultdict\nD=defaultdict(list)\nfor r in SeqIO.parse('rafx1.gp','genbank'):\n D[str(r.seq)].append(r.id); print(r.id,r.annotations.get('db_source',''),[f.qualifiers.get('coded_by') for f in r.features if 'coded_by' in f.qualifiers]);\nprint('Unique proteins', [v for v in D.values()]);\nr=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'nuccore','id':','.join([r.annotations['db_source'].split()[-1] for r in SeqIO.parse('rafx1.gp','genbank')]),'rettype':'gb','retmode':'text'});open('cds.gb','w').write(r.text)\nfor r in SeqIO.parse('cds.gb','genbank'):\n for f in r.features:\n  if f.type=='CDS':\n   cds=f.extract(r.seq);print(r.id,cds[:35],cds[-50:], {s:[m.start() for m in re.finditer(s,str(cds))] for s in ['GGATCC','CTCGAG']});open('cds.txt','w').write(str(cds))\nPY\npython - <<'PY'\nimport json\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('snap2.data').read(),'html.parser');p=json.loads(s.find(id='__NEXT_DATA__').string)['props']['pageProps']['plasmid'];print([(k,str(v)[:160]) for k,v in p.items()]);print([(s.get('id'),s.get('href'),s.get('src')) for s in s.find_all(['script','iframe','a']) if 'download' in str(s.get('href','')).lower() or s.name=='iframe' or s.name=='script' and 'pages' in str(s)])\nPY",
+   "returncode": 0,
+   "output_chars": 2312,
+   "output_preview": "XP_054203391.1 REFSEQ: accession XM_054347416.1 [['XM_054347416.1:122..2068']]\nXP_054203390.1 REFSEQ: accession XM_054347415.1 [['XM_054347415.1:94..2040']]\nXP_054203389.1 REFSEQ: accession XM_054347414.1 [['XM_054347414.1:425..2371']]\nXP_047304606.1 REFSEQ: accession XM_047448650.1 [['XM_047448650.1:122..2068']]\nXP_047304605.1 REFSEQ: accession XM_047448649.1 [['XM_047448649.1:99..2045']]\nXP_011532276.1 REFSEQ: accession XM_011533974.3 [['XM_011533974.3:425..2371']]\nUnique proteins [['XP_054203391.1', 'XP_054203390.1', 'XP_054203389.1', 'XP_047304606.1', 'XP_047304605.1', 'XP_011532276.1']]\nX"
+  },
+  {
+   "step": 7,
+   "t_s": 74.9,
+   "tool": "bash",
+   "intent": "I’ll check whether the K375M change has a documented effect on binding to any of the four specified proteins.",
+   "command": "python - <<'PY'\nimport json\nfor e in json.load(open('uni.json')):\n print(e['primaryAccession'],e['sequence']['value'][:40],e['sequence']['value'][-40:]);\n for c in e.get('comments',[]):\n  if c['commentType']=='INTERACTION':print('interactors',[str(i) for i in c['interactions'] if any(t in str(i.get('interactant2',{})) for t in ['P04049','P31946','Q04917','Q16539','P01111']) or ('K375M' in str(i))]);\n  if c['commentType']=='SUBUNIT' and e['primaryAccession']!='P04049':print(c['texts'][0]['value'][:8000]);\n if e['primaryAccession']=='P04049': print('Mut annotation', [f for f in e.get('features',[]) if f.get('location',{}).get('start',{}).get('value') in (375,621,259)])\nPY\npython - <<'PY'\nfrom vecura import lit\nimport concurrent.futures,json\nqs={'14no':'Raf-1 14-3-3 phosphorylation-independent cysteine rich domain','14kd':'kinase-dead Raf-1 14-3-3 Ser621 binding','map':'(\"Raf-1\" OR \"c-Raf\") AND (\"p38alpha\" OR \"p38 alpha\" OR \"MAPK14\" OR \"p38 MAP kinase\") AND (binds OR interacts OR \"physically\" OR \"binding\")','nras':'N-ras Raf-1 binding GDP GTP purified affinity','prim':'(\"kinase-dead\" OR \"kinase-inactive\") AND \"Raf-1\" AND \"14-3-3\"'}\ndef search(q):\n k,t=q;res=lit.search(t,size=22);open(k+'.json','w').write(json.dumps(res));print(k,[(r['pmid'],r['title']) for r in res.get('papers',[])])\nwith concurrent.futures.ThreadPoolExecutor() as ex: list(ex.map(search,qs.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 8169,
+   "output_preview": "P04049 MEHIQGAWKTISNGFGFKDAVFDGSSCISPTIVQQFGYQR LQHSLPKINRSASEPSLHRAAHTEDINACTLTTSPRLPVF\ninteractors []\nMut annotation [{'type': 'Modified residue', 'location': {'start': {'value': 259, 'modifier': 'EXACT'}, 'end': {'value': 259, 'modifier': 'EXACT'}}, 'description': 'Phosphoserine; by PKA, PKC and PKB/AKT1', 'evidences': [{'evidenceCode': 'ECO:0000269', 'source': 'PubMed', 'id': '10576742'}, {'evidenceCode': 'ECO:0000269', 'source': 'PubMed', 'id': '10801873'}, {'evidenceCode': 'ECO:0000269', 'source': 'PubMed', 'id': '11756411'}, {'evidenceCode': 'ECO:0000269', 'source': 'PubMed', 'id': '150"
+  },
+  {
+   "step": 8,
+   "t_s": 109.0,
+   "tool": "bash",
+   "intent": "I’ll verify the vector-encoded residues on both sides of the insert so the TEV products have the correct masses.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re,requests\ns=BeautifulSoup(open('snap2.data').read(),'html.parser');print([(t.name,str(t)[:300]) for t in s.find_all(['img','iframe']) if 'plasmid' in str(t) or 'vector' in str(t)][-20:]);u='https:'+next(t['src'] for t in s.select('script[src]') if 'plasmidID' in t['src']);r=requests.get(u);open('snap.js','w').write(r.text); print([(x.start(),r.text[x.start()-80:x.start()+150]) for x in re.finditer(r'\\.dna|\\.com|\\.zip|\\.gb|downloadUrl',r.text,flags=re.I)][:80]);print(s.get_text(' ',strip=True)[-5000:]);\nPY\npython - <<'PY'\nimport requests,concurrent.futures\nurls={'add':'https://www.addgene.org/vector-database/2565/', 'ngb':'https://www.ncbi.nlm.nih.gov/sviewer/viewer.fcgi?id=EF442785.1&db=nuccore&report=genbank&retmode=text','cdn':'https://www.snapgene.com/local/fetch.php?set=pet_and_duet_vectors_(novagen)&plasmid=pET-28a(%2B)','sgb':'https://media.addgene.org/data/plasmids/$(x).dna','mapclient':'https://www.merckmillipore.com/deepweb/assets/sigmaaldrich/product/documents/254/420/69864-000.pdf'}\ndef f(kv):\n k,u=kv;r=requests.get(u,timeout=20);open(k+'.data','wb').write(r.content);print(k,r.status_code,r.url,r.content[:170])\nwith concurrent.futures.ThreadPoolExecutor() as ex: list(ex.map(f,[(k,u) for k,u in urls.items() if k!='sgb']))\nPY",
+   "returncode": 0,
+   "output_chars": 6843,
+   "output_preview": "[('img', '<img alt=\"\" class=\"image mr-2 max-w-7\" src=\"https://cdn.snapgene.com/assets/22.5.1/assets/images/snapgene/plasmid-details/snapgene.png\"/>'), ('img', '<img alt=\"\" class=\"image mr-2 max-w-7\" src=\"https://cdn.snapgene.com/assets/22.5.1/assets/images/snapgene/plasmid-details/snapgene-viewer.png\"/>')]\n[(546, 'TLE\":\"{{title}} Sequence and Map\",\"META_ARTICLE_PUBLISHER\":\"https://www.facebook.com/SnapGene\",\"META_AUTHOR\":\"GraphPad Software, LLC\",\"META_SITE_NAME\":\"SnapGene\",\"META_LOCALE\":\"en_US\",\"META_TYPE\":\"article\",\"META_TWITTER_SITE\":\"@Sn'), (984, 'TLE\":\"{{title}} Sequence and Map\",\"META_ART"
+  },
+  {
+   "step": 9,
+   "t_s": 109.0,
+   "tool": "bash",
+   "intent": "I’ll check direct binding measurements for N-Ras and RAF1 and the evidence for phosphorylation-dependent and independent 14-3-3 binding.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nimport concurrent.futures,json,requests\nqs={'crd':'(\"14-3-3\" AND \"Raf\" AND \"cysteine-rich\")','14b':'(\"14-3-3\" AND (\"c-Raf\" OR \"Raf-1\") AND \"unphosphorylated\")','14c':'(\"14-3-3\" AND (\"c-Raf\" OR \"Raf-1\") AND \"phosphorylation-independent\")','kdphos':'Raf Ser621 autophosphorylation kinase dead','kdser':'\"Raf\" AND \"K375M\" AND \"14-3-3\"'}\ndef search(q):\n k,t=q;res=lit.search(t,size=24);open(k+'.json','w').write(json.dumps(res));print(k,[(r['pmid'],r['title']) for r in res.get('papers',[])])\nwith concurrent.futures.ThreadPoolExecutor() as ex: list(ex.map(search,qs.items()))\nr=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi', params={'db':'pubmed','id':'7852367,10620507,9091312,7623807','rettype':'abstract','retmode':'text'});print(r.text[:13000]);open('papers1.txt','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 9638,
+   "output_preview": "kdphos []\nkdser []\n14b [('9632691', '14-3-3zeta binds a phosphorylated Raf peptide and an unphosphorylated peptide via its conserved amphipathic groove.'), ('12196103', 'Exoenzyme S binds its cofactor 14-3-3 through a non-phosphorylated motif.'), ('8637718', 'Activated Ras displaces 14-3-3 protein from the amino terminus of c-Raf-1.'), ('23422566', 'Molecular tweezers modulate 14-3-3 protein-protein interactions.'), ('10903129', '14-3-3 proteins are required for the inhibition of Ras by exoenzyme S.'), ('9360956', '14-3-3 is phosphorylated by casein kinase I on residue 233. Phosphorylation at "
+  },
+  {
+   "step": 10,
+   "t_s": 146.6,
+   "tool": "bash",
+   "intent": "I’ll translate the assembled plasmid and calculate average masses for both tagged TEV products and the four untagged monomers.",
+   "command": "cat > masses.py <<'PY'\nfrom Bio import SeqIO,SeqUtils\nfrom Bio.Seq import Seq\nimport json\nv=SeqIO.read('cdn.data','snapgene');print('Vector',len(v.seq))\nfor f in v.features:\n if f.qualifiers.get('label') and any(s in str(f.qualifiers['label']).lower() for s in ['his','thrombin','t7 tag','rbs','t7 promoter']): print(f.location, f.qualifiers, f.extract(v.seq))\nvs=str(v.seq.reverse_complement());b=vs.index('GGATCC'); x=vs.index('CTCGAG');print('BamHI, XhoI',b,x);print('Start',vs[b-150:b+6],vs[x:x+40]);\nc=open('cds.txt').read().strip();print('RAF template K375', c[374*3:375*3], str(Seq(c).translate())[374]);mut=c[:374*3]+'ATG'+c[375*3:];assert str(Seq(c).translate())[374]=='K';F='GTAACGGATCCATGGAGCACATACAGGGAGC'; R='CTCGAGGCTCTGAAAATACAGATTCTCGAAGACAGGCAGCCTCGGGG'; Rrc=str(Seq(R).reverse_complement()); n=next(i for i in range(len(Rrc),0,-1) if c[:-3].endswith(Rrc[:i])); print('Primer complement',n,Rrc[:n],Rrc[n:]);assert mut.startswith(F.split('GGATCC')[1]); new=mut[:-3]+Rrc[n:];assert new.endswith('CTCGAG'); dna=vs[:b+6]+new+vs[x+6:];atg=dna.rindex('ATGGGCAGC',b-150,b);protein=str(Seq(dna[atg:atg+(len(dna)-atg)//3*3]).translate(to_stop=True)); print('Product',protein);left,right=protein.split('ENLYFQ');left+='ENLYFQ';print(len(left),len(right),left[:50],left[-24:],right)\nfor k,p in [('n term',left[:left.index('MEHIQ')]),('precursor',protein),('RAF after TEV',left),('RAF after TEV -iMet',left[1:]),('tag fragment',right)]+[(e['primaryAccession'],e['sequence']['value']) for e in json.load(open('uni.json'))]:print(k,len(p),SeqUtils.molecular_weight(p,seq_type='protein')/1000, '%.1f'%(SeqUtils.molecular_weight(p,seq_type='protein')/1000))\nPY\npython masses.py",
+   "returncode": 0,
+   "output_chars": 2352,
+   "output_preview": "Vector 5369\n[242:260](-) {'codon_start': [1], 'product': ['thrombin recognition and cleavage site'], 'transl_table': [1], 'translation': ['LVPRGS'], 'label': ['thrombin site']} CTGGTGCCGCGCGGCAGC\n[306:312](+) {'note': ['ribosome binding site'], 'label': ['RBS']} CTCCTT\n[269:287](-) {'codon_start': [1], 'product': ['6xHis affinity tag'], 'transl_table': [1], 'translation': ['HHHHHH'], 'label': ['6xHis']} CATCATCATCATCATCAC\n[139:157](-) {'codon_start': [1], 'product': ['6xHis affinity tag'], 'transl_table': [1], 'translation': ['HHHHHH'], 'label': ['6xHis']} CACCACCACCACCACCAC\n[367:386](-) {'not"
+  },
+  {
+   "step": 11,
+   "t_s": 146.6,
+   "tool": "bash",
+   "intent": "I’ll check curated interaction records for experiments on this specific mutant rather than extrapolating only from wild-type RAF1.",
+   "command": "ls /vecura/docs/apis | grep -Ei 'intact|interaction|biogrid|interactome|psicquic'; python - <<'PY'\nimport requests,concurrent.futures, json\nURL='https://www.ebi.ac.uk/Tools/webservices/psicquic/intact/webservices/current/search/query/'\nqs={'inter':'id:P04049 AND (id:P31946 OR id:Q04917 OR id:Q16539 OR id:P01111)','muts':'id:P04049 AND (feature_type:\"mutation\" OR feature_type:\"mutation increasing interaction\" OR feature_type:\"mutation disrupting interaction\")','alt':'P04049 AND (P31946 OR Q04917 OR Q16539 OR P01111)'}\ndef fetch(arg):\n k,q=arg;r=requests.get(URL+q,params={'format':'tab27','maxResults':1000},timeout=32);open('intact_'+k+'.tsv','wb').write(r.content); print(k,r.status_code,len(r.content),r.text[:300]);\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(fetch,qs.items()))\nPY\npython - <<'PY'\nfrom vecura import lit\nimport concurrent.futures,json\nqs={'partners':'((\"BRAF\" OR \"RAF1\" OR \"c-Raf\") AND \"edgotype\") OR (\"RAF1\" AND \"edgetic\")','1433iso':'Raf-1 14-3-3 eta phosphorylation binding recombinant Raf Escherichia','1433choice':'14-3-3 eta Raf-1 kinase dead interaction yeast','1433classic':'14-3-3 Raf-1 beta interaction yeast two-hybrid eta Ras binding','rafphy':'14-3-3 RAF unphosphorylated binary interaction phosphorylation Raf kinase in vitro bacteria'}\ndef f(kq):\n k,q=kq;a=lit.search(q,size=15);print(k,[(r['pmid'],r['title']) for r in a.get('papers',[])]);open(k+'.json','w').write(json.dumps(a));\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(f,qs.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 1044,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 12,
+   "t_s": 163.2,
+   "tool": "bash",
+   "intent": "I’ll check which interaction records actually tested K375M, since a wild-type RAF1 pulldown may not predict this fraction.",
+   "command": "cat /vecura/docs/apis/kb-intact.md | head -150; python - <<'PY'\nimport csv, collections\nfor fn in ['inter','muts']:\n line=[l for l in csv.reader(open('intact_'+fn+'.tsv'),delimiter='\\t')]; print(fn,len(line));print('EX',[(i,v[:300]) for i,v in enumerate(line[0])]);\n print('Matches K375 / 375-375', sum('375-375' in str(l[36:38]) or 'k375m' in str(l).lower() for l in line));\n groups=collections.Counter((l[0],l[1],l[8],l[6][0:65],l[35]) for l in line)\n if fn=='inter':\n  print('Grouped',len(groups));print('\\n'.join(str((n,)+k) for k,n in groups.items()))\n else:print('K375 rows',collections.Counter((l[0],l[1],l[8]) for l in line if '375-375' in str(l[36:38]) or 'k375m' in str(l).lower()))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 13,
+   "t_s": 188.8,
+   "tool": "bash",
+   "intent": "I’ll check the original RAF1 pulldown studies for evidence of 14-3-3 binding to bacterially produced RAF1.",
+   "command": "python - <<'PY'\nimport requests\nfrom lxml import etree as E\nids='8637718,9261098,7644510,7760835,9705288,9632691,36736888,10620507,9360956,32707033,37045861'\nx=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pubmed','id':ids,'retmode':'xml'}).content\nopen('refs.pmx','wb').write(x);r=E.fromstring(x)\nfor a in r.findall('.//PubmedArticle'):\n print(a.findtext('.//PMID'),''.join(a.find('.//ArticleTitle').itertext()),[j.text for j in a.xpath('.//ArticleId[@IdType=\"pmc\"]')]);print(' '.join(''.join(n.itertext()) for n in a.findall('.//Abstract/AbstractText'))[:3600]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "8637718 Activated Ras displaces 14-3-3 protein from the amino terminus of c-Raf-1. []\nThe serine/threonine protein kinase c-Raf-1 interacts with a number of cellular proteins including 14-3-3 isoforms which may be regulators or substrates of c-Raf-1 in signal transduction pathways. In vivo and in vitro binding analyses of c-Raf-1 and mutant proteins with 14-3-3 zeta indicate bivalent binding of 14-3-3 zeta to the amino terminus as well as to the carboxy terminus of c-Raf-1. Although 14-3-3 zeta and Ras use different binding regions on the amino terminal regulatory domain of c-Raf-1 (c-Raf-NT),"
+  },
+  {
+   "step": 14,
+   "t_s": 188.8,
+   "tool": "bash",
+   "intent": "I’ll look for direct comparisons of 14-3-3 isoforms binding Raf and for reports using the full-length kinase-dead construct.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nimport concurrent.futures,json\nqs={'classic1':'Raf \"14-3-3\" AND 1994[dp]','classic2':'(\"14-3-3 eta\" OR \"14-3-3eta\") AND (\"Raf-1\" OR \"c-Raf\")','classic3':'\"Raf-1\" AND \"14-3-3\" AND (bacterially OR \"bacterial\" OR nonphosphorylated OR non-phosphorylated OR \"bacterially expressed\")','classic4':'\"14-3-3\" AND (\"Raf-1\" OR \"c-Raf\") AND (kinase-defective OR kinase-inactive OR kinase-negative OR kinase-dead)','classic5':'Raf1 14-3-3 phosphorylation-dependent binding motif serine 259 621 C-terminal unphosphorylated'}\ndef f(kq):\n k,q=kq;a=lit.search(q,size=40);print(k,[(r['pmid'],r['title']) for r in a.get('papers',[])]);open(k+'.json','w').write(json.dumps(a));\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(f,qs.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 2727,
+   "output_preview": "classic5 []\nclassic2 [('9705322', 'A novel sphingosine-dependent protein kinase (SDK1) specifically phosphorylates certain isoforms of 14-3-3 protein.'), ('7499362', 'Identification of the site of interaction of the 14-3-3 protein with phosphorylated tryptophan hydroxylase.'), ('9079630', 'Interaction of the ligand-activated glucocorticoid receptor with the 14-3-3 eta protein.')]\nclassic3 [('12196103', 'Exoenzyme S binds its cofactor 14-3-3 through a non-phosphorylated motif.'), ('20161842', 'A homogenous luminescent proximity assay for 14-3-3 interactions with both phosphorylated and nonphosp"
+  },
+  {
+   "step": 15,
+   "t_s": 207.9,
+   "tool": "bash",
+   "intent": "I’ll check what the binding studies measured, especially whether they used phosphorylated RAF1 or protein produced in bacteria.",
+   "command": "python - <<'PY'\nimport requests\nfrom lxml import etree as E\nids='7935795,7939632,8085158,8085159,7587069,8083186,8607983,14688280,9153224,8692945,16508002'\nx=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pubmed','id':ids,'retmode':'xml'}).content;open('refs2.pmx','wb').write(x);r=E.fromstring(x)\nfor a in r.findall('./PubmedArticle'):\n print(a.findtext('.//PMID'),''.join(a.find('.//ArticleTitle').itertext()),[(j.get('IdType'),j.text) for j in a.xpath('./PubmedData/ArticleIdList/ArticleId') if j.get('IdType')!='pubmed']);print(' '.join(''.join(n.itertext()) for n in a.findall('.//Abstract/AbstractText'))[:2500]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "7935795 Activation of Raf-1 by 14-3-3 proteins. [('doi', '10.1038/371612a0')]\nThe protein Raf-1, a key mediator of mitogenesis and differentiation, associates with p21ras (refs 1-3). However, the regulation of the serine/threonine kinase activity of Raf-1 is still not understood. Using the yeast two-hybrid system, we identified two structurally related proteins that interact with the aminoterminal region of Raf-1. These proteins, 14-3-3 zeta (PLA2) and 14-3-3 beta (HS1), are members of the 14-3-3 family of proteins. Expression of 14-3-3 proteins in Xenopus oocytes enhanced Raf-1 activity and p"
+  },
+  {
+   "step": 16,
+   "t_s": 235.6,
+   "tool": "bash",
+   "intent": "I’ll check how loss of RAF1 kinase activity affects the docking site for 14-3-3 and whether the published experiments distinguish it from Ras binding.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nimport concurrent.futures,json\nqs={'autophos':'Raf-1 AND Ser621 AND (kinase-dead OR K375M OR autophosphorylation)','bact':'Raf1 \"Escherichia coli\" Ras purified Raf-1 inactive Ras kinase biochemical','a2':'RAF1 phosphorylation-independent interaction 14-3-3 beta Ras-GTP inactive CRD','a3':'Raf kinase 14-3-3 beta eta isoform binding affinities CRAF phosphopeptide','a4':'Raf-1 binding 14-3-3 \"phosphoserine\" motif'}\ndef f(kq):\n k,q=kq;a=lit.search(q,size=24);print(k,[(r['pmid'],r['title']) for r in a.get('papers',[])]);open(k+'.json','w').write(json.dumps(a));\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(f,qs.items()))\nPY\npython - <<'PY'\nfrom lxml import etree as E\na=E.parse('refs2.pmx').xpath('.//PubmedArticle[.//PMID=\"14688280\"]')[0];print(''.join(a.find('.//AbstractText').itertext()));print([(i.get('IdType'),i.text) for i in a.findall('./PubmedData/ArticleIdList/ArticleId')]);\nPY",
+   "returncode": 0,
+   "output_chars": 3647,
+   "output_preview": "a2 []\nbact []\na3 []\nautophos [('9091312', 'Identification of Raf-1 Ser621 kinase activity from NIH 3T3 cells as AMP-activated protein kinase.'), ('8349614', 'Identification of the major phosphorylation sites of the Raf-1 kinase.')]\na4 [('12196103', 'Exoenzyme S binds its cofactor 14-3-3 through a non-phosphorylated motif.'), ('10998357', 'Regulation of the Raf-1 kinase domain by phosphorylation and 14-3-3 association.'), ('9632691', '14-3-3zeta binds a phosphorylated Raf peptide and an unphosphorylated peptide via its conserved amphipathic groove.'), ('8601312', 'Interaction of 14-3-3 with sig"
+  },
+  {
+   "step": 17,
+   "t_s": 260.8,
+   "tool": "bash",
+   "intent": "I’ll check the studies that directly tested kinase-dead RAF1 against 14-3-3, rather than inferring binding from pathway membership.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nfrom concurrent.futures import ThreadPoolExecutor\nqs=['\"RAF1\" AND \"autophosphorylation\" AND (stability OR turnover) AND 14-3-3','Raf1 interaction 14-3-3 K375M inactivation kinase-dead AND 621','\"RAF-1\" AND \"14-3-3\" AND (autophosphorylation OR \"kinase activity\") AND (\"Ser-621\" OR Ser621 OR S621)','(CRAF OR C-Raf OR \"Raf-1\") AND \"14-3-3\" AND phosphorylation AND bacterial expression Raf','(\"c-Raf\" OR \"Raf-1\") AND (direct binding OR interaction) AND (NRAS OR N-ras) AND GDP']\ndef f(q):\n res=lit.search(q,size=15); print(q,[(r['pmid'],r['title']) for r in res.get('papers',[])])\nwith ThreadPoolExecutor() as ex: list(ex.map(f,qs))\nimport requests\nfrom lxml import etree as E\nids='10998357,8601312'\nr=E.fromstring(requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pubmed','id':ids,'retmode':'xml'}).content)\nfor a in r.findall('./PubmedArticle'):\n print(a.findtext('.//PMID'),''.join(a.find('.//AbstractText').itertext()));\nPY",
+   "returncode": 0,
+   "output_chars": 4238,
+   "output_preview": "(CRAF OR C-Raf OR \"Raf-1\") AND \"14-3-3\" AND phosphorylation AND bacterial expression Raf []\n\"RAF1\" AND \"autophosphorylation\" AND (stability OR turnover) AND 14-3-3 []\nRaf1 interaction 14-3-3 K375M inactivation kinase-dead AND 621 []\n(\"c-Raf\" OR \"Raf-1\") AND (direct binding OR interaction) AND (NRAS OR N-ras) AND GDP [('15205467', 'Galectin-3 augments K-Ras activation and triggers a Ras signal that attenuates ERK but not phosphoinositide 3-kinase activity.'), ('8557659', 'Identification of AF-6 and canoe as putative targets for Ras.'), ('7852367', 'Quantitative analysis of the complex between p"
+  },
+  {
+   "step": 18,
+   "t_s": 292.8,
+   "tool": "bash",
+   "intent": "I’ll check whether MAPK14 has a documented route onto the resin through one of the other proteins in this mixture.",
+   "command": "python - <<'PY'\nimport requests,csv,io,collections\nu='https://www.ebi.ac.uk/Tools/webservices/psicquic/intact/webservices/current/search/query/';q='(id:Q16539 AND (id:P04049 OR id:P31946 OR id:Q04917 OR id:P01111)) OR ((id:P31946 OR id:Q04917) AND id:P01111) OR (id:P31946 AND id:Q04917)';r=requests.get(u+q,params={'format':'tab27','maxResults':700},timeout=30);print(r.status_code);lines=list(csv.reader(io.StringIO(r.text),delimiter='\\t'));print(collections.Counter((l[0],l[1]) for l in lines if len(l)>2));print([(l[0],l[1],l[6], l[8]) for l in lines if any('Q16539'==v.split(':')[-1] for v in l[:2])][:100]);\nPY\npython - <<'PY'\nfrom vecura import lit\nfrom concurrent.futures import ThreadPoolExecutor\nqs=['\"CRAF\" AND \"autophosphorylation\"','\"C-Raf\" AND (Ser621 OR \"Ser-621\" OR serine-621 OR S621) AND (stability OR degradation)','\"p38\" AND \"14-3-3\" AND (\"interact directly\" OR \"directly binds\")','\"K375M\" AND \"Ras\" AND \"Raf\"','\"phosphorylation\" AND \"CRAF\" AND \"bacterial\"']\ndef f(q):\n res=lit.search(q,size=15); print(q,[(r['pmid'],r['title']) for r in res.get('papers',[])])\nwith ThreadPoolExecutor() as ex: list(ex.map(f,qs))\nPY",
+   "returncode": 0,
+   "output_chars": 6190,
+   "output_preview": "200\nCounter({('uniprotkb:Q04917', 'uniprotkb:P31946'): 3, ('uniprotkb:P31946', 'uniprotkb:Q04917'): 2, ('uniprotkb:P01111', 'uniprotkb:P31946'): 2, ('uniprotkb:P01111', 'uniprotkb:Q04917'): 1})\n[]\n\"p38\" AND \"14-3-3\" AND (\"interact directly\" OR \"directly binds\") [('19004820', 'Chemical biology investigation of cell death pathways activated by endoplasmic reticulum stress reveals cytoprotective modulators of ASK1.'), ('25068797', 'Carbamoylating activity associated with the activation of the antitumor agent laromustine inhibits angiogenesis by inducing ASK1-dependent endothelial cell death.'), ("
+  },
+  {
+   "step": 19,
+   "t_s": 333.6,
+   "tool": "bash",
+   "intent": "I’ll check whether published bacterial Raf experiments detected a stable 14-3-3 complex under comparable conditions.",
+   "command": "python - <<'PY'\nimport requests\nfrom lxml import etree as E\nids='18922468,9665134,26295714,27703006,19595761,12077328';r=E.fromstring(requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pubmed','id':ids,'retmode':'xml'}).content);open('ckin.xml','wb').write(E.tostring(r));\nfor a in r.findall('./PubmedArticle'):\n print(a.findtext('.//PMID'),''.join(a.find('.//ArticleTitle').itertext()),[i.text for i in a.xpath('PubmedData/ArticleIdList/ArticleId[@IdType=\"pmc\"]')]);print(''.join(a.find('.//AbstractText').itertext()));\nPY",
+   "returncode": 0,
+   "output_chars": 8731,
+   "output_preview": "18922468 CRAF autophosphorylation of serine 621 is required to prevent its proteasome-mediated degradation. ['PMC2640467']\nThe CRAF protein kinase regulates proliferative, differentiation, and survival signals from activated RAS proteins to downstream effectors, most often by inducing MEK/ERK activation. A well-established model of CRAF regulation involves RAS-mediated translocation of CRAF to the plasma membrane, where it is activated by a series of events including phosphorylation. Here we have discovered a new mode of regulation that occurs prior to this step. By creating a kinase-defective"
+  },
+  {
+   "step": 20,
+   "t_s": 364.1,
+   "tool": "bash",
+   "intent": "I’ll verify that isoform X1 retains the relevant binding sites and compare its sequence with canonical RAF1.",
+   "command": "python - <<'PY'\nfrom Bio import SeqIO\nfrom Bio.Align import PairwiseAligner\nimport json\nx=str(next(SeqIO.parse('rafx1.gp','genbank')).seq); e=[e for e in json.load(open('uni.json')) if e['primaryAccession']=='P04049'][0];u=e['sequence']['value'];print('Differences ',[(i,a,b) for i,(a,b) in enumerate(zip(x,u),1) if a!=b]);print('Motifs X1',[(i,x[i-1],x[i-6:i+5]) for i in (259,375,621)]);\nPY\ncat /vecura/docs/apis/kb-biogrid.md | head -90\npython - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup as B\nfrom lxml import etree as E\nids='PMC2640467,PMC230573,PMC230651,PMC139778,PMC10097620';res=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pmc','id':ids.replace('PMC',''),'retmode':'xml'},timeout=35);print(res.status_code,len(res.content));open('biopapers.xml','wb').write(res.content);\nfrom re import search\nfor a in B(res.content,'xml').find_all('article'):\n print(a.find('article-title').get_text(' ',strip=True));\n for p in (a.body.find_all('p') if a.body else []):\n  s=p.get_text(' ',strip=True)\n  if search(r'K375M|K375M|lysine 375|Lys.?375|K375',s) and search(r'14-3-3|Ras.{0,60}(bind|interact)|(?:bind|interact).{0,60}Ras',s,flags=2):print(s[:3500]);\nPY",
+   "returncode": 0,
+   "output_chars": 1988,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 21,
+   "t_s": 397.1,
+   "tool": "bash",
+   "intent": "I’ll check for binding experiments on K375M itself, including studies that mention the mutation only in the full text.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures\nfrom xml.etree import ElementTree as E\nq=['(\"K375M\" AND (RAF1 OR RAF-1 OR cRAF)) AND (\"14-3-3 beta\" OR \"14-3-3β\" OR YWHAB OR \"14-3-3 eta\" OR YWHAH OR \"14-3-3η\")','(\"K375M\" AND (RAF1 OR RAF-1 OR cRAF)) AND ((bacteria OR bacterial OR \"Escherichia coli\") AND (pET28a OR \"pET-28a\" OR \"pET-28\" OR \"pJet\"))','(\"K375M\" AND (RAF1 OR RAF-1 OR cRAF)) AND \"14-3-3\"','(\"K375M\" AND (RAF1 OR RAF-1 OR cRAF)) AND (\"N-Ras\" OR \"NRAS\" OR \"MAPK14\")'];\ndef f(kq):\n k,q=kq;r=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi',params={'db':'pmc','term':q,'retmode':'json','retmax':35});ids=r.json()['esearchresult']['idlist'];print('Query',k,'count',r.json()['esearchresult']['count']);\n if ids:\n  sm=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi',params={'db':'pmc','id':','.join(ids),'retmode':'json'});j=sm.json()['result'];print(k,[(i,j[i].get('title')) for i in j['uids']]);\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(f,enumerate(q)))\nPY",
+   "returncode": 1,
+   "output_chars": 1573,
+   "output_preview": "Query 0 count 1\nQuery 3 count 5\nQuery 1 count 0\n3 [('10726672', 'Targeting CRAF kinase in anti-cancer therapy: progress and opportunities.'), ('7895934', 'KRAS interaction with RAF1 RAS-binding domain and cysteine-rich domain provides insights into RAS-mediated RAF activation.'), ('4559870', 'Kinase-independent role for CRAF-driving tumour radioresistance via CHK2.'), ('4049532', 'Disruption of CRAF-mediated MEK activation is required for effective MEK inhibition in KRAS mutant tumors.'), ('3608709', 'MEK-1 activates C-Raf through a Ras-independent mechanism.')]\n0 [('109108', '14-3-3 proteins "
+  },
+  {
+   "step": 22,
+   "t_s": 405.4,
+   "tool": "bash",
+   "intent": "I’ll read the experiment that tested K375M with 14-3-3 and check which conclusions apply to this preparation.",
+   "command": "python - <<'PY'\nimport requests,re\nfrom bs4 import BeautifulSoup\nr=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pmc','id':'109108,7895934,3608709','retmode':'xml'});open('papers3.xml','wb').write(r.content);\nfor a in BeautifulSoup(r.content,'xml').find_all('article'):\n print(a.find('article-title').get_text(' ',strip=True)); print('body?',bool(a.body));\n if a.body:\n  for p in a.body.find_all(['p','caption']):\n   s=p.get_text(' ',strip=True);\n   if re.search('K375M|kinase.dead|kinase.inactive|kinase.defe[ck]tive|bacterially.{0,25}Raf|bacteria.{0,25}Raf',s,re.I):print(s[:3000]);\nPY",
+   "returncode": 0,
+   "output_chars": 6743,
+   "output_preview": "MEK-1 Activates C-Raf Through a Ras-Independent Mechanism\nbody? True\nThe bacterial expression vectors pGEX-GST-MEK-1 and GST-ERK-1 and the mammalian expression vectors pExchange 5a-FLAG-MEK-1, pMT2-HA-ERK-1, pMT2-myc-C-Raf expressing wildtype or S471A/T, S259/621A, S289/296/301A mutants and pCMV5-FLAG-Ras N17 or V12 were described previously [ 12 , 15 , 18 , 34 , 38 ]. The QuikChange site-directed mutagenesis kit (Stratagene, La Jolla, CA) was used to generate pMT2-myc-C-Raf mutants containing the following mutations: S338/339A, K84A/L86A/K87A (Ras Binding Domain, RBD mutant), C165/168S and C1"
+  },
+  {
+   "step": 23,
+   "t_s": 415.9,
+   "tool": "bash",
+   "intent": "I’ll check the full text for the measured phosphorylation state of kinase-dead RAF1 in the 14-3-3 experiments.",
+   "command": "python - <<'PY'\nimport re,requests,concurrent.futures\nfrom bs4 import BeautifulSoup as B\nurls={'paper':'https://pmc.ncbi.nlm.nih.gov/articles/PMC109108/','bio':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC109108/unicode'}\ndef f(i):\n k,u=i;r=requests.get(u,timeout=20);open(k+'.txt','wb').write(r.content); print(k,r.status_code,len(r.content));\n if k=='paper':\n  b=B(r.content,'html.parser'); print(b.title);ps=[' '.join(p.get_text(' ',strip=True).split()) for p in b.find_all(['p','figure'])];\n else:\n  try:ps=[p['text'] for p in r.json()[0]['documents'][0]['passages']]\n  except:ps=[]\n for p in ps:\n  if re.search(r'K375M|kinase.inactive|kinase.dead|bacterial.+Raf',p,re.I):print(p[:2600]);\nwith concurrent.futures.ThreadPoolExecutor() as ex: list(ex.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 78,
+   "output_preview": "paper 200 21294\n<title>Checking your browser - reCAPTCHA</title>\nbio 200 6140\n"
+  },
+  {
+   "step": 24,
+   "t_s": 452.2,
+   "tool": "bash",
+   "intent": "I’ll check whether unphosphorylated RAF1 has been shown to bind these 14-3-3 isoforms directly, since that affects which bands can be predicted.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup as B\nu='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/';\nqs=['(\"bacterially expressed Raf-1\" OR \"bacterially expressed Raf\" OR \"bacterially expressed C-Raf\" OR \"bacterially expressed full-length Raf\" OR \"bacterially expressed full-length Raf-1\") AND \"14-3-3\"','(\"bacterially produced Raf-1\" OR \"bacterially produced Raf\" OR \"bacterially expressed GST-Raf\" OR \"bacterially expressed GST-Raf-1\" OR \"bacterially expressed GST-CRaf\") AND \"14-3-3\"','(\"unphosphorylated Raf-1\" OR \"unphosphorylated Raf\" OR \"unphosphorylated C-Raf\") AND \"14-3-3\"'];\ndef f(q):\n r=requests.get(u+'esearch.fcgi',params={'db':'pmc','term':q,'retmode':'json','retmax':50});res=r.json().get('esearchresult',{});print(q,res.get('count'),res.get('idlist',[])[:20]);\n if res.get('idlist'):\n  t=requests.get(u+'esummary.fcgi',params={'db':'pmc','id':','.join(res['idlist']),'retmode':'json'}).json().get('result',{});print([(i,t[i].get('title','')) for i in t.get('uids',[])][:18]);\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(f,qs))\nPY\npython - <<'PY'\nimport json\nj=json.load(open('bio.txt'));print(str(j)[:1000]);\nPY",
+   "returncode": 1,
+   "output_chars": 1254,
+   "output_preview": "(\"unphosphorylated Raf-1\" OR \"unphosphorylated Raf\" OR \"unphosphorylated C-Raf\") AND \"14-3-3\" 2 ['7039555', '86997']\n(\"bacterially expressed Raf-1\" OR \"bacterially expressed Raf\" OR \"bacterially expressed C-Raf\" OR \"bacterially expressed full-length Raf\" OR \"bacterially expressed full-length Raf-1\") AND \"14-3-3\" 0 []\n(\"bacterially produced Raf-1\" OR \"bacterially produced Raf\" OR \"bacterially expressed GST-Raf\" OR \"bacterially expressed GST-Raf-1\" OR \"bacterially expressed GST-CRaf\") AND \"14-3-3\" 0 []\n[]\nTraceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\n  File \"/usr/local"
+  },
+  {
+   "step": 25,
+   "t_s": 478.9,
+   "tool": "bash",
+   "intent": "I’ll check the sequences for additional TEV sites and verify the free-peptide and intact-chain masses at the requested precision.",
+   "command": "python - <<'PY'\nfrom Bio.SeqUtils import molecular_weight as mw\nimport json,re\nfor e in json.load(open('uni.json')):\n s=e['sequence']['value']; print(e['primaryAccession'], round(mw(s,seq_type='protein')/1000,1), 'TEV motif:',re.findall('ENLYFQ.',s), 'His runs:',re.findall('H{3,}',s));\nPY\npython - <<'PY'\nfrom lxml import etree as E\nimport requests\nids=['86997','7039555']; x=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pmc','id':','.join(ids),'retmode':'xml'});r=E.fromstring(x.content)\nfor a in r.findall('.//article'):\n print(a.findtext('.//article-title'));\n for p in a.findall('.//body//p'):\n  s=''.join(p.itertext());import re\n  if re.search(r'unphosphorylated (C-)?Raf',s,re.I):print(s[:2200]);\nPY",
+   "returncode": 0,
+   "output_chars": 306,
+   "output_preview": "P04049 73.1 TEV motif: [] His runs: []\nP31946 28.1 TEV motif: [] His runs: []\nQ04917 28.2 TEV motif: [] His runs: []\nQ16539 41.3 TEV motif: [] His runs: []\nP01111 21.2 TEV motif: [] His runs: []\nAnalyses of the oncogenic BRAF\nCyclic AMP-Mediated Inhibition of Cell Growth Requires the Small G Protein Rap1\n"
+  }
+ ],
+ "n_steps": 25,
+ "final_answer": "**1.2, 77.4 kDa** are the two sequence-predicted masses that do not depend on partner binding. TEV cleavage leaves the N-terminal His tag on RAF1-K375M (77.4 kDa) and releases `SLEHHHHHH` (1.2 kDa). Both products therefore remain on Ni-NTA until imidazole elution. [1](https://www.snapgene.com/plasmids/pet_and_duet_vectors_%28novagen%29/pET-28a%28%2B%29)\n\nThe complete band list depends on binding states the protocol does not specify. NRAS (21.2 kDa) binds RAF1 much more strongly when GTP-loaded, and stable 14-3-3 binding depends on RAF1 phosphorylation, which is not established for this kinase-dead bacterial preparation. If NRAS and both 14-3-3 isoforms are retained, the full list is **1.2, 21.2, 28.1, 28.2, 77.4 kDa**. MAPK14 is not an expected specific co-eluate. [2](https://pubmed.ncbi.nlm.nih.gov/7852367/) [3](https://pubmed.ncbi.nlm.nih.gov/14688280/)\n\n## References\n1. pET-28a(+) sequence and map — https://www.snapgene.com/plasmids/pet_and_duet_vectors_%28novagen%29/pET-28a%28%2B%29\n2. Quantitative analysis of the complex between p21ras and the Ras-binding domain of human Raf-1 — https://pubmed.ncbi.nlm.nih.gov/7852367/\n3. Dynamic changes in C-Raf phosphorylation and 14-3-3 protein binding — https://pubmed.ncbi.nlm.nih.gov/14688280/",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 33.3,
+  "solved": false
+ }
+}

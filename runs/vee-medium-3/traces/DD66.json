@@ -1,0 +1,34 @@
+{
+ "task": "DD66",
+ "dataset_task_id": "69fa3ea7653acbc6d63b017f",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll search the PDB for OX-40L under its protein and gene names, then check the experimental records for each candidate.",
+   "command": "cat > q.py <<'PY'\nimport requests,json,concurrent.futures as cf\nurl='https://search.rcsb.org/rcsbsearch/v2/query'\ndef query(term):\n q={'query':{'type':'terminal','service':'full_text','parameters':{'value':term}},'return_type':'entry','request_options':{'return_all_hits':True}}\n r=requests.post(url,json=q);print(term,r.status_code, [x['identifier'] for x in r.json()['result_set']] if r.status_code==200 else r.text[:200])\nwith cf.ThreadPoolExecutor() as e:list(e.map(query,['\"OX40L\"','\"TNFSF4\"','\"OX40 ligand\"','\"OX-40 ligand\"','\"CD252\"']))\nPY\npython q.py",
+   "returncode": 0,
+   "output_chars": 223,
+   "output_preview": "\"OX40L\" 200 ['2HEY', '2HEV', '6OGX', '2HEW', '6OKM', '6OKN', '7YK4', '8AG1', '1D0A']\n\"OX40 ligand\" 200 ['2HEV', '2HEW', '2HEY']\n\"CD252\" 200 ['2HEV', '2HEW', '2HEY']\n\"OX-40 ligand\" 204 \n\"TNFSF4\" 200 ['2HEV', '2HEW', '2HEY']\n"
+  },
+  {
+   "step": 2,
+   "t_s": 9.9,
+   "tool": "bash",
+   "intent": "I’ll check the polymer sequences, source organisms, and mutation annotations rather than relying on the structure titles.",
+   "command": "cat > examine.py <<'PY'\nimport requests,concurrent.futures as cf,gemmi\nids='2HEY 2HEV 6OGX 2HEW 6OKM 6OKN 7YK4 8AG1 1D0A'.split()\ndef f(i):\n t=requests.get('https://files.rcsb.org/download/'+i+'.cif').text;open(i+'.cif','w').write(t); b=gemmi.cif.read_string(t).sole_block();print(i,' '.join(b.find_values('_struct.title')),list(b.find_values('_refine.ls_d_res_high')),list(b.find_values('_exptl.method')),list(b.find_values('_pdbx_audit_revision_history.revision_date'))[:1],list(b.find('_entity.', ['id','pdbx_description','pdbx_mutation']))[:0]);\n for cat,fields in [('_entity.',['id','type','pdbx_description','pdbx_mutation']),('_entity_src_gen.',['entity_id','pdbx_gene_src_scientific_name']),('_struct_ref_seq_dif.',['mon_id','db_mon_id','details'])]:\n  print(i,[list(r) for r in b.find(cat,fields)][:80])\nwith cf.ThreadPoolExecutor() as e:list(e.map(f,ids))\nPY\npython examine.py",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "2HEY 'Crystal structure of murine OX40L bound to human OX40' ['2.00'] [\"'X-RAY DIFFRACTION'\"] ['2006-08-29'] []\n2HEY [['1', 'polymer', \"'Tumor necrosis factor ligand superfamily member 4'\", '?'], ['2', 'polymer', \"'Tumor necrosis factor receptor superfamily member 4'\", '?'], ['3', 'non-polymer', \"'SULFATE ION'\", '?'], ['4', 'water', 'water', '?']]\n2HEY [['1', \"'Mus musculus'\"], ['2', \"'Homo sapiens'\"]]\n2HEY [['GLY', '?', \"'cloning artifact'\"], ['SER', '?', \"'cloning artifact'\"], ['HIS', '?', \"'cloning artifact'\"], ['MET', '?', \"'cloning artifact'\"], ['GLY', '?', \"'cloning artifact'\"], ['SER', "
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "Only **2HEW**, the 1.45 Å X-ray structure of mouse OX-40L, met all criteria as of December 31, 2024. Its deposited sequence has no annotated point substitutions; the only sequence differences are cloning-derived additions. [1](https://www.rcsb.org/structure/2HEW)\n\n| PDB ID | Species (scientific name) | X-ray resolution |\n|---|---|---:|\n| 2HEW | *Mus musculus* | 1.45 Å |\n\nNo human structure qualified. **2HEV** contains two engineered substitutions in human OX-40L (N90D and N114D), while **2HEY** contains mouse OX-40L bound to the human OX40 receptor, so it fails the single-species criterion. [2](https://www.rcsb.org/structure/2HEV) [3](https://www.rcsb.org/structure/2HEY)\n\n## References\n1. RCSB PDB 2HEW: The X-ray crystal structure of murine OX40L — https://www.rcsb.org/structure/2HEW\n2. RCSB PDB 2HEV: Crystal structure of the complex between OX40L and OX40 — https://www.rcsb.org/structure/2HEV\n3. RCSB PDB 2HEY: Crystal structure of murine OX40L bound to human OX40 — https://www.rcsb.org/structure/2HEY",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,154 @@
+{
+ "task": "DD06",
+ "dataset_task_id": "69b03699a937c74c3ac4222f",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the UniProt search and locate dated variant and expression resources so the ranking can be reproduced.",
+   "command": "date -u; cat /srv/shared/MANIFEST.tsv | head -100; ls /vecura/docs/apis | grep -Ei 'uniprot|clinvar|expression|gtex|bgee'; python - <<'PY'\nimport requests\nu='https://rest.uniprot.org/uniprotkb/search';p={'query':'(reviewed:true) AND (organism_id:9606) AND (melanoma)','fields':'accession,gene_primary,protein_name,ft_variant','size':500,'format':'json'};r=requests.get(u,params=p); print(r.status_code,r.headers.get('x-total-results'),r.headers.get('x-uniprot-release'),len(r.content));open('uni.json','wb').write(r.content)\nPY",
+   "returncode": 0,
+   "output_chars": 184,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 9.4,
+   "tool": "bash",
+   "intent": "I’ll check how UniProt labels disease variants and which archived releases bracket April 21.",
+   "command": "cat /vecura/docs/apis/kb-{clinvar,expression-atlas,uniprot}.md | head -180; python - <<'PY'\nimport json,requests\nj=json.load(open('uni.json'))['results']; print(j[0]['features'][:3]);\nfor u in ['https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/','https://ftp.ncbi.nlm.nih.gov/pub/clinvar/xml/2026/','https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited/archive/','https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/docs/humsavar.txt']:\n r=requests.get(u,stream=True);print(u,r.status_code,next(r.iter_content(8000)).decode(errors='replace')[-3500:])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 19.5,
+   "tool": "bash",
+   "intent": "I’ll look for the archived Swiss-Prot data and a ClinVar release that matches the cutoff.",
+   "command": "python - <<'PY'\nimport requests,bs4\nfor u in ['https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/','https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_01/','https://ftp.ncbi.nlm.nih.gov/pub/clinvar/xml/','https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited/archive/','https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/weekly/','https://ftp.expasy.org/databases/uniprot/previous_major_releases/']:\n r=requests.get(u); print(u,r.status_code,[(a.text,a.parent.parent.text.strip()[-50:]) for a in bs4.BeautifulSoup(r.content,'html.parser').select('a') if ('archive' not in u or '2026-04' in a.text) and ('previous_releases/' not in u or '2026' in a.text or 'release-2026' in u)][:60])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/ 200 [('release-2026_01/', 'release-2026_01/2026-05-28 21:24    -'), ('release-2026_02/', 'release-2026_02/2026-09-01 14:14    -'), ('release-2026_03/', 'release-2026_03/2026-11-04 19:18    -')]\nhttps://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_01/ 200 [('Name', 'NameLast modifiedSizeDescription'), ('Last modified', 'NameLast modifiedSizeDescription'), ('Size', 'NameLast modifiedSizeDescription'), ('Description', 'NameLast modifiedSizeDescription'), ('Parent Directory', 'Parent Directory\\xa0  -'), ('RELE"
+  },
+  {
+   "step": 4,
+   "t_s": 34.0,
+   "tool": "bash",
+   "intent": "I’ll identify the April files and check whether the UniProt archive separates the human entries from the full download.",
+   "command": "python - <<'PY'\nimport requests,re\nfrom bs4 import BeautifulSoup\nfor u in ['https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_01/knowledgebase/','https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_02/relnotes.txt','https://ftp.ncbi.nlm.nih.gov/pub/clinvar/xml/weekly_release/','https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/weekly/','https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited/weekly_release/']:\n r=requests.get(u); print(u,r.status_code);print('\\n'.join(x for x in r.text.splitlines() if ('202604' in x or '2026-04-' in x or 'uniprot' in u))[:3400]);print([a.text for a in BeautifulSoup(r.content,'html.parser').select('a')][:12])\nPY\ncat /vecura/docs/apis/kb-gtex.md | head -55",
+   "returncode": 0,
+   "output_chars": 8785,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 45.1,
+   "tool": "bash",
+   "intent": "I’ll test access to the archived records and identify the leading candidates for the expression check.",
+   "command": "cat > fetch.py <<'PY'\nimport requests,concurrent.futures,re,gzip,io,os\nbase='https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_01/knowledgebase/'\nurls={'sp':base+'uniprot_sprot-only2026_01.tar.gz','hs':base+'knowledgebase-docs-only2026_01.tar.gz','cv':'https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/weekly/clinvar_20260418.vcf.gz'}\ndef probe(kv):\n k,u=kv;r=requests.get(u,headers={'Range':'bytes=0-1048575'},stream=True,timeout=40);print(k,r.status_code,r.headers.get('content-range'),r.headers.get('content-length'));b=next(r.iter_content(100000));import zlib\n try:print(k,zlib.decompressobj(31).decompress(b)[:400])\n except:print(b[:50])\nif __name__=='__main__':list(concurrent.futures.ThreadPoolExecutor().map(probe,urls.items()))\nPY\npython fetch.py & python - <<'PY'\nimport requests,collections\nu='https://rest.uniprot.org/uniprotkb/stream';r=requests.get(u,params={'query':'melanoma AND reviewed:true AND organism_id:9606','format':'list'});ids=set(r.text.split()); print(len(ids));open('currentids','w').write(r.text);r=requests.get('https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/docs/humsavar.txt'); c=collections.Counter((s[0],s[1]) for l in r.text.splitlines() if len(s:=l.split())>5 and s[1] in ids and s[4]=='LP/P');print(c.most_common(15));\nPY\nwait",
+   "returncode": 0,
+   "output_chars": 3577,
+   "output_preview": "cv 206 bytes 0-1048575/190733256 1048576\ncv b'##fileformat=VCFv4.1\\n##fileDate=2026-04-18\\n##source=ClinVar\\n##reference=GRCh38\\n##ID=<Description=\"ClinVar Variation ID\">\\n##INFO=<ID=AF_ESP,Number=1,Type=Float,Description=\"allele frequencies from GO-ESP\">\\n##INFO=<ID=AF_EXAC,Number=1,Type=Float,Description=\"allele frequencies from ExAC\">\\n##INFO=<ID=AF_TGP,Number=1,Type=Float,Description=\"allele frequencies from TGP\">\\n##INFO=<ID=ALLELEID,Number=1,Ty'\nsp 206 bytes 0-1048575/1722763542 1048576\nsp b'uniprot_sprot.dat.gz\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\"
+  },
+  {
+   "step": 6,
+   "t_s": 63.4,
+   "tool": "bash",
+   "intent": "I’ll extract human entries mentioning melanoma from the April-era Swiss-Prot archive and match them to its disease-variant annotations.",
+   "command": "cat > archive.py <<'PY'\nfrom fetch import *\nimport tarfile,sys,contextlib,time\nfrom concurrent.futures import ThreadPoolExecutor\nclass R(io.RawIOBase):\n def __init__(self,u,n):self.u=u; self.n=n;self.p=0;self.buf=b'';self.ex=ThreadPoolExecutor(6);self.fs={};self.bs=4*1024**2\n def get(self,i):\n  start=i*self.bs;end=min(self.n,start+self.bs)-1\n  for _ in range(4):\n   r=requests.get(self.u,headers={'Range':f'bytes={start}-{end}'},timeout=60);b=r.content\n   if r.status_code==206 and r.headers.get('content-range','').startswith(f'bytes {start}-') and len(b)==end-start+1:return b\n  raise IOError((start,end,r.status_code,len(b),r.headers))\n def readinto(self,m):\n  if not self.buf:\n   i=self.p//self.bs\n   if self.p>=self.n:return 0\n   for j in range(i,min(i+6,(self.n+self.bs-1)//self.bs+1)):\n    if j not in self.fs:self.fs[j]=self.ex.submit(self.get,j)\n   self.buf=memoryview(self.fs.pop(i).result())\n  n=min(len(m),len(self.buf));m[:n]=self.buf[:n];self.buf=self.buf[n:];self.p+=n;return n\n def readable(self):return True\nk=sys.argv[1]; sr=io.BufferedReader(R(urls[k],{'sp':1722763542,'hs':410622964,'cv':190733256}[k]),buffer_size=2**20)\nif k=='cv':\n with gzip.GzipFile(fileobj=sr) as f,open('selectedvcf','wb') as o:\n  for l in f:\n   if b'CLNSIG=' in l and (b'Pathogenic' in l or b'Likely_pathogenic' in l):o.write(l)\nelse:\n with tarfile.open(fileobj=sr,mode='r|gz',bufsize=1024*1024) as t:\n  for m in t:\n   if m.name.endswith('humsavar.txt'):\n    open('aprilhs','wb').write(t.extractfile(m).read());break\n   if m.name=='uniprot_sprot.dat.gz':\n    with gzip.GzipFile(fileobj=t.extractfile(m)) as f,open('aprilhits','wb') as o:\n     buf=b''\n     while b:=f.read(2**20):\n      rs=(buf+b).split(b'\\n//\\n');buf=rs.pop();\n      for x in rs:\n       if b'NCBI_TaxID=9606;' in x and b'melanoma' in x.lower() and re.search(rb'^OX   NCBI_TaxID=9606;',x,re.M):o.write(x+b'\\n//\\n')\n    break\nprint('finished',k,flush=True)\nPY\nfor a in sp hs cv; do nohup python archive.py $a > $a.log 2>&1 & done\npython - <<'PY'\nimport requests\nu='https://gtexportal.org/api/v2/reference/gene';r=requests.get(u,params={'geneId':['TYR','TP53','MSH2','PTPN11','CDH23'],'gencodeVersion':26,'genomeBuild':'GRCh38'});print(r.status_code,r.text[:2300]);print(requests.get('https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_01/relnotes.txt').text[:400]);\nPY\nls -lh; cat *.log | head -40",
+   "returncode": 0,
+   "output_chars": 1344,
+   "output_preview": "422 {\"detail\":[{\"type\":\"enum\",\"loc\":[\"query\",\"gencodeVersion\"],\"msg\":\"Input should be 'v47', 'v39', 'v26' or 'v19'\",\"input\":\"26\",\"ctx\":{\"expected\":\"'v47', 'v39', 'v26' or 'v19'\"}},{\"type\":\"enum\",\"loc\":[\"query\",\"genomeBuild\"],\"msg\":\"Input should be 'GRCh38/hg38' or 'GRCh37/hg19'\",\"input\":\"GRCh38\",\"ctx\":{\"expected\":\"'GRCh38/hg38' or 'GRCh37/hg19'\"}}]}\nUniProt Release 2026_01\r\n\r\nThe UniProt consortium European Bioinformatics Institute (EBI), SIB Swiss \r\nInstitute of Bioinformatics and Protein Information Resource (PIR), \r\nis pleased to announce UniProt Knowledgebase (UniProtKB) Release \r\n2026_01 "
+  },
+  {
+   "step": 7,
+   "t_s": 72.4,
+   "tool": "bash",
+   "intent": "I’ll check GTEx skin expression and verify the gene names against the human nomenclature database.",
+   "command": "python - <<'PY'\nimport requests\nu='https://gtexportal.org/api/v2/reference/gene';r=requests.get(u,params={'geneId':['TYR','TP53','MSH2','PTPN11','CDH23','BRCA2','GRIN2A','PTEN'],'gencodeVersion':'v26','genomeBuild':'GRCh38/hg38'});print(r.text[:2000]);open('genes.json','w').write(r.text);j=requests.get('https://gtexportal.org/api/v2/openapi.json').json();print([k for k in j['paths'] if 'geneExpression' in k or 'medianGene' in k]);\nfor k in j['paths']:\n if 'geneExpression' in k:print(k,[p['name'] for p in j['paths'][k]['get']['parameters']]);\nPY\nls -lh april* selectedvcf; head -c 500 *.log",
+   "returncode": 0,
+   "output_chars": 2439,
+   "output_preview": "{\"data\":[{\"chromosome\":\"chr2\",\"dataSource\":\"HAVANA\",\"description\":\"mutS homolog 2 [Source:HGNC Symbol;Acc:HGNC:7325]\",\"end\":47562311,\"entrezGeneId\":4436,\"gencodeId\":\"ENSG00000095002.13\",\"gencodeVersion\":\"v26\",\"geneStatus\":\"\",\"geneSymbol\":\"MSH2\",\"geneSymbolUpper\":\"MSH2\",\"geneType\":\"protein coding\",\"genomeBuild\":\"GRCh38/hg38\",\"start\":47402969,\"strand\":\"+\",\"tss\":47402969},{\"chromosome\":\"chr10\",\"dataSource\":\"HAVANA\",\"description\":\"cadherin related 23 [Source:HGNC Symbol;Acc:HGNC:13733]\",\"end\":71815947,\"entrezGeneId\":64072,\"gencodeId\":\"ENSG00000107736.19\",\"gencodeVersion\":\"v26\",\"geneStatus\":\"\",\"gen"
+  },
+  {
+   "step": 8,
+   "t_s": 79.2,
+   "tool": "bash",
+   "intent": "I’ll verify the April shortlist and retrieve comparable TPM measurements from the same skin tissue for each gene.",
+   "command": "cat > rank.py <<'PY'\nimport re,collections\nx=open('aprilhits').read().split('\\n//\\n');rs={re.search(r'^AC   (\\w+)',r,re.M)[1]:r for r in x if '\\nAC   ' in r}; c=collections.Counter();ids=set(open('currentids').read().split());print('Archive',len(rs),'in modern query',len(ids&rs.keys()));\nfor l in open('aprilhs'):\n s=l.split();\n if len(s)>5 and s[1] in rs and s[4]=='LP/P':c[s[0],s[1]]+=1\nprint(c.most_common(15));\nfor (g,a),n in c.most_common(6): print(g,[l for l in rs[a].splitlines() if 'melanoma' in l.lower()][:6]);\nPY\npython rank.py; head *.log; python - <<'PY'\nimport requests,json\nrs=json.load(open('genes.json'))['data']; u='https://gtexportal.org/api/v2/expression/medianGeneExpression';r=requests.get(u,params={'datasetId':'gtex_v8','gencodeId':[g['gencodeId'] for g in rs],'tissueSiteDetailId':'Skin_Not_Sun_Exposed_Suprapubic'});print(r.status_code,r.text[:2500]);open('expr.json','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 3157,
+   "output_preview": "Archive 734 in modern query 716\n[(('TYR', 'P14679'), 117), (('TP53', 'P04637'), 83), (('MSH2', 'P43246'), 62), (('PTPN11', 'Q06124'), 59), (('CDH23', 'Q9H251'), 52), (('GRIN2A', 'Q12879'), 50), (('PTEN', 'P60484'), 50), (('SLC2A1', 'P11166'), 48), (('BRCA2', 'P51587'), 45), (('BRAF', 'P15056'), 39), (('OCA2', 'Q04671'), 39), (('TPP1', 'O14773'), 37), (('CDKN2A', 'P42771'), 36), (('GPR143', 'P51810'), 34), (('GUCY2D', 'Q02846'), 32)]\nTYR ['RC   TISSUE=Melanoma;', 'RC   TISSUE=Melanoma, and T-cell;', 'RT   cytolytic T lymphocytes on HLA-A2 melanomas.\";', 'RC   TISSUE=Melanoma;', 'RC   TISSUE=Mel"
+  },
+  {
+   "step": 9,
+   "t_s": 89.2,
+   "tool": "bash",
+   "intent": "I’ll count unique ClinVar Variation IDs for each retained gene, excluding conflicting classifications and somatic-only calls.",
+   "command": "cat *.log | cut -c1-300; cat > cvcount.py <<'PY'\nimport collections,re,json\nG=set('MSH2 TYR TP53 PTPN11 CDH23'.split());d=collections.defaultdict(set); c=collections.Counter()\nfor l in open('selectedvcf'):\n if not any(g+':' in l for g in G):continue\n a=l.rstrip().split('\\t');f=dict(p.split('=',1) for p in a[7].split(';') if '=' in p);genes={s.partition(':')[0] for s in f.get('GENEINFO','').split('|')}&G\n for g in genes:\n  c[f.get('CLNSIG','')]+=1\n  if set(f.get('CLNSIG','').split('|'))&{'Pathogenic','Likely_pathogenic','Pathogenic/Likely_pathogenic'}:d[g].add(a[2])\nprint(sorted([(len(x),g) for g,x in d.items()],reverse=True));print(c.most_common(40))\nPY\npython cvcount.py; python rank.py; python - <<'PY'\nimport requests\nr=requests.get('https://www.ncbi.nlm.nih.gov/clinvar/docs/ftp_primer/');from bs4 import BeautifulSoup\ns=' '.join(BeautifulSoup(r.content,'html.parser').stripped_strings);i=s.find('10 kb');print(s[i-420:i+450]);print(requests.get('https://rest.genenames.org/fetch/symbol/MSH2',headers={'Accept':'application/json'}).text[:600]);\nPY",
+   "returncode": 0,
+   "output_chars": 2672,
+   "output_preview": "finished cv\nfinished hs\nfinished sp\n[(2071, 'MSH2'), (1117, 'TP53'), (725, 'CDH23'), (311, 'TYR'), (192, 'PTPN11')]\n[('Pathogenic', 2893), ('Likely_pathogenic', 936), ('Pathogenic/Likely_pathogenic', 587), ('Conflicting_classifications_of_pathogenicity', 432), ('no_classification_for_the_single_variant', 2), ('Uncertain_significance', 1), ('Conflicting_classifications_of_pathogenicity|other', 1), ('Pathogenic/Likely_pathogenic/Pathogenic,_low_penetrance', 1)]\nArchive 748 in modern query 730\n[(('TYR', 'P14679'), 117), (('TP53', 'P04637'), 83), (('MSH2', 'P43246'), 62), (('PTPN11', 'Q06124'), 59"
+  },
+  {
+   "step": 10,
+   "t_s": 96.1,
+   "tool": "bash",
+   "intent": "I’ll verify the winning gene’s official name and what its Swiss-Prot entry actually says about melanoma.",
+   "command": "python - <<'PY'\nimport requests\nj=requests.get('https://rest.genenames.org/fetch/symbol/MSH2',headers={'Accept':'application/json'}).json()['response']['docs'][0];print(j['name'],j['symbol'],j['hgnc_id']);r=next(x for x in open('aprilhits').read().split('\\n//\\n') if '\\nAC   P43246;' in x);print(r[:750]);i=r.lower().find('melanoma');print(r[i-460:i+120]);print(open('aprilhs').read()[:2000]);\nPY\nrm -f selectedvcf",
+   "returncode": 0,
+   "output_chars": 3363,
+   "output_preview": "mutS homolog 2 MSH2 HGNC:7325\nID   MSH2_HUMAN              Reviewed;         934 AA.\nAC   P43246; B4E2Z2; O75488;\nDT   01-NOV-1995, integrated into UniProtKB/Swiss-Prot.\nDT   01-NOV-1995, sequence version 1.\nDT   28-JAN-2026, entry version 255.\nDE   RecName: Full=DNA mismatch repair protein Msh2;\nDE            Short=hMSH2;\nDE   AltName: Full=MutS protein homolog 2;\nGN   Name=MSH2;\nOS   Homo sapiens (Human).\nOC   Eukaryota; Metazoa; Chordata; Craniata; Vertebrata; Euteleostomi; Mammalia;\nOC   Eutheria; Euarchontoglires; Primates; Haplorrhini; Catarrhini; Hominidae;\nOC   Homo.\nOX   NCBI_TaxID=96"
+  },
+  {
+   "step": 11,
+   "t_s": 100.3,
+   "tool": "bash",
+   "intent": "I’ll check whether counting every variant with a disease name, rather than just disease-causing variants, changes the shortlist.",
+   "command": "python - <<'PY'\nfrom collections import Counter\nimport re\nids=set(re.findall(r'^AC   (\\w+)',open('aprilhits').read(),re.M));c=Counter();\nfor l in open('aprilhs'):\n s=l.split(None,6);\n if len(s)==7 and s[1] in ids and s[6].strip()!='-':c[(s[0],s[1])]+=1\nprint(c.most_common(15));\nPY",
+   "returncode": 0,
+   "output_chars": 404,
+   "output_preview": "[(('TP53', 'P04637'), 1334), (('TYR', 'P14679'), 117), (('MSH2', 'P43246'), 115), (('BRCA2', 'P51587'), 98), (('CDKN2A', 'P42771'), 82), (('TTN', 'Q8WZ42'), 70), (('PTPN11', 'Q06124'), 63), (('CDH23', 'Q9H251'), 61), (('GRIN2A', 'Q12879'), 61), (('PTEN', 'P60484'), 61), (('SLC2A1', 'P11166'), 52), (('BRAF', 'P15056'), 48), (('STK11', 'Q15831'), 46), (('OCA2', 'Q04671'), 40), (('TPP1', 'O14773'), 37)]\n"
+  },
+  {
+   "step": 12,
+   "t_s": 106.7,
+   "tool": "bash",
+   "intent": "The distinction changes the shortlist: I’ll use the disease-name field for the first ranking and check BRCA2 and CDKN2A in GTEx and ClinVar.",
+   "command": "nohup python archive.py cv >cv2.log 2>&1 & python - <<'PY'\nimport requests\nu='https://gtexportal.org/api/v2/';r=requests.get(u+'reference/gene',params={'geneId':'CDKN2A','gencodeVersion':'v26','genomeBuild':'GRCh38/hg38'}).json()['data'][0];print(requests.get(u+'expression/medianGeneExpression',params={'gencodeId':r['gencodeId'],'datasetId':'gtex_v8','tissueSiteDetailId':'Skin_Not_Sun_Exposed_Suprapubic'}).text);j=requests.get('https://rest.genenames.org/fetch/symbol/BRCA2',headers={'Accept':'application/json'}).json()['response']['docs'][0];print(j['symbol'],j['name'],j['hgnc_id']);r=next(r for r in open('aprilhits').read().split('\\n//\\n') if '\\nAC   P51587;' in r);print(r[:505]);print([l for l in r.splitlines() if 'melanoma' in l.lower()][:12]);\nPY\nsed \"s/MSH2 TYR TP53 PTPN11 CDH23/MSH2 TYR TP53 BRCA2 CDKN2A/\" cvcount.py > cvcount2.py; cat cv2.log; ls -lh selectedvcf",
+   "returncode": 0,
+   "output_chars": 3475,
+   "output_preview": "{\"data\":[{\"median\":0.32314699999999996,\"tissueSiteDetailId\":\"Skin_Not_Sun_Exposed_Suprapubic\",\"ontologyId\":\"UBERON:0036149\",\"datasetId\":\"gtex_v8\",\"gencodeId\":\"ENSG00000147889.17\",\"geneSymbol\":\"CDKN2A\",\"unit\":\"TPM\"}],\"paging_info\":{\"numberOfPages\":1,\"page\":0,\"maxItemsPerPage\":250,\"totalNumberOfItems\":1}}\nBRCA2 BRCA2 DNA repair associated HGNC:1101\nID   BRCA2_HUMAN             Reviewed;        3418 AA.\nAC   P51587; O00183; O15008; Q13879; Q5TBJ7;\nDT   01-OCT-1996, integrated into UniProtKB/Swiss-Prot.\nDT   23-FEB-2022, sequence version 4.\nDT   28-JAN-2026, entry version 250.\nDE   RecName: Full=B"
+  },
+  {
+   "step": 13,
+   "t_s": 112.2,
+   "tool": "bash",
+   "intent": "I’ll verify the final counts against the dated GRCh38 variant file and check for mixed pathogenicity labels.",
+   "command": "curl -fLsS 'https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/weekly/clinvar_20260418.vcf.gz?release=20260418' -o cv.gz; ls -lh cv.gz; gzip -t cv.gz && zcat cv.gz | grep -E 'GENEINFO=[^;]*(BRCA2|MSH2|TP53|CDKN2A|TYR):' > selectedvcf; python cvcount2.py; grep -E 'CLNSIG=Pathogenic/Likely_pathogenic/Pathogenic,_low_penetrance' selectedvcf | cut -c1-160 | head; rm -f cv.gz",
+   "returncode": 0,
+   "output_chars": 824,
+   "output_preview": "-rw-r--r-- 1 10057 10057 182M Dec  1 23:23 cv.gz\n[(5555, 'BRCA2'), (2071, 'MSH2'), (1117, 'TP53'), (311, 'TYR'), (169, 'CDKN2A')]\n[('Uncertain_significance', 8446), ('Conflicting_classifications_of_pathogenicity', 7843), ('Pathogenic', 7426), ('Likely_benign', 7413), ('Benign', 1281), ('Benign/Likely_benign', 1092), ('Likely_pathogenic', 957), ('Pathogenic/Likely_pathogenic', 839), ('', 149), ('not_provided', 66), ('no_classification_for_the_single_variant', 2), ('Pathogenic|risk_factor', 1), ('risk_factor', 1), ('Conflicting_classifications_of_pathogenicity|other', 1), ('drug_response', 1), ("
+  },
+  {
+   "step": 14,
+   "t_s": 129.3,
+   "tool": "bash",
+   "intent": "I’ll confirm how the single mixed low-penetrance record affects the final tally.",
+   "command": "sed \"s/set(f.get('CLNSIG','').split('|'))/set(re.split(r'[|\\/]',f.get('CLNSIG','')))/\" cvcount2.py > checked.py; python checked.py | head -1; grep -E '^(BRCA2|MSH2|TP53|TYR|CDKN2A) ' aprilhs | head -3",
+   "returncode": 0,
+   "output_chars": 369,
+   "output_preview": "[(5555, 'BRCA2'), (2071, 'MSH2'), (1118, 'TP53'), (311, 'TYR'), (169, 'CDKN2A')]\nBRCA2       P51587     VAR_005085  p.Phe32Leu     LP/P     rs397508057    Breast cancer (BC) [MIM:114480]\nBRCA2       P51587     VAR_005086  p.Lys53Arg     LP/P     rs397507595    Breast cancer (BC) [MIM:114480]\nBRCA2       P51587     VAR_005087  p.Ala75Pro     LB/B     rs28897701     -\n"
+  }
+ ],
+ "n_steps": 14,
+ "final_answer": "**BRCA2 DNA repair associated (*BRCA2*) ranked first**, with **5,555 distinct pathogenic or likely pathogenic variants** in the ClinVar GRCh38 release available on April 21, 2026. Its protein is **breast cancer type 2 susceptibility protein** (UniProt **P51587**). This is a gene-wide variant count, not a count of variants shown to cause cutaneous melanoma. [1](https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/HGNC:1101) [2](https://www.uniprot.org/uniprotkb/P51587/entry) [3](https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/weekly/)\n\n| Final rank | Gene | UniProt accession | UniProt disease-associated variants (initial rank) | GTEx skin median TPM | ClinVar pathogenic or likely pathogenic variants |\n|---:|---|---|---:|---:|---:|\n| 1 | *BRCA2* | P51587 | 98 (4th) | 0.575 | **5,555** |\n| 2 | *MSH2* | P43246 | 115 (3rd) | 11.205 | 2,071 |\n| 3 | *TP53* | P04637 | 1,334 (1st) | 35.160 | 1,118 |\n| 4 | *TYR* | P14679 | 117 (2nd) | 6.619 | 311 |\n| 5 | *CDKN2A* | P42771 | 82 (5th) | 0.323 | 169 |\n\nThe two variant columns measure different things:\n\n- **UniProt shortlist.** I searched reviewed human Swiss-Prot entries for the text *melanoma* in release **2026_01**, the release current in April. For each hit, I counted curated missense variants with a populated **disease-name field** in `humsavar`. This captures disease *association*, including variants reported in disease samples; it does not presume those variants are pathogenic. [4](https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_01/knowledgebase/)\n- **Skin expression.** All five passed in the same GTEx v8 tissue: **non-sun-exposed suprapubic skin**. Even the lowest median, 0.323 TPM for *CDKN2A*, exceeded the requested 0.001 TPM, establishing that at least one sample per gene passed. [5](https://gtexportal.org/api/v2/expression/medianGeneExpression?datasetId=gtex_v8&tissueSiteDetailId=Skin_Not_Sun_Exposed_Suprapubic&gencodeId=ENSG00000139618.14&gencodeId=ENSG00000095002.13&gencodeId=ENSG00000141510.16&gencodeId=ENSG00000077498.8&gencodeId=ENSG00000147889.17)\n- **ClinVar ranking.** I used the **April 18 snapshot posted April 21**, counting each Variation ID once per gene when the germline classification included *Pathogenic* or *Likely pathogenic*. Conflicting classifications and somatic-only calls did not qualify. The counts cover variants represented in the archived GRCh38 VCF, not every variant type in ClinVar. [3](https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/weekly/)\n\nThe melanoma link warrants a distinction: the *BRCA2* entry cites a study of **ocular melanoma**. It therefore qualifies for the requested *melanoma* text search, but neither that hit nor expression in normal skin establishes BRCA2 as a specific marker of **cutaneous** melanoma. [2](https://www.uniprot.org/uniprotkb/P51587/entry)\n\n## References\n1. HGNC — official *BRCA2* gene name and symbol — https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/HGNC:1101\n2. UniProtKB/Swiss-Prot — BRCA2_HUMAN, P51587 — https://www.uniprot.org/uniprotkb/P51587/entry\n3. NCBI ClinVar — GRCh38 weekly archive, `clinvar_20260418.vcf.gz`, posted April 21, 2026 — https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/weekly/\n4. UniProt release 2026_01 — archived Swiss-Prot records and `humsavar` documentation — https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_01/knowledgebase/\n5. GTEx v8 — median expression of the five genes in non-sun-exposed suprapubic skin — https://gtexportal.org/api/v2/expression/medianGeneExpression?datasetId=gtex_v8&tissueSiteDetailId=Skin_Not_Sun_Exposed_Suprapubic&gencodeId=ENSG00000139618.14&gencodeId=ENSG00000095002.13&gencodeId=ENSG00000141510.16&gencodeId=ENSG00000077498.8&gencodeId=ENSG00000147889.17",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

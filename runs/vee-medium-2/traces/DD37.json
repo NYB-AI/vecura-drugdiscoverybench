@@ -1,0 +1,94 @@
+{
+ "task": "DD37",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c61f",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look for the ChEMBL 35 mechanism records so the target count reflects the requested release.",
+   "command": "cat /srv/shared/MANIFEST.tsv | head -80; ls /vecura/docs/apis | grep -Ei 'chembl|fda'; curl -Ls https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_35/ | head -c 7000",
+   "returncode": 0,
+   "output_chars": 5747,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 43.1,
+   "tool": "bash",
+   "intent": "I’ll check for a table-level copy of release 35 and confirm its EGFR-to-UniProt mapping.",
+   "command": "python - <<'PY'\nimport requests\nfor q in ['chembl_35','chembl35','chembl-35']:\n r=requests.get('https://huggingface.co/api/datasets',params={'search':q,'limit':100});print([x['id'] for x in r.json()])\nPY\ncurl -Ls https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_35/chembl_uniprot_mapping.txt | grep '^P00533' | head; cat /vecura/docs/apis/kb-openfda.md | head -60",
+   "returncode": 0,
+   "output_chars": 2463,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 55.0,
+   "tool": "bash",
+   "intent": "I’ll look for the archived mechanism table and check which original FDA applications correspond to the EGFR candidates.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as c\nurls=['https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBL-RDF/35.0/','https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/25.03/output/','https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_35/chembl_35_mysql.tar.gz','https://api.fda.gov/drug/drugsfda.json?search=products.brand_name:(TAGRISSO%20VIZIMPRO%20LAZCLUZE%20EXKIVITY)&limit=30','https://www.ebi.ac.uk/chembl/api/data/mechanism.json?target_chembl_id=CHEMBL203&limit=1000']\ndef get(t):\n i,u=t;r=requests.get(u,headers={'Range':'bytes=0-100000'} if i==2 else {},timeout=25,stream=True); print(i,r.status_code,dict(r.headers) if i==2 else '');\n if i!=2:open('res'+str(i),'wb').write(r.content)\nwith c.ThreadPoolExecutor() as ex:list(ex.map(get,enumerate(urls)))\nPY\nhead -c 2500 res0; head -c 2500 res1; jq -r '.results[]|[.products[0].brand_name,.application_number,([.submissions[]|select(.submission_type==\"ORIG\")|.submission_status_date]|min)]|@tsv' res3; jq -r '.mechanisms[] |[.molecule_chembl_id,.parent_molecule_chembl_id,.mechanism_of_action]|@tsv' res4 | head -90",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "4 200 \n3 200 \n0 200 \n2 206 {'Date': 'Tue, 01 Dec 2026 14:34:56 GMT', 'Server': 'Apache', 'Last-Modified': 'Wed, 11 Dec 2024 10:35:32 GMT', 'ETag': '\"6d841c47-628fc2845c630\"', 'Accept-Ranges': 'bytes', 'Content-Length': '100001', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Origin,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Accept', 'Content-Range': 'bytes 0-100000/1837374535', 'Keep-Alive': 'timeout=15, max=100', 'Connection': 'Keep-Alive', 'Content-Type': 'application/x-gzip"
+  },
+  {
+   "step": 4,
+   "t_s": 81.3,
+   "tool": "bash",
+   "intent": "I’ll inspect how the release 35 archive represents each mechanism’s drug and target.",
+   "command": "grep -Ei 'mech|drug|molecule|molhier' res0; jq -r '.results[]|[.products[0].brand_name,.application_number,([.submissions[]|select(.submission_type==\"ORIG\")|.submission_status_date]|min)]|@tsv' res3; base=https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBL-RDF/35.0; f=$(grep -oE 'chembl_35.0_[a-z_]*mechanism[a-z_]*.ttl.gz' res0 | head -1); curl -Ls $base/$f | gzip -dc > mech; head -c 5000 mech",
+   "returncode": 0,
+   "output_chars": 885,
+   "output_preview": "<tr><td valign=\"top\"><img src=\"/icons/compressed.gif\" alt=\"[   ]\"></td><td><a href=\"chembl_35.0_molecule.ttl.gz\">chembl_35.0_molecule.ttl.gz</a></td><td align=\"right\">2024-12-11 10:45  </td><td align=\"right\">1.3G</td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/compressed.gif\" alt=\"[   ]\"></td><td><a href=\"chembl_35.0_molecule_chebi_ls.ttl.gz\">chembl_35.0_molecule_chebi_ls.ttl.gz</a></td><td align=\"right\">2024-12-11 10:45  </td><td align=\"right\">109K</td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/compressed.gif\" alt=\"[   ]\"></td><td><a href=\"chembl_35.0_molhierarc"
+  },
+  {
+   "step": 5,
+   "t_s": 108.6,
+   "tool": "bash",
+   "intent": "I’ll identify which archived file contains the drug-to-target assignments and parent-form links.",
+   "command": "grep -oP '(?<=href=\")[^\" ]+(?=\")' res0; curl -Ls https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBL-RDF/35.0/README; curl -Ls https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBL-RDF/35.0/chembl_35.0_molhierarchy.ttl.gz | gzip -dc > hier; head -c 4500 hier; grep -E 'mechanism' res1 |head",
+   "returncode": 0,
+   "output_chars": 6354,
+   "output_preview": "?C=N;O=D\n?C=M;O=A\n?C=S;O=A\n?C=D;O=A\n/pub/databases/chembl/ChEMBL-RDF/\nLICENSE\nREADME\nREQUIRED.ATTRIBUTION\ncco.ttl.gz\nchembl_35.0_activity.ttl.gz\nchembl_35.0_assay.ttl.gz\nchembl_35.0_bindingsite.ttl.gz\nchembl_35.0_biocmpt.ttl.gz\nchembl_35.0_cellline.ttl.gz\nchembl_35.0_complextarget_targetcmpt_ls.ttl.gz\nchembl_35.0_document.ttl.gz\nchembl_35.0_grouptarget_targetcmpt_ls.ttl.gz\nchembl_35.0_indication.ttl.gz\nchembl_35.0_journal.ttl.gz\nchembl_35.0_moa.ttl.gz\nchembl_35.0_molecule.ttl.gz\nchembl_35.0_molecule_chebi_ls.ttl.gz\nchembl_35.0_molhierarchy.ttl.gz\nchembl_35.0_protclass.ttl.gz\nchembl_35.0_single"
+  },
+  {
+   "step": 6,
+   "t_s": 158.3,
+   "tool": "bash",
+   "intent": "I’ll inspect the archived EGFR mechanism rows before grouping them by parent drug.",
+   "command": "curl -Ls https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBL-RDF/35.0/chembl_35.0_moa.ttl.gz | gzip -dc > mech; sed -n '38,80p' mech; grep CHEMBL203 mech |head; wc -l mech; jq -r '.results[]|[.products[0].brand_name,.products[0].marketing_status,.products[0].active_ingredients[0].name]|@tsv' res3",
+   "returncode": 0,
+   "output_chars": 2509,
+   "output_preview": "@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\nchembl_moa:CHEMBL_MEC_1664 a cco:Mechanism ;\n\trdfs:label \"CHEMBL_MEC_1664\" ;\n\tcco:chemblId \"CHEMBL_MEC_1664\" ;\n\tcco:hasMolecule chembl_molecule:CHEMBL22 .\n\nchembl_molecule:CHEMBL22 cco:hasMechanism chembl_moa:CHEMBL_MEC_1664 .\n\nchembl_moa:CHEMBL_MEC_1664 cco:hasTarget chembl_target:CHEMBL2364669 .\n\nchembl_target:CHEMBL2364669 cco:isTargetForMechanism chembl_moa:CHEMBL_MEC_1664 .\n\nchembl_moa:CHEMBL_MEC_1664 cco:mechanismDescription \"Bacterial dihydrofolate reductase inhibitor\" ;\n\tcco:mechanismActionType \"INHIBITOR\" .\n\nchembl_moa:CHEMBL_MEC_835"
+  },
+  {
+   "step": 7,
+   "t_s": 217.1,
+   "tool": "bash",
+   "intent": "I’ll count distinct targets across forms and check the drug names for every parent left by the EGFR-only filter.",
+   "command": "cat > targets.py <<'PY'\nimport requests,re,collections\nh=dict(re.findall(r'chembl_molecule:(\\w+) cco:hasParentMolecule chembl_molecule:(\\w+)',open('hier').read()));s=open('mech').read(); mm=dict(re.findall(r'chembl_molecule:(\\w+) cco:hasMechanism chembl_moa:(\\w+)',s)); m=dict((b,a) for a,b in re.findall(r'chembl_molecule:(\\w+) cco:hasMechanism chembl_moa:(\\w+)',s)); d=collections.defaultdict(set)\nfor mec,t in re.findall(r'chembl_moa:(\\w+) cco:hasTarget chembl_target:(\\w+)',s):\n x=m[mec];d[h.get(x,x)].add(t)\nids=[x for x,v in d.items() if 'CHEMBL203' in v];r=requests.get('https://www.ebi.ac.uk/chembl/api/data/molecule.json',params={'molecule_chembl_id__in':','.join(ids),'limit':1000,'only':'pref_name,molecule_type,molecule_chembl_id'}).json();\nfor a in r['molecules']:\n x=a['molecule_chembl_id'];\n if a['molecule_type']=='Small molecule':print(x,a['pref_name'],sorted(d[x]))\nPY\npython targets.py; curl -Ls 'https://www.federalregister.gov/api/v1/documents.json?conditions%5Bterm%5D=EXKIVITY%20withdrawal&per_page=5' | jq -r '.results[]|[.title,.html_url]|@tsv'",
+   "returncode": 0,
+   "output_chars": 2760,
+   "output_preview": "CHEMBL553 ERLOTINIB ['CHEMBL203']\nCHEMBL554 LAPATINIB ['CHEMBL1824', 'CHEMBL203']\nCHEMBL31965 CANERTINIB ['CHEMBL1824', 'CHEMBL203', 'CHEMBL3009']\nCHEMBL49120 PD-0166285 ['CHEMBL1913', 'CHEMBL203', 'CHEMBL267', 'CHEMBL3650']\nCHEMBL939 GEFITINIB ['CHEMBL203']\nCHEMBL422872 AZD-4769 ['CHEMBL203']\nCHEMBL180022 NERATINIB ['CHEMBL1824', 'CHEMBL203', 'CHEMBL3009']\nCHEMBL258940 FALNIDAMOL ['CHEMBL203']\nCHEMBL587723 AEE-788 ['CHEMBL1824', 'CHEMBL1868', 'CHEMBL203', 'CHEMBL279']\nCHEMBL598797 CUDC-101 ['CHEMBL1824', 'CHEMBL203', 'CHEMBL2093865']\nCHEMBL607707 PELITINIB ['CHEMBL203']\nCHEMBL1173655 AFATINIB"
+  },
+  {
+   "step": 8,
+   "t_s": 225.0,
+   "tool": "bash",
+   "intent": "I’ll verify the original approval dates and the effective date of mobocertinib’s withdrawal against FDA records.",
+   "command": "python - <<'PY'\nimport requests,json\nfor r in json.load(open('res3'))['results']:\n if r['application_number'] in ['NDA208065','NDA219008']:\n  print(r['application_number'],[(s['submission_type'],s['submission_status'],s['submission_status_date']) for s in r['submissions'] if s['submission_type']=='ORIG']); print([p['marketing_status'] for p in r['products']]);print([s['submission_status_date'] for s in r['submissions'] if s['submission_status_date'].startswith('2024')][:10])\nr=requests.get('https://www.federalregister.gov/api/v1/documents/2024-15371.json').json();print(r.get('dates'),r.get('effective_on'))\nPY",
+   "returncode": 0,
+   "output_chars": 254,
+   "output_preview": "NDA219008 [('ORIG', 'AP', '20240819')]\n['Prescription', 'Prescription']\n['20240819']\nNDA208065 [('ORIG', 'AP', '20151113')]\n['Prescription', 'Prescription']\n['20240216', '20240131', '20240925', '20240429']\nApproval is withdrawn as of July 15, 2024. None\n"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "**Two parent drugs met all criteria: osimertinib and lazertinib.** After grouping alternate forms under their parent drugs and counting variant-specific mechanism rows only once per target ID, each had exactly one distinct mechanism target in ChEMBL release 35: human EGFR (**CHEMBL203**, UniProt **P00533**). [1](https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBL-RDF/35.0/) [2](https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_35/chembl_uniprot_mapping.txt)\n\n| Drug | Parent ChEMBL ID | Target UniProt ID | First FDA approval |\n|---|---|---|---|\n| Osimertinib (Tagrisso) | **CHEMBL3353410** | **P00533** | November 13, 2015 [3](https://api.fda.gov/drug/drugsfda.json?search=application_number:NDA208065) |\n| Lazertinib (Lazcluze) | **CHEMBL4558324** | **P00533** | August 19, 2024 [4](https://api.fda.gov/drug/drugsfda.json?search=application_number:NDA219008) |\n\nBoth remained FDA-approved as of December 31, 2024. Mobocertinib also passed the single-target filter, but FDA withdrew its approval effective July 15, 2024. Dacomitinib and neratinib were excluded because each had three distinct ChEMBL mechanism target IDs, not one. [1](https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBL-RDF/35.0/) [5](https://www.federalregister.gov/documents/2024/07/15/2024-15371/takeda-pharmaceuticals-usa-inc-withdrawal-of-approval-of-new-drug-application-for-exkivity)\n\n## References\n1. ChEMBL release 35 RDF archive — mechanism-of-action and molecule-hierarchy records — https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBL-RDF/35.0/\n2. ChEMBL release 35 target-to-UniProt mapping — https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_35/chembl_uniprot_mapping.txt\n3. Drugs@FDA via openFDA: Tagrisso, NDA 208065 — https://api.fda.gov/drug/drugsfda.json?search=application_number:NDA208065\n4. Drugs@FDA via openFDA: Lazcluze, NDA 219008 — https://api.fda.gov/drug/drugsfda.json?search=application_number:NDA219008\n5. FDA notice withdrawing approval of Exkivity (mobocertinib) — https://www.federalregister.gov/documents/2024/07/15/2024-15371/takeda-pharmaceuticals-usa-inc-withdrawal-of-approval-of-new-drug-application-for-exkivity",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 87.5,
+  "solved": false
+ }
+}

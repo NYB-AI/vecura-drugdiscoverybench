@@ -1,0 +1,34 @@
+{
+ "task": "DD54",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa934c",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll retrieve the canonical precursor and B-chain coordinates from UniProt, then digest the full sequence before filtering by those coordinates.",
+   "command": "python - <<'PY'\nimport requests,re\nj=requests.get('https://rest.uniprot.org/uniprotkb/P01308.json').json(); s=j['sequence']['value']; print(s); f=next(x for x in j['features'] if x['type']=='Chain' and 'B chain' in x['description'].replace('-',' ')); print(f); l=f['location']; print([(m.start()+1,m.end(),m.group()) for m in re.finditer(r'[^KR]*(?:[KR]|$)',s) if m.group() and m.start()+1>=l['start']['value'] and m.end()<=l['end']['value']]);\nPY",
+   "returncode": 1,
+   "output_chars": 198,
+   "output_preview": "MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAEDLQVGQVELGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSLYQLENYCN\nTraceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\nStopIteration\n"
+  },
+  {
+   "step": 2,
+   "t_s": 7.0,
+   "tool": "bash",
+   "intent": "I’ll check UniProt’s exact B-chain label and compare the lengths of peptides wholly inside its annotated span.",
+   "command": "python - <<'PY'\nimport requests,re\nj=requests.get('https://rest.uniprot.org/uniprotkb/P01308.json').json(); fs=[x for x in j['features'] if 'chain' in x.get('description','').lower()];print(fs[:6]); f=next(x for x in fs if 'b chain' in x['description'].lower().replace('-',' ') or 'chain b' in x['description'].lower()); a,b=[f['location'][k]['value'] for k in ('start','end')]; hits=[m.group() for m in re.finditer(r'[^KR]*(?:[KR]|$)',j['sequence']['value']) if m.group() and a<=m.start()+1 and m.end()<=b];print(hits,max(hits,key=len))\nPY",
+   "returncode": 0,
+   "output_chars": 1987,
+   "output_preview": "[{'type': 'Peptide', 'location': {'start': {'value': 25, 'modifier': 'EXACT'}, 'end': {'value': 54, 'modifier': 'EXACT'}}, 'description': 'Insulin B chain', 'featureId': 'PRO_0000015819'}, {'type': 'Peptide', 'location': {'start': {'value': 90, 'modifier': 'EXACT'}, 'end': {'value': 110, 'modifier': 'EXACT'}}, 'description': 'Insulin A chain', 'featureId': 'PRO_0000015821'}, {'type': 'Disulfide bond', 'location': {'start': {'value': 31, 'modifier': 'EXACT'}, 'end': {'value': 96, 'modifier': 'EXACT'}}, 'description': 'Interchain (between B and A chains)', 'evidences': [{'evidenceCode': 'ECO:000"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "```json\n{\n  \"longest_b_chain_tryptic_peptide\": \"GFFYTPK\"\n}\n```",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

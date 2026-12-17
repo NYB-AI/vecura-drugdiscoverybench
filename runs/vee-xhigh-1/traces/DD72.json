@@ -1,0 +1,64 @@
+{
+ "task": "DD72",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01b2",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how 6HZC defines entity 2, including its residues and the bond that closes the ring.",
+   "command": "pwd; curl -fsSL https://files.rcsb.org/download/6HZC.cif -o 6HZC.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read_file('6HZC.cif').sole_block()\nfor name in ['_struct.','_entity.','_entity_poly.','_pdbx_entity_nonpoly.','_struct_conn.','_citation.','_pdbx_database_status.']:\n t=b.find_mmcif_category(name);print(name,t.tags);print(*[list(x) for x in t][:30],sep='\\n')\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "/work/[id]\n_struct. <gemmi.cif.Table.Row: _struct.entry_id _struct.title _struct.pdbx_model_details _struct.pdbx_formula_weight _struct.pdbx_formula_weight_method _struct.pdbx_model_type_details _struct.pdbx_CASP_flag>\n['6HZC', \"'X-ray structure of furin in complex with the cyclic inhibitor c[glutaryl-BVK-Lys-Arg-Arg-Tle-Lys]-4-Amba'\", '?', '?', '?', '?', 'N']\n_entity. <gemmi.cif.Table.Row: _entity.id _entity.type _entity.src_method _entity.pdbx_description _entity.formula_weight _entity.pdbx_number_of_molecules _entity.pdbx_ec _entity.pdbx_mutation _entity.pdbx"
+  },
+  {
+   "step": 2,
+   "t_s": 8.8,
+   "tool": "bash",
+   "intent": "I’ll check the authors’ inhibitor assignment and the PDB records for the chemical groups that complete the macrocycle.",
+   "command": "grep -E '^covale|_pdbx_(molecule|reference)|PRD_' 6HZC.cif | head -100; python - <<'PY'\nimport requests,concurrent.futures\nus={'entry':'https://data.rcsb.org/rest/v1/core/entry/6HZC','paper':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_json/30680958/unicode','pep':'https://data.rcsb.org/rest/v1/core/polymer_entity/6HZC/2','rcsb':'https://www.rcsb.org/structure/6HZC'}\ndef f(kv):\n k,u=kv; r=requests.get(u,timeout=25);print(k,r.status_code,len(r.content));open(k+'.txt','w').write(r.text)\nwith concurrent.futures.ThreadPoolExecutor(4) as ex:list(ex.map(f,us.items()))\nPY\npython - <<'PY'\nimport json\ntry:\n p=json.load(open('pep.txt'));print(p.keys());print(str(p)[:4200]);print(open('paper.txt').read()[:5600]);\nexcept ValueError: pass\nPY",
+   "returncode": 0,
+   "output_chars": 6008,
+   "output_preview": "covale1  covale one  ? B LYS 1   NZ  ? ? ? 1_555 N BVK .   C   ? ? B LYS 1   B BVK 102  1_555  ? ? ? ? ? ? ? 1.394 ? ? \ncovale2  covale both ? B ARG 3   C   ? ? ? 1_555 B TBG 4   N   ? ? B ARG 3   B TBG 4    1_555  ? ? ? ? ? ? ? 1.407 ? ? \ncovale3  covale both ? B TBG 4   C   ? ? ? 1_555 B LYS 5   N   ? ? B TBG 4   B LYS 5    1_555  ? ? ? ? ? ? ? 1.411 ? ? \ncovale4  covale both ? B LYS 5   C   ? ? ? 1_555 B 00S 6   N23 ? ? B LYS 5   B 00S 6    1_555  ? ? ? ? ? ? ? 1.351 ? ? \ncovale5  covale none ? B LYS 5   NZ  ? ? ? 1_555 M PTD .   C1  ? ? B LYS 5   B PTD 101  1_555  ? ? ? ? ? ? ? 1.420 ? ? \n"
+  },
+  {
+   "step": 3,
+   "t_s": 23.0,
+   "tool": "bash",
+   "intent": "I’ll verify the linker and amino-acid stereochemistry against the deposited atoms and component definitions before calculating the key.",
+   "command": "python - <<'PY'\nimport gemmi,requests,concurrent.futures\nb=gemmi.cif.read_file('6HZC.cif').sole_block();print('Atoms by residue in the full inhibitor:')\nfrom collections import defaultdict\nrows=defaultdict(list)\nfor r in b.find('_atom_site.', ['label_asym_id','label_seq_id','label_comp_id','label_atom_id','Cartn_x','Cartn_y','Cartn_z']):\n if r[0] in ['B','M','N']:rows[tuple(r[:3])].append(r[3]);\nprint(*rows.items(),sep='\\n');\nurls={k:'https://files.rcsb.org/ligands/download/'+k+'.cif' for k in ['LYS','ARG','TBG','00S','PTD','BVK']};urls['wiley']='https://chemistry-europe.onlinelibrary.wiley.com/doi/full/10.1002/cmdc.201800807';urls['crossref']='https://api.crossref.org/works/10.1002/cmdc.201800807';urls['openalex']='https://api.openalex.org/works/https://doi.org/10.1002/cmdc.201800807'\ndef fetch(kv):\n k,u=kv\n try:\n  r=requests.get(u,timeout=18); print(k,r.status_code,len(r.content));\n  if r.ok:open(k+('.cif' if k in ['LYS','ARG','TBG','00S','PTD','BVK'] else '.txt'),'wb').write(r.content)\n except Exception as e:print(k,str(e)[:100]);\nwith concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:list(ex.map(fetch,urls.items()))\nfor k in ['TBG','00S','PTD','BVK','LYS','ARG']:\n b=gemmi.cif.read_file(k+'.cif').sole_block();print(k,b.find_value('_chem_comp.name'));print([r[2] for r in b.find('_pdbx_chem_comp_descriptor.',['type','program','descriptor']) if r[0]=='SMILES_CANONICAL']);print([tuple(r) for r in b.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order']) if not any(a.startswith('H') for a in r[:2])]);\nPY\npython - <<'PY'\nimport json,os\nif os.path.exists('openalex.txt'):\n j=json.load(open('openalex.txt'));print('locations:',[(a['landing_page_url'],a['pdf_url']) for a in j['locations']]);\nPY",
+   "returncode": 0,
+   "output_chars": 348,
+   "output_preview": "Atoms by residue in the full inhibitor:\nTraceback (most recent call last):\n  File \"<stdin>\", line 6, in <module>\nTypeError: __getitem__(): incompatible function arguments. The following argument types are supported:\n    1. __getitem__(self, arg: int, /) -> str\n    2. __getitem__(self, arg: str, /) -> str\n\nInvoked with types: gemmi.cif.Row, slice\n"
+  },
+  {
+   "step": 4,
+   "t_s": 32.3,
+   "tool": "bash",
+   "intent": "I’ll compare the modeled atom names with the chemical dictionary to distinguish the peptide backbone from the two ring-closing groups.",
+   "command": "cat > components.py <<'PY'\nimport gemmi,requests,concurrent.futures,os\nb=gemmi.cif.read_file('6HZC.cif').sole_block();print('Atoms by residue in the full inhibitor:')\nfrom collections import defaultdict\nrows=defaultdict(list)\nfor r in map(list,b.find('_atom_site.', ['label_asym_id','label_seq_id','label_comp_id','label_atom_id','Cartn_x','Cartn_y','Cartn_z'])):\n if r[0] in ['B','M','N']:rows[tuple(r[:3])].append(r[3]);\nprint(*rows.items(),sep='\\n');\nurls={k:'https://files.rcsb.org/ligands/download/'+k+'.cif' for k in ['LYS','ARG','TBG','00S','PTD','BVK']};urls['wiley']='https://chemistry-europe.onlinelibrary.wiley.com/doi/full/10.1002/cmdc.201800807';urls['openalex']='https://api.openalex.org/works/https://doi.org/10.1002/cmdc.201800807'\ndef fetch(kv):\n k,u=kv\n try:\n  r=requests.get(u,timeout=18); print(k,r.status_code,len(r.content));\n  if r.ok:open(k+('.cif' if k in ['LYS','ARG','TBG','00S','PTD','BVK'] else '.txt'),'wb').write(r.content)\n except Exception as e:print(k,str(e)[:100]);\nwith concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:list(ex.map(fetch,urls.items()))\nfor k in ['TBG','00S','PTD','BVK','LYS','ARG']:\n b=gemmi.cif.read_file(k+'.cif').sole_block();print(k,b.find_value('_chem_comp.name'));print([r[2] for r in b.find('_pdbx_chem_comp_descriptor.',['type','program','descriptor']) if r[0]=='SMILES_CANONICAL']);print([tuple(r) for r in map(list,b.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order'])) if not any(a.startswith('H') for a in r[:2])]);\nif os.path.exists('openalex.txt'):\n import json\n j=json.load(open('openalex.txt'));print('locations:',[(a['landing_page_url'],a['pdf_url']) for a in j['locations']]);\nPY\npython components.py",
+   "returncode": 0,
+   "output_chars": 2722,
+   "output_preview": "Atoms by residue in the full inhibitor:\n(('B', '1', 'LYS'), ['N', 'CA', 'C', 'O', 'CB', 'CG', 'CD', 'CE', 'NZ'])\n(('B', '2', 'ARG'), ['N', 'CA', 'C', 'O', 'CB', 'CG', 'CD', 'NE', 'CZ', 'NH1', 'NH2'])\n(('B', '3', 'ARG'), ['N', 'CA', 'C', 'O', 'CB', 'CG', 'CD', 'NE', 'CZ', 'NH1', 'NH2'])\n(('B', '4', 'TBG'), ['N', 'CA', 'CB', 'CG1', 'CG2', 'CG3', 'C', 'O'])\n(('B', '5', 'LYS'), ['N', 'CA', 'C', 'O', 'CB', 'CG', 'CD', 'CE', 'NZ'])\n(('B', '6', '00S'), ['N23', 'C16', 'C17', 'C22', 'C21', 'C24', 'C27', 'N35', 'N34', 'C19', 'C18'])\n(('M', '.', 'PTD'), ['C1', 'C2', 'C3', 'C4', 'C5', 'O1', 'O5'])\n(('N', "
+  },
+  {
+   "step": 5,
+   "t_s": 50.6,
+   "tool": "bash",
+   "intent": "I’ll calculate the standard InChIKey from the connected crystal structure and check the charge and stereochemistry of the result.",
+   "command": "cat > calc.py <<'PY'\nimport gemmi\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as desc, inchi\nfrom collections import defaultdict\nb=gemmi.cif.read_file('6HZC.cif').sole_block()\na=Chem.RWMol();points={};idx={};groups=defaultdict(dict)\nfor asym,seq,comp,an,elem,x,y,z in b.find('_atom_site.', ['label_asym_id','label_seq_id','label_comp_id','label_atom_id','type_symbol','Cartn_x','Cartn_y','Cartn_z']):\n if asym not in ['B','M','N'] or elem in ['H','D']:continue\n i=a.AddAtom(Chem.Atom(elem.capitalize()));a.GetAtomWithIdx(i).SetProp('id',f'{asym}.{seq}.{comp}.{an}');points[i]=tuple(map(float,(x,y,z)));idx[asym,seq,an]=i;groups[asym,seq,comp][an]=i\nfor (asym,seq,comp),atoms in groups.items():\n compdict=gemmi.cif.read_file(comp+'.cif').sole_block()\n for a1,a2,bo in compdict.find('_chem_comp_bond.', ['atom_id_1','atom_id_2','value_order']):\n  if a1 in atoms and a2 in atoms:a.AddBond(atoms[a1],atoms[a2],{'DOUB':Chem.BondType.DOUBLE,'SING':Chem.BondType.SINGLE}[bo]);\nfor (ch,seq,atom),(ch2,seq2,atom2) in [(('B','1','C'),('B','2','N')),(('B','2','C'),('B','3','N'))]:a.AddBond(idx[ch,seq,atom],idx[ch2,seq2,atom2],Chem.BondType.SINGLE)\nfor bond,as1,s1,a1,as2,s2,a2 in b.find('_struct_conn.', ['conn_type_id','ptnr1_label_asym_id','ptnr1_label_seq_id','ptnr1_label_atom_id','ptnr2_label_asym_id','ptnr2_label_seq_id','ptnr2_label_atom_id']):\n if bond=='covale': a.AddBond(idx[as1,s1,a1],idx[as2,s2,a2],Chem.BondType.SINGLE)\nm=a.GetMol();Chem.SanitizeMol(m);conf=Chem.Conformer(m.GetNumAtoms());\nfor i,p in points.items():conf.SetAtomPosition(i,p)\nm.AddConformer(conf);Chem.AssignAtomChiralTagsFromStructure(m);Chem.AssignStereochemistry(m,cleanIt=True,force=True);print('centers',[(m.GetAtomWithIdx(i).GetProp('id'),s) for i,s in Chem.FindMolChiralCenters(m,includeUnassigned=True)]);print('smiles',Chem.MolToSmiles(m));print('charge',sum(abs(x.GetFormalCharge()) for x in m.GetAtoms()),'frags',len(Chem.GetMolFrags(m)),'formula',desc.CalcMolFormula(m),'mass',desc.CalcExactMolWt(m));print(inchi.MolToInchi(m));print(inchi.MolToInchiKey(m));print('ring sizes',[len(t) for t in m.GetRingInfo().AtomRings()]);Chem.MolToMolFile(m,'6HZC_inhibitor.mol');\nPY\npython calc.py\npython - <<'PY'\nimport requests\nu='https://hdl.handle.net/21.11116/0000-0006-AD5C-1'\ntry:\n r=requests.get(u,timeout=12); print(r.status_code,r.url,len(r.content)); from bs4 import BeautifulSoup as BS;s=BS(r.content,'html.parser'); print(s.get_text(' ',strip=True)[:1800]);print([(a.get('href')) for a in s.select('a[href]') if any(w in str(a).lower() for w in ['pdf','full text','supplement'])][:20]);\nexcept Exception as e:print(str(e)[:120])\nPY",
+   "returncode": 0,
+   "output_chars": 1953,
+   "output_preview": "centers [('B.1.LYS.CA', 'S'), ('B.2.ARG.CA', 'S'), ('B.3.ARG.CA', 'S'), ('B.4.TBG.CA', 'S'), ('B.5.LYS.CA', 'S')]\nsmiles CC(C)(C)[C@@H]1NC(=O)[C@H](CCCNC(=N)N)NC(=O)[C@H](CCCNC(=N)N)NC(=O)[C@@H](N)CCCCNC(=O)Cc2ccc(cc2)CNC(=O)CCCC(=O)NCCCC[C@@H](C(=O)NCc2ccc(C(=N)N)cc2)NC1=O\ncharge 0 frags 1 formula C52H83N17O8 mass 1073.661052616\nInChI=1S/C52H83N17O8/c1-52(2,3)43-49(77)68-37(46(74)65-31-34-21-23-35(24-22-34)44(54)55)12-5-7-25-60-40(70)15-8-16-41(71)64-30-33-19-17-32(18-20-33)29-42(72)61-26-6-4-11-36(53)45(73)66-38(13-9-27-62-50(56)57)47(75)67-39(48(76)69-43)14-10-28-63-51(58)59/h17-24,36-39,43"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "**`CFNWZWMKTGEVSO-CEKHALKXSA-N`**\n\nThis is the standard InChIKey calculated for the complete macrocyclic ligand in PDB 6HZC, including the PTD and BVK groups that close the ring around entity 2. The calculation retained all five deposited stereocenters and used the all-neutral form, with no formal charge on any atom. [1](https://files.rcsb.org/download/6HZC.cif)\n\n## References\n1. PDB 6HZC — deposited coordinates and covalent linkages — https://files.rcsb.org/download/6HZC.cif",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

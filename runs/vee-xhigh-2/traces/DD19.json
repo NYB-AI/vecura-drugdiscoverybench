@@ -1,0 +1,84 @@
+{
+ "task": "DD19",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f3",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look up PA3518 and its PDB cross-references so structures deposited under a different protein name aren’t missed.",
+   "command": "pwd; vecura help pdb; vecura help uniprot; ls -la; python - <<'PY'\nimport requests\nu='https://rest.uniprot.org/uniprotkb/search'; r=requests.get(u,params={'query':'(gene:PA3518) AND (organism_id:208964)','format':'json','fields':'accession,id,gene_names,protein_name,xref_pdb,length'}); print(r.status_code); print(r.text[:7000]); open('uniprot_search.json','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 1928,
+   "output_preview": "[platform tool help omitted: pdb, uniprot]\n/work/[id]\n\n\n\n\ntotal 12\ndrwx------ 3 10474 10474   26 Dec  9 14:25 .\ndrwx--x--x 1 root  root  8192 Dec  9 14:25 ..\ndrwx------ 2 10474 10474    6 Dec  9 14:25 .tmp\n200\n{\"results\":[{\"entryType\":\"UniProtKB reviewed (Swiss-Prot)\",\"primaryAccession\":\"Q9HY91\",\"uniProtkbId\":\"FLCD_PSEAE\",\"proteinDescription\":{\"recommendedName\":{\"fullName\":{\"evidences\":[{\"evidenceCode\":\"ECO:0000305\"}],\"value\":\"S-succinyl-2-(hydroxyimino)methanethiol synthase\"},\"ecNumbers\":[{\"evidences\":[{\"evidenceCode\":\"ECO:0000305\",\"source\":\"PubMed\",\"id\":\"34793213\"},{\"evidenceCode\":\"ECO:0000305\",\"source"
+  },
+  {
+   "step": 2,
+   "t_s": 11.1,
+   "tool": "bash",
+   "intent": "I’ll cross-check the RCSB entries by accession and name, then retrieve the deposited coordinates for structures at 2.00 Å or better.",
+   "command": "python - <<'PY'\nfrom vecura import pdb\nfrom concurrent.futures import ThreadPoolExecutor\nimport json,requests\nqs=[{'uniprot':'Q9HY91'},{'uniprot':'Q9HY91','method':'X-RAY DIFFRACTION','max_resolution':2.0},{'text':'PA3518'},{'text':'FlcD'}]\ndef query(q):\n try:\n  ans=pdb.ids(**q); print(q,str(ans)[:4000],flush=True);return ans\n except Exception as e: print(type(e).__name__,e); return []\ndef cif(id):\n r=requests.get('https://files.rcsb.org/download/'+id+'.cif',timeout=45);print(id,r.status_code,len(r.content),flush=True); r.raise_for_status();open(id+'.cif','wb').write(r.content)\nwith ThreadPoolExecutor(max_workers=7) as ex:\n fut=[ex.submit(query,q) for q in qs]; fs=[ex.submit(cif,i) for i in ['3BJD','8W1Q']]; res=[f.result() for f in fut]; [f.result() for f in fs]\nopen('pdb_search.json','w').write(json.dumps(res,default=str))\nPY",
+   "returncode": 0,
+   "output_chars": 266,
+   "output_preview": "{'text': 'FlcD'} ['9B9N', '9B9M', '9B9O', '8W1Q']\n{'uniprot': 'Q9HY91', 'method': 'X-RAY DIFFRACTION', 'max_resolution': 2.0} ['3BJD', '8W1Q']\n{'uniprot': 'Q9HY91'} ['3BJD', '8W1Q', '9B9M', '9B9N', '9B9O']\n3BJD 200 982589\n{'text': 'PA3518'} ['3BJD']\n8W1Q 200 711383\n"
+  },
+  {
+   "step": 3,
+   "t_s": 21.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited titles, phasing methods, metal annotations, chain lengths and ligand records before measuring the contacts.",
+   "command": "python - <<'PY'\nimport gemmi\nfor pdb in ['3BJD','8W1Q']:\n print('\\n',pdb); b=gemmi.cif.read(pdb+'.cif').sole_block()\n for tag in ['struct.title','pdbx_database_status.recvd_initial_deposition_date','exptl.method','refine.ls_d_res_high','reflns.d_resolution_high','refine.pdbx_method_to_determine_struct','entity_poly.pdbx_strand_id','entity_poly.pdbx_seq_one_letter_code_can','chem_comp.id','chem_comp.name','pdbx_struct_assembly.oligomeric_details','citation.title','citation.pdbx_database_id_PubMed','citation.pdbx_database_id_DOI','pdbx_nonpoly_scheme.pdb_mon_id']:\n  t=b.find_values('_'+tag); print(tag,[gemmi.cif.as_string(v) for v in t]);\n st=gemmi.make_structure_from_block(b); print('asu',[(c.name,len(c),[(r.name,str(r.seqid),[(a.name,a.occ,a.altloc) for a in r]) for r in c if any(a.element.is_metal for a in r)]) for c in st[0]])\n print('LINKS',b.find_mmcif_category('_struct_conn.').tags); print('\\n'.join(' '.join(list(row)) for row in b.find_mmcif_category('_struct_conn.'))[:10000]);\n for e in st.entities:\n  if len(e.full_sequence): print(e.name,e.entity_type,len(e.full_sequence))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "\n 3BJD\nstruct.title ['Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa']\npdbx_database_status.recvd_initial_deposition_date ['2007-12-03']\nexptl.method ['X-RAY DIFFRACTION']\nrefine.ls_d_res_high ['1.850']\nreflns.d_resolution_high ['1.850']\nrefine.pdbx_method_to_determine_struct ['SAD']\nentity_poly.pdbx_strand_id ['A,B,C']\nentity_poly.pdbx_seq_one_letter_code_can ['GHMNTRNFSLPQLQNLPIEEARIVADALAVHATSRQIDSAASKLAALAEAGLKGDRQAYAAYQQLLYVLSLSDDVATAQT\\nRRWLARAIYRVEERFMPAADLSRALSEEDFQKRLEQEIAAQSRERHPMSQYVFSGSASRAQLQVFLRHQWFRTFRLYRDA\\nADLLVNLTDVDEAAALAR"
+  },
+  {
+   "step": 4,
+   "t_s": 31.4,
+   "tool": "bash",
+   "intent": "I’ll measure each active-site metal against protein atoms in the asymmetric unit, keeping water and other nonprotein contacts out of the chain means.",
+   "command": "cat > measure.py <<'PY'\nimport gemmi,statistics\nfrom collections import Counter\nfor id,metal in [('3BJD','NI'),('8W1Q','FE2')]:\n b=gemmi.cif.read(id+'.cif').sole_block(); st=gemmi.make_structure_from_block(b); m=st[0]; m.merge_chain_parts()\n for tag in ['struct.title','pdbx_database_status.recvd_initial_deposition_date','refine.ls_d_res_high','refine.pdbx_method_to_determine_struct','citation.title','citation.pdbx_database_id_PubMed','citation.pdbx_database_id_DOI']:\n  print(id,tag,[gemmi.cif.as_string(x) for x in b.find_values('_'+tag)])\n print('polymer',[(e.name,len(e.full_sequence)) for e in st.entities if e.full_sequence]);print('non-polymer residues',Counter(r.name for c in m for r in c if r.entity_type==gemmi.EntityType.NonPolymer));print('MSE',Counter(c.name for c in m for r in c if r.name=='MSE'))\n means=[]\n for c in m:\n  for r in c:\n   if r.name!=metal:continue\n   a=r[0]; near=[]; extra=[]\n   for ch in m:\n    for res in ch:\n     if res.entity_type!=gemmi.EntityType.Polymer:continue\n     for p in res:\n      d=p.pos.dist(a.pos)\n      if d<=2.5:near.append((ch.name,res.name,str(res.seqid),p.name,d,repr(p.altloc),p.occ))\n      elif d<=3.2: extra.append((ch.name,res.name,str(res.seqid),p.name,d,repr(p.altloc)))\n   mean=statistics.mean(t[4] for t in near);means.append(mean);print('site',c.name,r.name,str(r.seqid),near,'mean',mean,'excluded nearby',extra)\n print('mean of means',statistics.mean(means))\nPY\npython measure.py | tee results.txt; vecura help lit",
+   "returncode": 0,
+   "output_chars": 422,
+   "output_preview": "[platform tool help omitted: lit]\nTraceback (most recent call last):\n  File \"/work/[id]/measure.py\", line 4, in <module>\n    b=gemmi.cif.read(id+'.cif').sole_block(); st=gemmi.make_structure_from_block(b); m=st[0]; m.merge_chain_parts()\n                                                                                              ^^^^^^^^^^^^^^^^^^^\nAttributeError: 'gemmi.Model' object has no attribute 'merge_chain_parts'"
+  },
+  {
+   "step": 5,
+   "t_s": 35.7,
+   "tool": "bash",
+   "intent": "I’ll verify the donor atoms and chain means against the deposited metal contacts, and check the structural literature for how to interpret the metal identities.",
+   "command": "sed -i 's/m=st\\[0\\]; m.merge_chain_parts()/st.merge_chain_parts(); m=st[0]/' measure.py; python measure.py | tee results.txt; vecura lit.search --query 'FlcD mononuclear' --size 6 > articles.json; head -c 12400 articles.json",
+   "returncode": 0,
+   "output_chars": 4875,
+   "output_preview": "3BJD struct.title ['Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa']\n3BJD pdbx_database_status.recvd_initial_deposition_date ['2007-12-03']\n3BJD refine.ls_d_res_high ['1.850']\n3BJD refine.pdbx_method_to_determine_struct ['SAD']\n3BJD citation.title ['Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa.']\n3BJD citation.pdbx_database_id_PubMed ['']\n3BJD citation.pdbx_database_id_DOI ['']\npolymer [('1', 332)]\nnon-polymer residues Counter({'EDO': 7, 'NI': 3})\nMSE Counter({'A': 4, 'B': 4, 'C': 4})\nsi"
+  },
+  {
+   "step": 6,
+   "t_s": 45.9,
+   "tool": "bash",
+   "intent": "I’ll check whether the authors assign an oxidation state to the iron in the aerobic crystal, separately from the PDB’s metal label.",
+   "command": "python - <<'PY'\nimport requests,lxml.etree as ET\nr=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pubmed','id':'39220707','retmode':'xml'}); print(r.status_code); x=ET.fromstring(r.content); print(x.xpath('string(//Abstract)')); print([(i.get('IdType'),i.text) for i in x.xpath('//ArticleId')]);\nPY\ncat /vecura/docs/apis/kb-fulltext.md | head -75",
+   "returncode": 0,
+   "output_chars": 5033,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n200\nHeme oxygenase-like domain-containing oxidases (HDOs) are a rapidly expanding enzyme family that typically use dinuclear metal cofactors instead of heme. FlcD, an HDO from the opportunistic pathogen Pseudomonas aeruginosa, catalyzes the excision of an oxime carbon in the biosynthesis of the copper-containing antibiotic fluopsin C. We show that FlcD is a dioxygenase that catalyzes a four-electron oxidation. Crystal structures of FlcD reveal a mononuclear iron in the active site, which is coordinated by two histidines, one glutamate, and the oxime of the substrate. Enzyme activity, Mössbauer"
+  },
+  {
+   "step": 7,
+   "t_s": 51.5,
+   "tool": "bash",
+   "intent": "I’ll compare the authors’ description of the iron and nickel sites with the deposited models so the table distinguishes the crystal contents from the functional cofactor.",
+   "command": "python - <<'PY'\nimport requests\nu='https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC11363339/unicode'; r=requests.get(u,timeout=40); print(r.status_code)\nfor doc in r.json()[0]['documents']:\n for p in doc['passages']:\n  t=p.get('text','');\n  if any(kw in t.lower() for kw in ['3bjd','8w1q','oxidation state of the iron','crystallized aerobically','crystallized under aerobic']): print(t[:4600])\nPY",
+   "returncode": 0,
+   "output_chars": 2765,
+   "output_preview": "200\nStructural analysis of characterized HDOs revealed a conserved E-H-E-H-(D/E)-H motif that is responsible for binding dinuclear metal cofactors (Figure 1B), with a seventh residue (E) involved in iron binding in SznF. FlcD contains a divergent sequence in the conserved dimetal-binding motif in which the last two residues involved in coordinating the second iron are replaced with a valine and arginine to form an E-H-E-H-V-R motif (Figure 1B). An extant structure of P. aeruginosa FlcD (PDB: 3BJD), deposited by the Midwest Center for Structural Genomics, showed that FlcD exhibits the canonical"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "Two FlcD (PA3518) crystal structures meet the 2.00 Å cutoff. **8W1Q, at 1.56 Å, is the highest-resolution view of the mononuclear iron site.** The earlier structure, 3BJD, contains nickel at the same site; the structural study identifies nickel as a likely artifact rather than the functional cofactor. [1](https://www.uniprot.org/uniprotkb/Q9HY91/entry) [2](https://pmc.ncbi.nlm.nih.gov/articles/PMC11363339/)\n\n| PDB ID | Deposition year | Resolution (Å) | Deposited title | Active-site metal identity | Coordinating amino acid residues within 2.5 Å (donor atom) | Mean metal–protein distance within 2.5 Å: ASU average; per-chain means (Å) | Structure determination method |\n|---|---:|---:|---|---|---|---|---|\n| 3BJD [3](https://www.rcsb.org/structure/3BJD) | 2007 | 1.85 | Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa | Nickel(II), one ion per active site | Glu181 (OE1), His191 (ND1), His274 (NE2) | **2.098**; A: 2.115, B: 2.094, C: 2.086 | X-ray diffraction; single-wavelength anomalous diffraction (SAD) |\n| 8W1Q [4](https://www.rcsb.org/structure/8W1Q) | 2024 | 1.56 | Aerobic crystal structure of iron-bound FlcD from Pseudomonas aeruginosa | Iron, deposited as Fe(II) (`FE2`), one ion per active site | Glu181 (OE1), His191 (ND1), His274 (NE2) | **2.215**; A: 2.200, B: 2.230 | X-ray diffraction; molecular replacement |\n\n*First-deposition footnote:* **3BJD**, deposited December 3, 2007, contains **three protein chains** in the asymmetric unit (A, B and C), with a deposited construct length of **332 residues per chain**. Its non-water, nonpolymer components are **ethylene glycol** (1,2-ethanediol, `EDO`; seven molecules) and **nickel(II)** (`NI`; three ions). **Selenomethionine** (`MSE`) is also present, incorporated into the protein rather than bound as a free ligand. [3](https://www.rcsb.org/structure/3BJD)\n\nDistances were calculated from the deposited coordinates using author residue numbering. In every chain, exactly the three listed protein atoms fell within 2.5 Å of the active-site metal. Their distances were averaged within each chain, then the unrounded chain means were averaged with equal weight. Coordinating waters were excluded. [3](https://www.rcsb.org/structure/3BJD) [4](https://www.rcsb.org/structure/8W1Q)\n\n## References\n1. UniProtKB Q9HY91 — FlcD from *Pseudomonas aeruginosa* PAO1 — https://www.uniprot.org/uniprotkb/Q9HY91/entry\n2. Simke et al. — Structural Basis for Methine Excision by a Heme Oxygenase-like Enzyme — https://pmc.ncbi.nlm.nih.gov/articles/PMC11363339/\n3. RCSB PDB — 3BJD deposited structure and coordinates — https://www.rcsb.org/structure/3BJD\n4. RCSB PDB — 8W1Q deposited structure and coordinates — https://www.rcsb.org/structure/8W1Q",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

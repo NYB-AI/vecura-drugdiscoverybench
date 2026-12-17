@@ -1,0 +1,54 @@
+{
+ "task": "DD66",
+ "dataset_task_id": "69fa3ea7653acbc6d63b017f",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll search the PDB for OX-40 ligand and its aliases, then check the sequences and species in each qualifying crystal structure.",
+   "command": "pwd; ls -a; cat /vecura/docs/apis/kb-pdb.md | head -170; vecura help pdb",
+   "returncode": 0,
+   "output_chars": 2934,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 10.7,
+   "tool": "bash",
+   "intent": "I’ll compare PDB name searches with UniProt’s OX-40L records so that alternate protein names don’t hide any entries.",
+   "command": "cat > discover.py <<'PY'\nfrom vecura import pdb\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests,json\nterms=['OX40L','OX40 ligand','OX-40 ligand','TNFSF4','CD252','CD134 ligand','tumor necrosis factor ligand superfamily member 4','OX-40L']\ndef run(term):\n try:\n  r=pdb.ids(text=term,method='X-RAY DIFFRACTION',max_resolution=5); print(term,str(r)[:3500],flush=True); return term,r\n except Exception as e: print(str(e)[:400],flush=True);return term,None\nwith ThreadPoolExecutor(max_workers=5) as pool: data=dict(pool.map(run,terms))\njson.dump(data,open('names.json','w'))\nr=requests.get('https://rest.uniprot.org/uniprotkb/search',params={'query':'(gene_exact:TNFSF4 OR protein_name:\"OX40 ligand\") AND (database:pdb OR reviewed:true)','format':'tsv','fields':'accession,id,protein_name,gene_names,organism_name,xref_pdb','size':100},timeout=45);print(r.status_code,r.text[:10000]);open('uniprot.tsv','w').write(r.text)\nPY\npython discover.py",
+   "returncode": 0,
+   "output_chars": 4732,
+   "output_preview": "TNFSF4 ['2HEV', '2HEW', '2HEY']\nOX-40 ligand ['2V3P', '4J64', '1EHB', '1ES1', '6PO0', '4BLC', '8H8R', '8H8S', '7COH', '30DC', '9KUL', '9KUM', '5X19', '5X1F', '9IKF', '9IKG', '9IKI', '9KUK', '9M56', '5X1B', '9IKH', '3AG2', '3NVW', '3SN6', '2BCJ']\nOX40 ligand ['2HEV', '2HEY', '2HEW']\ntumor necrosis factor ligand superfamily member 4 ['6BWV', '2X29', '6D3N', '6FIB', '6CU0', '6MGP', '6MKZ', '6CPR', '1OQD', '6MGE', '6A3V', '6MKB', '5CIR', '1KD7', '4KGQ', '4KGG', '1OQE', '1KXG', '7E57', '4N90', '4J6G', '3FC0', '1U5Z', '7KHX', '5WJF', '3V56', '3IB2', '1SDX', '3IB1', '7LAW', '2G93', '6Y8K', '3E9X', '7"
+  },
+  {
+   "step": 3,
+   "t_s": 24.9,
+   "tool": "bash",
+   "intent": "I’ll check the protein chains, source organisms, and mutation annotations for each OX40L search hit, including complexes.",
+   "command": "cat > verify.py <<'PY'\nimport json\nfrom vecura import pdb\nids=json.load(open('names.json'))['OX40L']\nfields='''rcsb_id struct { title } exptl { method } rcsb_entry_info { resolution_combined } rcsb_accession_info { initial_release_date } polymer_entities { rcsb_id rcsb_polymer_entity { pdbx_description pdbx_mutation } entity_poly { rcsb_mutation_count } rcsb_entity_source_organism { scientific_name ncbi_taxonomy_id } rcsb_polymer_entity_container_identifiers { auth_asym_ids uniprot_ids } }'''\nr=pdb.entries(ids,fields=fields);json.dump(r,open('candidates.json','w'),indent=2);print(json.dumps(r,indent=1)[:16000]);\nPY\npython verify.py",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[\n {\n  \"rcsb_id\": \"2HEY\",\n  \"struct\": {\n   \"title\": \"Crystal structure of murine OX40L bound to human OX40\"\n  },\n  \"exptl\": [\n   {\n    \"method\": \"X-RAY DIFFRACTION\"\n   }\n  ],\n  \"rcsb_entry_info\": {\n   \"resolution_combined\": [\n    2.0\n   ]\n  },\n  \"rcsb_accession_info\": {\n   \"initial_release_date\": \"2006-08-29T00:00:00Z\"\n  },\n  \"polymer_entities\": [\n   {\n    \"rcsb_id\": \"2HEY_2\",\n    \"rcsb_polymer_entity\": {\n     \"pdbx_description\": \"Tumor necrosis factor receptor superfamily member 4\",\n     \"pdbx_mutation\": null\n    },\n    \"entity_poly\": {\n     \"rcsb_mutation_count\": 0\n    },\n    \"rcsb_entity_so"
+  },
+  {
+   "step": 4,
+   "t_s": 34.1,
+   "tool": "bash",
+   "intent": "I’ll verify the remaining mouse structure against its deposited sequence and confirm its resolution and release date.",
+   "command": "python - <<'PY'\nimport json,requests,gemmi\nfrom datetime import date\nfor r in json.load(open('candidates.json')):\n ents=r['polymer_entities']; t=[x for x in ents if x['rcsb_polymer_entity']['pdbx_description']=='Tumor necrosis factor ligand superfamily member 4'];\n if not t:continue\n species=set(s['scientific_name'] for e in ents for s in e['rcsb_entity_source_organism']); mutations=[(e['rcsb_id'],e['rcsb_polymer_entity']['pdbx_mutation'],e['entity_poly']['rcsb_mutation_count']) for e in ents]; res=r['rcsb_entry_info']['resolution_combined'][0]; released=r['rcsb_accession_info']['initial_release_date'][:10];print(r['rcsb_id'],r['struct']['title'],t[0]['rcsb_polymer_entity_container_identifiers'],species,mutations,res,released,'PASS',len(species)==1 and all(x[2]==0 for x in mutations) and res<5 and released<='2024-12-31' and any(e['method']=='X-RAY DIFFRACTION' for e in r['exptl']))\nr=requests.get('https://files.rcsb.org/download/2HEW.cif',timeout=30);r.raise_for_status();open('2HEW.cif','wb').write(r.content);b=gemmi.cif.read('2HEW.cif').sole_block();print('SEQUENCE DISCREPANCIES',b.get_mmcif_category('_struct_ref_seq_dif.'));print('ASSEMBLY',b.get_mmcif_category('_pdbx_struct_assembly.'))\nPY",
+   "returncode": 0,
+   "output_chars": 1428,
+   "output_preview": "2HEY Crystal structure of murine OX40L bound to human OX40 {'auth_asym_ids': ['F', 'G'], 'uniprot_ids': ['P43488']} {'Homo sapiens', 'Mus musculus'} [('2HEY_2', None, 0), ('2HEY_1', None, 0)] 2.0 2006-08-29 PASS False\n2HEV Crystal structure of the complex between OX40L and OX40 {'auth_asym_ids': ['F'], 'uniprot_ids': ['P23510']} {'Homo sapiens'} [('2HEV_2', None, 0), ('2HEV_1', 'N90D, N114D', 2)] 2.41 2006-08-29 PASS False\n2HEW The X-ray crystal structure of murine OX40L {'auth_asym_ids': ['F'], 'uniprot_ids': ['P43488']} {'Mus musculus'} [('2HEW_1', None, 0)] 1.45 2006-08-29 PASS True\nSEQUENC"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "**2HEW is the only OX-40L X-ray structure** released by December 31, 2024 at a resolution better than 5 Å that contains protein from a single species and has no annotated point mutations. [1](https://www.rcsb.org/structure/2HEW)\n\n| PDB ID | Scientific name | Resolution |\n|---|---|---:|\n| 2HEW | *Mus musculus* | 1.45 Å |\n\nNeither alternative qualifies: **2HEV** contains two point mutations in human OX-40L (N90D and N114D), while **2HEY** contains mouse OX-40L bound to the human OX40 receptor. [2](https://www.rcsb.org/structure/2HEV) [3](https://www.rcsb.org/structure/2HEY)\n\n## References\n1. RCSB PDB 2HEW: The X-ray crystal structure of murine OX40L — https://www.rcsb.org/structure/2HEW\n2. RCSB PDB 2HEV: Crystal structure of the complex between OX40L and OX40 — https://www.rcsb.org/structure/2HEV\n3. RCSB PDB 2HEY: Crystal structure of murine OX40L bound to human OX40 — https://www.rcsb.org/structure/2HEY",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

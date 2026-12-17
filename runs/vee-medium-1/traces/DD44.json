@@ -1,0 +1,24 @@
+{
+ "task": "DD44",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c638",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the ligand’s deposited atom names and connectivity against the structure paper’s description of the rotating bond.",
+   "command": "curl -fsSL https://files.rcsb.org/download/6PGP.pdb -o 6PGP.pdb; grep -E '^(TITLE|JRNL|HETNAM|LINK|FORMUL)' 6PGP.pdb | head -80; grep '^HETATM' 6PGP.pdb |grep -v HOH|head -80",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "TITLE     CRYSTAL STRUCTURE OF HUMAN KRAS G12C COVALENTLY BOUND TO A            \nTITLE    2 QUINAZOLINONE INHIBITOR                                              \nJRNL        AUTH   B.A.LANMAN,J.R.ALLEN,J.G.ALLEN,A.K.AMEGADZIE,K.S.ASHTON,     \nJRNL        AUTH 2 S.K.BOOKER,J.J.CHEN,N.CHEN,M.J.FROHN,G.GOODMAN,D.J.KOPECKY,  \nJRNL        AUTH 3 L.LIU,P.LOPEZ,J.D.LOW,V.MA,A.E.MINATTI,T.T.NGUYEN,           \nJRNL        AUTH 4 N.NISHIMURA,A.J.PICKRELL,A.B.REED,Y.SHIN,A.C.SIEGMUND,       \nJRNL        AUTH 5 N.A.TAMAYO,C.M.TEGLEY,M.C.WALTON,H.L.WANG,R.P.WURZ,M.XUE,    \nJRNL        AUTH 6 K.C.YANG,P.ACH"
+  }
+ ],
+ "n_steps": 1,
+ "final_answer": "N2, C10",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

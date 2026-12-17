@@ -1,0 +1,64 @@
+{
+ "task": "DD18",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f1",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the canonical mouse and human RB1 sequences so I can map mouse S188 before calculating peptide masses.",
+   "command": "vecura help uniprot; cat /vecura/docs/apis/kb-uniprot.md | head -90; vecura help lit",
+   "returncode": 0,
+   "output_chars": 0,
+   "output_preview": "[platform documentation omitted: kb-uniprot.md; platform tool help omitted: uniprot, lit]"
+  },
+  {
+   "step": 2,
+   "t_s": 9.6,
+   "tool": "bash",
+   "intent": "I’ll align the two proteins and identify the fully tryptic human peptide that contains the aligned serine.",
+   "command": "cat > rb.py <<'PY'\nfrom vecura import uniprot\nfrom Bio import Align\nfrom Bio.Align import substitution_matrices\nimport re,json\nentries=uniprot.search('gene_exact:RB1 AND (organism_id:9606 OR organism_id:10090) AND reviewed:true',fields='accession,id,gene_names,length,sequence')\njson.dump(entries,open('rb.json','w')); print([(e['primaryAccession'],e['uniProtkbId']) for e in entries]); m,h=[next(e['sequence']['value'] for e in entries if e['uniProtkbId'].endswith(s)) for s in ['MOUSE','HUMAN']];\na=Align.PairwiseAligner(mode='global',substitution_matrix=substitution_matrices.load('BLOSUM62'),open_gap_score=-11,extend_gap_score=-1).align(m,h)[0]; c=list(a.indices[0]).index(187); pos=a.indices[1][c];print('mouse',m[187],188,'human',h[pos],pos+1); print(a[:,c-22:c+30]); ends=[0]+[x.end() for x in re.finditer('[KR](?!P)',h)]+[len(h)];i=next(i for i in range(len(ends)-1) if ends[i]<=pos<ends[i+1]);\nfor k in [i-1,i,i+1]: print(ends[k]+1,ends[k+1],h[ends[k]:ends[k+1]])\nPY\npython rb.py",
+   "returncode": 0,
+   "output_chars": 393,
+   "output_preview": "[('P06400', 'RB_HUMAN'), ('P13405', 'RB_MOUSE')]\nmouse S 188 human S 194\ntarget          165 IYLTQPSSALSTEINSMLVLKISWITFLLAKGEVLQMEDDLVISFQLMLCVV 217\n                  0 ||||||||..||||||.||||.|||||||||||||||||||||||||||||.  52\nquery           171 IYLTQPSSSISTEINSALVLKVSWITFLLAKGEVLQMEDDLVISFQLMLCVL 223\n\n168 192 TCELIYLTQPSSSISTEINSALVLK\n193 202 VSWITFLLAK\n203 228 GEVLQMEDDLVISFQLMLCVLDYFIK\n"
+  },
+  {
+   "step": 3,
+   "t_s": 20.7,
+   "tool": "bash",
+   "intent": "I’ll verify the monoisotopic masses and apply the requested four-decimal rounding before calculating the two charge states.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls=['https://www.matrixscience.com/help/aa_help.html','https://www.unimod.org/modifications_view.php?editid1=21','https://physics.nist.gov/cgi-bin/cuu/Value?arp']\nfrom bs4 import BeautifulSoup\nwith concurrent.futures.ThreadPoolExecutor() as exe:\n for i,r in enumerate(exe.map(lambda u:requests.get(u,timeout=15),urls)):\n  print(r.status_code);s=BeautifulSoup(r.text,'html.parser'); t=s.get_text(' ',strip=True); open(f'mass{i}.txt','w').write(t); print(t[:2500])\nPY",
+   "returncode": 0,
+   "output_chars": 4843,
+   "output_preview": "200\nMascot database search Amino acid reference data Matrix Science Search our website Mascot: The trusted reference standard for protein identification by mass spectrometry for 25 years Home Free trial Access Mascot Server | Evaluate Mascot Distiller Solutions Mascot DIA | Mascot DDA | Mascot PMF Products Mascot Server | Mascot Distiller | Mascot Daemon | Mascot Parser | Licensing | Get a quote Help Help & tutorials | ASMS Posters and Presentations Support Mascot Server | Mascot Distiller | Mascot Daemon | Mascot Parser Training Modules and materials | Exercises | Classic training course (201"
+  },
+  {
+   "step": 4,
+   "t_s": 29.6,
+   "tool": "bash",
+   "intent": "I’ll calculate both precursor values and check whether another site on this peptide gives the same mass.",
+   "command": "python - <<'PY'\nfrom decimal import Decimal as D, ROUND_HALF_UP\nfrom rdkit import Chem\nimport re\nq=D('.0001'); rd=lambda d:d.quantize(q,rounding=ROUND_HALF_UP)\nt=open('mass0.txt').read();pep='VSWITFLLAK'; exact={aa:D(re.search(r'\\b'+aa+r' (\\d+\\.\\d{5,}) ',t).group(1)) for aa in set(pep)}\np=Chem.GetPeriodicTable(); elem={s:D(str(p.GetMostCommonIsotopeMass(s))) for s in 'HOP'};print(exact,elem);print('rounded',[(aa,rd(exact[aa])) for aa in pep],{k:rd(v) for k,v in elem.items()});\nfor dig in ['four','full']:\n r=rd if dig=='four' else lambda v:v;h,o,p=(r(elem[k]) for k in 'HOP');w=2*h+o;phos=h+3*o+p; mp=r(D('1.0072764665789')); neutral=sum(r(exact[x]) for x in pep)+w+phos;print(dig,'water, phosphate, neutral, proton',w,phos,neutral,mp);print([(z,(neutral+z*mp)/z,rd((neutral+z*mp)/z)) for z in (3,2)]);\nprint('STY sites:',[(193+i,v) for i,v in enumerate(pep) if v in 'STY']);\nPY",
+   "returncode": 0,
+   "output_chars": 1144,
+   "output_preview": "{'K': Decimal('128.094963'), 'T': Decimal('101.047679'), 'S': Decimal('87.032028'), 'V': Decimal('99.068414'), 'A': Decimal('71.037114'), 'F': Decimal('147.068414'), 'W': Decimal('186.079313'), 'I': Decimal('113.084064'), 'L': Decimal('113.084064')} {'H': Decimal('1.007825032'), 'O': Decimal('15.99491462'), 'P': Decimal('30.97376163')}\nrounded [('V', Decimal('99.0684')), ('S', Decimal('87.0320')), ('W', Decimal('186.0793')), ('I', Decimal('113.0841')), ('T', Decimal('101.0477')), ('F', Decimal('147.0684')), ('L', Decimal('113.0841')), ('L', Decimal('113.0841')), ('A', Decimal('71.0371')), ('K'"
+  },
+  {
+   "step": 5,
+   "t_s": 43.9,
+   "tool": "bash",
+   "intent": "Because this peptide contains both serine and threonine, I’ll also calculate the doubly phosphorylated form, which distinguishes it from phosphorylation at threonine alone.",
+   "command": "python - <<'PY'\nfrom decimal import Decimal as D, ROUND_HALF_UP\nfrom rdkit import Chem\nimport re\ns='VSWITFLLAK'; t=open('mass0.txt').read(); rd=lambda d:d.quantize(D('.0001'),rounding=ROUND_HALF_UP); pt=Chem.GetPeriodicTable(); h,o,p=[rd(D(str(pt.GetMostCommonIsotopeMass(k)))) for k in 'HOP']; water=2*h+o; phospho=h+3*o+p; prot=rd(D('1.0072764665789')); mass=water+sum(rd(D(re.search(r'\\b'+a+r' (\\d+\\.\\d{5,}) ',t).group(1))) for a in s);print('base',mass,'delta',phospho);print([(n, mass+n*phospho, [(z,rd((mass+n*phospho+z*prot)/z)) for z in (3,2)]) for n in (1,2)]);\nPY",
+   "returncode": 0,
+   "output_chars": 192,
+   "output_preview": "base 1176.6907 delta 79.9663\n[(1, Decimal('1256.6570'), [(3, Decimal('419.8930')), (2, Decimal('629.3358'))]), (2, Decimal('1336.6233'), [(3, Decimal('446.5484')), (2, Decimal('669.3190'))])]\n"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "**446.5484, 669.3190** — the $3+$ and $2+$ ions, respectively, of the doubly phosphorylated tryptic peptide `V(pS)WI(pT)FLLAK`.\n\nMouse RB1 Ser188 aligns to human RB1 **Ser194**. The human peptide `VSWITFLLAK` spans residues 193–202 and contains just two Ser/Thr sites: Ser194 and Thr197. Once the peptide is identified, **two phosphates require both sites to be modified**. [1](https://www.uniprot.org/uniprotkb/P13405/entry) [2](https://www.uniprot.org/uniprotkb/P06400/entry)\n\nThe singly phosphorylated peptide gives **419.8930, 629.3358** in the same charge order. Those precursor values are identical for phosphorylation at Ser194 or Thr197, so they do **not** prove Ser194 phosphorylation without site-localizing MS/MS fragments. [3](https://www.unimod.org/modifications_view.php?editid1=21)\n\n## References\n1. UniProtKB P13405 — Mouse retinoblastoma-associated protein — https://www.uniprot.org/uniprotkb/P13405/entry\n2. UniProtKB P06400 — Human retinoblastoma-associated protein — https://www.uniprot.org/uniprotkb/P06400/entry\n3. Unimod 21 — Phosphorylation: composition, mass, and site specificity — https://www.unimod.org/modifications_view.php?editid1=21",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,134 @@
+{
+ "task": "DD57",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa935f",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how the patent reports the two proliferation assays and how it identifies each compound.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md | head -100; curl -Ls https://patents.google.com/patent/US20250002504A1/en -o pat.html; ls -lh pat.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('pat.html'),'lxml');print(s.title.get_text());\nfor i,t in enumerate(s.find_all('table')):\n x=' '.join(t.stripped_strings); print(i,len(x),x[:180]) if ('AsPC' in x or 'SAS' in x or i<3) else None\nprint('tables',len(s.find_all('table')))\nPY",
+   "returncode": 0,
+   "output_chars": 2376,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.5,
+   "tool": "bash",
+   "intent": "I’ll retrieve the published application from an alternate source to verify the assay values against the original tables.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls=['https://patents.google.com/patent/US20250002504A1','https://patents.justia.com/patent/20250002504','https://patents.google.com/patent/US20250002504A1/en?oq=US20250002504','https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20250002504','https://www.freepatentsonline.com/20250002504.pdf']\ndef f(iu):\n i,u=iu;r=requests.get(u,timeout=40);open('src'+str(i),'wb').write(r.content);print(i,r.status_code,len(r.content),r.content[:100]);\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,enumerate(urls)))\nPY",
+   "returncode": 0,
+   "output_chars": 588,
+   "output_preview": "1 403 5473 b'<!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ'\n2 200 2761985 b'<!DOCTYPE html>\\n<html lang=\"en\">\\n  <head>\\n    <title>US20250002504A1 - Annulated 2-amino-3-cyano thi'\n0 200 2761985 b'<!DOCTYPE html>\\n<html lang=\"en\">\\n  <head>\\n    <title>US20250002504A1 - Annulated 2-amino-3-cyano thi'\n4 403 93 b'<html><body><h1>403 Forbidden</h1>\\nRequest forbidden by administrative rules.\\n</body></html>\\n'\n3 403 118 b'<html>\\r\\n<head><title>403 Forbidden</title></head>\\r\\n<body>\\r\\n<center><h1>403 Forbidden</h1></center>\\r\\n'\n"
+  },
+  {
+   "step": 3,
+   "t_s": 15.1,
+   "tool": "bash",
+   "intent": "I’ll locate the SAS and AsPC-1 columns and check how missing values and inequality signs appear in the table.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('src0'),'lxml');t=s.find_all('table'); print(len(t));\nfor i,a in enumerate(t):\n x=' '.join(a.stripped_strings); print(i,len(x),x[:500]) if ('SAS' in x or 'AsPC' in x or i<3) else None\nfor a in s.find_all(string=lambda x:x and 'AsPC' in x)[-20:]:print(a[:350])\nPY",
+   "returncode": 0,
+   "output_chars": 1494,
+   "output_preview": "216\n0 21 List of abbreviations\n1 1393 Ac acetyl ACN acetonitrile aq. aquatic, aqueous ATP adenosine triphosphate Bn benzyl Boc tert-butyloxycarbonyl Bu butyl C concentration CDI 1,1′-carbonyldiimidazole d day(s) TLC thin layer chromatography DCM dichloromethane DIPEA N-ethyl-N,N-diisopropylamine (Hünig′s base) DMAP 4-N,N-dimethylaminopyridine DME 1,2-dimethoxyethane DMF N,N-dimethylformamide DMSO Dimethyl sulfoxide dppf 1.1′-bis(diphenylphosphino)ferrocene equiv. equivalent(s) ESI electron spray ionization Et ethyl Et 2 O diethyl et\n2 391 HPLC Agilent 1100 system MS 1200 Series LC/MSD(API-ES +"
+  },
+  {
+   "step": 4,
+   "t_s": 23.3,
+   "tool": "bash",
+   "intent": "I’ll verify the column positions and check whether Table 76 continues across multiple blocks.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('src0'),'lxml');\nfor i,t in enumerate(s.find_all('table')[180:],180):\n rows=[[' '.join(c.stripped_strings) for c in r.find_all(['td','th'])] for r in t.find_all('tr')];print(i,len(rows),rows[:2],rows[-1:])\nPY",
+   "returncode": 0,
+   "output_chars": 5638,
+   "output_preview": "180 7 [['TABLE 75'], ['']] [['']]\n181 249 [['', 'I-1', '178', '77', '43'], ['', 'I-2', '124', '493', '']] [['']]\n182 8 [['TABLE 76'], ['']] [['']]\n183 241 [['I-1', '4119', '', '577', '5899', '', '2876'], ['I-3', '3373', '', '1322', '273', '2', '4889']] [['']]\n184 8 [['TABLE 77'], ['']] [['']]\n185 235 [['I-1', '', '', '1731', '418', '1271', ''], ['I-3', '', '', '', '2086', '2159', '']] [['']]\n186 6 [['TABLE 78'], ['']] [['']]\n187 242 [['', 'I-1', '79'], ['', 'I-2', '44']] [['']]\n188 6 [['TABLE 79'], ['']] [['']]\n189 239 [['', 'I-1', '53'], ['', 'I-2', '69']] [['']]\n190 6 [['TABLE 80'], ['']] [["
+  },
+  {
+   "step": 5,
+   "t_s": 30.1,
+   "tool": "bash",
+   "intent": "I’ll rank only the compounds with exact values in both columns, then look up the leading example’s structure.",
+   "command": "cat > rank.py <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('src0'),'lxml');t=s.find_all('table');rows=lambda ta:[[' '.join(c.stripped_strings) for c in r.find_all(['td','th'])] for r in ta.find_all('tr')];print(rows(t[182]));a=[]\nfor r in rows(t[183]):\n try:a.append((float(r[6])/float(r[4]),r))\n except (ValueError,IndexError):pass\na.sort(reverse=True);print(len(a),a[:4]);key=a[0][1][0];\nfor b in s.find_all(string=lambda x:x and key in x)[:20]:print(str(b)[:200],b.parent.parent.get_text(' ',strip=True)[:450])\nPY\npython rank.py",
+   "returncode": 0,
+   "output_chars": 690,
+   "output_preview": "[['TABLE 76'], [''], ['', '', 'H358', 'H358', '', '', ''], ['', 'H2122', '(assay 1)', '(assay 2)', 'AsPC-1', 'GP2D', 'SAS'], ['', 'IC50', 'IC50', 'IC50', 'IC50', 'IC50', 'IC50'], ['Ex #', '(nM)', '(nM)', '(nM)', '(nM)', '(nM)', '(nM)'], [''], ['']]\n230 [(110.25, ['II-184', '', '', '95', '8', '0', '882']), (47.86666666666667, ['II-208', '', '', '99', '15', '0', '718']), (45.25, ['I-49', '', '', '145', '20', '1', '905']), (42.81818181818182, ['II-155', '929', '', '77', '11', '1', '471'])]\nII-184 II-184 1.43 631 A\nII-184 II-184 1 2 2\nII-184 II-184 1 98 155\nII-184 II-184 95 8 0 882\nII-184 II-184 2"
+  },
+  {
+   "step": 6,
+   "t_s": 36.6,
+   "tool": "bash",
+   "intent": "I’ll check example II-184’s structure and reported mass before calculating its drug-likeness score.",
+   "command": "python - <<'PY'\nexec(open('rank.py').read().split('print(rows')[0]);b=s.find(string=lambda x:x and x.strip()=='II-184');print(b.find_parent('tr'));print(b.find_parent('table').find_previous('table').get_text(' ',strip=True));\nPY\nfor id in US20250002504 US12060367 WO2023099624; do curl -Ls \"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${id}%2C%20Example%20II-184/property/SMILES,MolecularFormula/JSON\"; done",
+   "returncode": 0,
+   "output_chars": 1737,
+   "output_preview": "<tr class=\"description-tr\">\n<td class=\"description-td\">II-184</td>\n<td class=\"description-td\">\n<chemistry id=\"CHEM-US-00604\" num=\"00604\">\n<div class=\"patent-image\"><a href=\"https://patentimages.storage.googleapis.com/fc/c9/f7/3bd1068bbb0265/US20250002504A1-20250102-C00604.png\"><img alt=\"Figure US20250002504A1-20250102-C00604\" class=\"patent-full-image\" file=\"US20250002504A1-20250102-C00604.TIF\" he=\"50.12mm\" height=\"200\" id=\"EMI-C00604\" img-content=\"table\" img-format=\"tif\" inline=\"no\" orientation=\"portrait\" src=\"https://patentimages.storage.googleapis.com/fc/c9/f7/3bd1068bbb0265/US20250002504A1-"
+  },
+  {
+   "step": 7,
+   "t_s": 57.4,
+   "tool": "bash",
+   "intent": "I’ll resolve the chemical drawing for II-184 and use its reported mass as an independent check.",
+   "command": "curl -Ls https://patentimages.storage.googleapis.com/fc/c9/f7/3bd1068bbb0265/US20250002504A1-20250102-C00604.png -o mol.png; file mol.png; python - <<'PY'\nfrom PIL import Image,ImageOps\nimport numpy as np\nim=Image.open('mol.png').convert('L');im=im.crop(ImageOps.invert(im).getbbox());im.thumbnail((150,80));a=np.array(im);print('\\n'.join(''.join(' .:+*#@'[min(6,round((255-int(k))/255*6))] for k in r) for r in a))\nPY\nwhich osra || apt-cache policy osra; ls /srv/shared; for id in US20250002504 US12060367 WO2023099624; do curl -Ls \"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/${id}/cids/JSON\" -o \"$id.json\"; wc -c \"$id.json\"; done",
+   "returncode": 0,
+   "output_chars": 8638,
+   "output_preview": "mol.png: PNG image data, 776 x 592, 8-bit grayscale, non-interlaced\n                                     .:::.                                                               \n                            ...:...::.   ..                                                              \n                            ::..:.        ..                                                             \n                            ......         ..                                                            \n                               .            ..                                                           \n  "
+  },
+  {
+   "step": 8,
+   "t_s": 72.5,
+   "tool": "bash",
+   "intent": "I’ll compare the drawing with structures indexed for the patent family, filtering first by the reported protonated mass of 631.",
+   "command": "head -c 200 US12060367.json; head -c 200 WO2023099624.json; vecura help pubchem.properties; which chafa viu jp2 || true; id; env | grep -Ei 'USPT|PATENT' | cut -d= -f1; ls /vecura/docs/apis | grep -Ei 'patent|pubchem'",
+   "returncode": 0,
+   "output_chars": 1624,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 9,
+   "t_s": 79.2,
+   "tool": "bash",
+   "intent": "I’ll check which mass-matched candidates have the same ring systems and substituents as the published drawing.",
+   "command": "cat > match.py <<'PY'\nimport json,requests,concurrent.futures\nfrom rdkit import Chem\nfrom rdkit.Chem import QED,Descriptors\nids=sorted(set(sum([json.load(open(f+'.json'))['IdentifierList']['CID'] for f in ['US12060367','WO2023099624']],[])));print(len(ids));\ndef f(i):\n u='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,ids[i:i+80]))+'/property/SMILES,MolecularFormula,ExactMass/JSON';r=requests.get(u,timeout=50);return r.json()['PropertyTable']['Properties']\nwith concurrent.futures.ThreadPoolExecutor(8) as ex:a=sum(ex.map(f,range(0,len(ids),80)),[])\njson.dump(a,open('props.json','w')); \nfor p in a:\n if 629.5<float(p['ExactMass'])<630.5:print(p,round(QED.qed(Chem.MolFromSmiles(p['SMILES'])),3))\nPY\npython match.py",
+   "returncode": 0,
+   "output_chars": 204,
+   "output_preview": "1419\n{'CID': 174071332, 'MolecularFormula': 'C32H38N8O4S', 'SMILES': 'CCOC(=O)C(=CC=NC1=CC(=NC(=N1)C2=NOC3=C2CCC[C@@]34CCCC5=C4C(=C(S5)N)C#N)O[C@@H](C)[C@@H]6CCCN6C)N', 'ExactMass': '630.27367290'} 0.202\n"
+  },
+  {
+   "step": 10,
+   "t_s": 94.6,
+   "tool": "bash",
+   "intent": "I’ll read the atom labels and bond connections directly from the example drawing so the mass match alone doesn’t determine the result.",
+   "command": "cat > draw.py <<'PY'\nfrom PIL import Image,ImageOps\nimport sys,numpy as np\nim=Image.open('mol.png').convert('L');print(im.size);im=im.crop(tuple(map(int,sys.argv[1:5]))) if len(sys.argv)>1 else im;w,h=im.size;im=im.resize((w//2,h//2));a=np.asarray(im)<190;h,w=a.shape\nfor y in range(0,h-3,4):print(''.join(chr(0x2800+sum(int(a[y+dy,x+dx])<<i for i,(dy,dx) in enumerate([(0,0),(1,0),(2,0),(0,1),(1,1),(2,1),(3,0),(3,1)]))) for x in range(0,w-1,2)))\nPY\npython draw.py 130 0 776 310; python draw.py 0 280 465 592",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "(776, 592)\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⣠⣤⠴⠖⠛⢦⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢹⡏⠀⢹⡏⠈⡷⣄⠀⢹⠁⠀⣤⡤⠶⠚⠛⠉⠉⠀⠀⠀⠀⠀⠀⠙⢦⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⡗⠒⢺⡇⠀⡇⠙⢦⣸⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢦⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠚⠓⠀⠚⠓⠐⠓⠀⠀⠛⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢦⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀"
+  },
+  {
+   "step": 11,
+   "t_s": 111.1,
+   "tool": "bash",
+   "intent": "I’ll verify the side-chain substituents that distinguish II-184 from other compounds of the same nominal mass.",
+   "command": "python draw.py 535 177 776 386 | sed 's/⠀/ /g' ; python draw.py 335 200 515 306 | sed 's/⠀/ /g'",
+   "returncode": 0,
+   "output_chars": 2206,
+   "output_preview": "(776, 592)\n⠉ ⠘⠦⠤⠴⠃⣄                         ⢰⣿⡟                     ⢿  \n       ⠈⠳⣄                       ⣾⡟                      ⠸⡇ \n         ⠈⠳⣄                    ⢰⡟                        ⢻ \n           ⠈⠳⣄            ⢀⣀⣠⡤⠴⠖⠛⢦⡀                       ⠘⣇\n             ⠈⠳⣄   ⣀⣀⣤⠤⠶⠒⠛⠉⠉      ⠙⠳⣄                   ⣠⡴⠛⠁\n               ⠈⠓⠚⠋⠉⠁               ⠈⠓⢦⡀             ⣠⠴⠛⠁   \n               ⠐⠂                      ⠙⠲⣄       ⢀⣠⠴⠋⠁      \n               ⠙                         ⠈⠓⢦⡀ ⢀⣠⠶⠋⠁         \n              ⣈⠉                            ⠙⠖⠋⠁            \n             ⣠⣉⠁                        "
+  },
+  {
+   "step": 12,
+   "t_s": 127.6,
+   "tool": "bash",
+   "intent": "I’ll calculate RDKit’s mean-weighted QED from the structure as drawn and verify that its protonated mass rounds to 631.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import QED,Descriptors,rdMolDescriptors\ns='N1(CC2(CC2)NCC1)C3=CC(=NC(=N3)C4=NOC5=C4CCC[C@@]56CCCC7=C6C(=C(S7)N)C#N)O[C@@H](C)[C@@H]8[C@H](OC)CCN8C';m=Chem.MolFromSmiles(s);print(Chem.MolToSmiles(m),rdMolDescriptors.CalcMolFormula(m),Descriptors.ExactMolWt(m)+1.007276,QED.weights_mean(m),format(QED.weights_mean(m),'.2f'))\nPY",
+   "returncode": 0,
+   "output_chars": 149,
+   "output_preview": "CO[C@@H]1CCN(C)[C@@H]1[C@H](C)Oc1cc(N2CCNC3(CC3)C2)nc(-c2noc3c2CCC[C@@]32CCCc3sc(N)c(C#N)c32)n1 C33H42N8O3S 631.3173342040001 0.408172173660188 0.41\n"
+  }
+ ],
+ "n_steps": 12,
+ "final_answer": "0.41",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

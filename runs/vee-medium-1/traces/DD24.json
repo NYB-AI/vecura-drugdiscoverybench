@@ -1,0 +1,94 @@
+{
+ "task": "DD24",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fa",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which ChEMBL release is available and look for both complex-target records and assays that name the SOS1–KRAS G12C interaction.",
+   "command": "cat /srv/shared/MANIFEST.tsv | head -60; vecura help data; python - <<'PY'\nimport requests\nu='https://www.ebi.ac.uk/chembl/api/data/'\nfor path in ['status.json','target.json?target_components__accession=Q07889&limit=100']:\n r=requests.get(u+path);print(r.status_code,r.text[:500] if 'status' in path else [(x['target_chembl_id'],x['pref_name']) for x in r.json()['targets']])\nPY",
+   "returncode": 0,
+   "output_chars": 747,
+   "output_preview": "[platform tool help omitted: data]\nname\tbytes\tmodified\nuniprot/human_reviewed.fasta\t13671780\t2026-10-28\n\n\n200 {\"activities\": 24527044, \"chembl_db_version\": \"ChEMBL_37\", \"chembl_release_date\": \"2026-05-01\", \"compound_records\": 3824604, \"disinct_compounds\": 2921148, \"publications\": 101100, \"status\": \"UP\", \"targets\": 18552}\n200 [('CHEMBL2079846', 'Son of sevenless homolog 1'), ('CHEMBL5169070', 'von Hippel-Lindau disease tumor suppressor/Son of sevenless homolog 1'), ('CHEMBL5169077', 'von Hippel-Lindau disease tumor suppressor/Son of sevenless homolog 1/Elongin-B/Elongin-C'), ('CHEMBL5291681', 'Protein cereblon/Son of sevenless h"
+  },
+  {
+   "step": 2,
+   "t_s": 14.1,
+   "tool": "bash",
+   "intent": "I’ll look for a release-36 archive so the potency ranking doesn’t include later additions or revisions.",
+   "command": "vecura data.catalog > catalog; head -c 2500 catalog; python - <<'PY'\nimport requests\nfor url in ['https://huggingface.co/api/datasets?search=chembl_36&limit=50','https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/']:\n r=requests.get(url); print(r.status_code, [x['id'] for x in r.json()] if 'huggingface' in url and r.ok else r.text[:2500])\nPY",
+   "returncode": 0,
+   "output_chars": 4680,
+   "output_preview": "{\n \"datasets\": [\n  {\n   \"dataset\": \"disgenet_crawl_state\",\n   \"rows\": 1,\n   \"columns\": [\n    \"id\",\n    \"cursor\",\n    \"day\",\n    \"day_spent\",\n    \"month\",\n    \"month_spent\"\n   ]\n  },\n  {\n   \"dataset\": \"mgi_phenotype\",\n   \"rows\": 181465,\n   \"columns\": [\n    \"gene_set\",\n    \"gene\"\n   ]\n  },\n  {\n   \"dataset\": \"msigdb_hallmark\",\n   \"rows\": 7321,\n   \"columns\": [\n    \"gene_set\",\n    \"gene\"\n   ]\n  },\n  {\n   \"dataset\": \"tabula_sapiens\",\n   \"rows\": 46866,\n   \"columns\": [\n    \"gene_set\",\n    \"gene\"\n   ]\n  },\n  {\n   \"dataset\": \"tdc_ames\",\n   \"rows\": 7278,\n   \"columns\": [\n    \"drug_id\",\n    \"drug_smiles\",\n"
+  },
+  {
+   "step": 3,
+   "t_s": 22.3,
+   "tool": "bash",
+   "intent": "I’ll locate the archived assay and activity tables and check the SOS1–KRAS complex records for G12C annotations.",
+   "command": "python - <<'PY'\nimport requests\nu='https://huggingface.co/api/datasets/lukaskim/ChEMBL-36/tree/main';print(requests.get(u).text[:4000]);r=requests.get('https://www.ebi.ac.uk/chembl/api/data/assay.json',params=dict(target_chembl_id='CHEMBL5465393',limit=1000,only='assay_chembl_id,description,variant_sequence'));print(r.status_code); print(r.text[:3000])\nPY",
+   "returncode": 0,
+   "output_chars": 3508,
+   "output_preview": "[{\"type\":\"directory\",\"oid\":\"46a7dfc8b8b0c8157637d541fc2f39fd36e3f6f8\",\"size\":0,\"path\":\"molecule_target_pairs\"},{\"type\":\"directory\",\"oid\":\"40d0d124b445ead8126a684e30fa02b3bcefa227\",\"size\":0,\"path\":\"molecules\"},{\"type\":\"directory\",\"oid\":\"033029c2d74644524c31ac25732e4a2c4ac25a9a\",\"size\":0,\"path\":\"targets\"},{\"type\":\"file\",\"oid\":\"bed0738c7eeb449bca98b5d2f33c89a1ee56349a\",\"size\":2504,\"path\":\".gitattributes\"},{\"type\":\"file\",\"oid\":\"caaf697f02d91ca38daf86b2606ec4c7238bdd48\",\"size\":5068,\"path\":\"README.md\"}]\n200\n{\"assays\": [{\"assay_chembl_id\": \"CHEMBL4338721\", \"description\": \"Inhibition of human N-termin"
+  },
+  {
+   "step": 4,
+   "t_s": 45.1,
+   "tool": "bash",
+   "intent": "I’ll combine assays indexed under the complex with assays that mention SOS1 and G12C in their descriptions, then rank their measured IC₅₀ records.",
+   "command": "cat > rank.py <<'PY'\nimport requests,concurrent.futures as cf,pandas as pd,re,json\nu='https://www.ebi.ac.uk/chembl/api/data/'\ndef fetch(arg):\n ent,params=arg\n r=requests.get(u+ent+'.json',params={**params,'limit':1000},timeout=90);r.raise_for_status();j=r.json();print(ent,list(params.values())[0],j['page_meta']['total_count'],flush=True);return j[{'assay':'assays','activity':'activities'}[ent]]\nps=[{'target_chembl_id':x} for x in ['CHEMBL5465393','CHEMBL2079846']]+[{'description__iregex':'(sos.*(G12C|Gly12Cys)|(G12C|Gly12Cys).*sos)'}];\nwith cf.ThreadPoolExecutor() as ex: lists=list(ex.map(fetch,[('assay',{**p,'only':'assay_chembl_id,description,variant_sequence,target_chembl_id'}) for p in ps]))\na={x['assay_chembl_id']:x for ls in lists for x in ls if re.search(r'G12C|Gly12Cys',x['description'],re.I) or (x['variant_sequence'] or {}).get('mutation')=='G12C'};json.dump(a,open('assay.json','w'));keys=list(a); params=[dict(assay_chembl_id__in=','.join(keys[i:i+35]),standard_type='IC50',pchembl_value__gte=7,only='assay_chembl_id,molecule_chembl_id,pchembl_value,document_chembl_id,standard_value',order_by='-pchembl_value') for i in range(0,len(keys),35)]\nwith cf.ThreadPoolExecutor() as ex: acts=sum(ex.map(fetch,[('activity',p) for p in params]),[])\nd=pd.DataFrame(acts);d['pchembl_value']=d.pchembl_value.astype(float);d=d.sort_values('pchembl_value',ascending=False).drop_duplicates('molecule_chembl_id');d.to_csv('rank.csv',index=False);print(d.head(22).to_string(index=False));print({k:a[k]['description'] for k in d.head(22).assay_chembl_id})\nPY\npython rank.py",
+   "returncode": 0,
+   "output_chars": 5475,
+   "output_preview": "assay CHEMBL5465393 45\nassay CHEMBL2079846 198\nassay (sos.*(G12C|Gly12Cys)|(G12C|Gly12Cys).*sos) 106\nactivity CHEMBL6157312,CHEMBL6179301 9\nactivity CHEMBL6179302,CHEMBL6179303,CHEMBL3420007,CHEMBL4021569,CHEMBL4310844,CHEMBL4357258,CHEMBL4368372,CHEMBL4404192,CHEMBL4810876,CHEMBL4825224,CHEMBL4828599,CHEMBL4828600,CHEMBL4845546,CHEMBL4881445,CHEMBL5050821,CHEMBL5050822,CHEMBL5050823,CHEMBL5057670,CHEMBL5109540,CHEMBL5109542,CHEMBL5135963,CHEMBL5136428,CHEMBL5149552,CHEMBL5157583,CHEMBL5160181,CHEMBL5160182,CHEMBL5166128,CHEMBL5238192,CHEMBL5239341,CHEMBL5239342,CHEMBL5248849,CHEMBL5251805,CHE"
+  },
+  {
+   "step": 5,
+   "t_s": 71.8,
+   "tool": "bash",
+   "intent": "I’ll separate direct SOS1–KRAS interaction measurements from assays that use SOS only as a reagent to measure KRAS inhibition.",
+   "command": "python - <<'PY'\nimport json,pandas as pd,requests\na=json.load(open('assay.json'));d=pd.read_csv('rank.csv');d=d[d.assay_chembl_id.str[6:].astype(int)<6000000];print(d[d.assay_chembl_id.map(lambda k:a[k]['target_chembl_id'] in ['CHEMBL5465393','CHEMBL2079846'])].head(16).to_string(index=False));print('\\n'.join(k+' '+v['description'] for k,v in a.items() if v['target_chembl_id'] not in ['CHEMBL5465393','CHEMBL2079846'] and ('interaction' in v['description'] or 'binding' in v['description'].lower()) )[:4500]);print(requests.get('https://huggingface.co/api/datasets?search=chembl&limit=250').json() and [r['id'] for r in requests.get('https://huggingface.co/api/datasets?search=chembl&limit=250').json() if any(t in r['id'].lower() for t in ['sql','activity','activities','parquet','36'])]);\nPY",
+   "returncode": 0,
+   "output_chars": 5674,
+   "output_preview": "assay_chembl_id document_chembl_id molecule_chembl_id  pchembl_value  standard_value  value\n  CHEMBL5238190      CHEMBL5236589      CHEMBL5285694           8.57             2.7    2.7\n  CHEMBL5536399      CHEMBL5532737      CHEMBL5570256           8.42             3.8    3.8\n  CHEMBL5107175      CHEMBL5104195      CHEMBL5209105           8.41             3.9    3.9\n  CHEMBL5258809      CHEMBL5257075      CHEMBL4519023           8.40             4.0    4.0\n  CHEMBL5238190      CHEMBL5236589      CHEMBL5283813           8.37             4.3    4.3\n  CHEMBL5536399      CHEMBL5532737      CHEMBL55"
+  },
+  {
+   "step": 6,
+   "t_s": 80.6,
+   "tool": "bash",
+   "intent": "I’ll re-rank within the qualifying assays before removing duplicate molecules, so an unrelated measurement can’t mask a compound’s interaction potency.",
+   "command": "python - <<'PY'\nimport requests,json\nfor name in ['lovingscience/chembl-raw-activities','lukaskim/ChEMBL-36']:\n r=requests.get('https://huggingface.co/datasets/'+name+'/raw/main/README.md');print(r.text[:2400])\nPY\nsed \"s/keys=list(a)/keys=[k for k,v in a.items() if v['target_chembl_id'] in ['CHEMBL5465393','CHEMBL2079846'] and int(k[6:])<6000000]/\" rank.py > rank2.py; python rank2.py | tail -25",
+   "returncode": 0,
+   "output_chars": 8156,
+   "output_preview": "# Dataset Card for Granular ChEMBL Raw Activities (`lovingscience/chembl-v37-raw-activities`)\n\nThis dataset contains high-quality, granular bioactivity measurements extracted directly from **ChEMBL Release 37**.\n\n## Dataset Provenance & Filters Applied\n\n- **ChEMBL Release Version:** 37\n- **Assay Confidence Score Filter:** `confidence_score >= 7` (Direct target-assay mapping)\n- **Data Validity Filter:** Excluded erroneous comments (`Outside typical range`, `Non-standard unit`, `Author error`, `Unlikely value`)\n- **Duplicate Filter:** Excluded `potential_duplicate == 1`\n- **Total Bioactivity Mea"
+  },
+  {
+   "step": 7,
+   "t_s": 93.9,
+   "tool": "bash",
+   "intent": "I’ll cross-check the five molecule–target pairs against the ChEMBL 36 snapshot.",
+   "command": "python - <<'PY'\nimport requests\ns=requests.get('https://huggingface.co/datasets/lukaskim/ChEMBL-36/raw/main/README.md').text;print(s[3000:]);print(requests.get('https://huggingface.co/api/datasets/lukaskim/ChEMBL-36/tree/main/molecule_target_pairs').text[:1000]);\nPY",
+   "returncode": 0,
+   "output_chars": 3048,
+   "output_preview": "1` | string | Top-level protein family (e.g. `Kinase`, `GPCR`); null if unclassified |\n| `protein_class_l2` | string | Second-level protein family; null if unclassified |\n\n### `molecule_target_pairs` (~1–5M rows)\n\nPaired bioactivity records linking compounds to protein targets. Filtered to rows with non-null SMILES, sequence, and pChEMBL value. All included measurements use `standard_relation = '='` and `standard_units = 'nM'`.\n\n| Column | Type | Description |\n|---|---|---|\n| `chembl_id` | string | ChEMBL compound identifier |\n| `canonical_smiles` | string | Canonical SMILES representation |\n|"
+  },
+  {
+   "step": 8,
+   "t_s": 101.2,
+   "tool": "bash",
+   "intent": "I’ll verify each shortlisted compound’s published pChEMBL value in the archived interaction data.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf,pyarrow.parquet as pq,io,pandas as pd\nroot='https://huggingface.co';repo='lukaskim/ChEMBL-36';paths=requests.get(f'{root}/api/datasets/{repo}/tree/main/molecule_target_pairs').json();ids=pd.read_csv('rank.csv').head(5).molecule_chembl_id.tolist()\ndef get(p):\n r=requests.get(f\"{root}/datasets/{repo}/resolve/main/\"+p['path'],timeout=50);r.raise_for_status();d=pq.read_table(io.BytesIO(r.content),columns=['chembl_id','target_chembl_id','pchembl_value','standard_type'],filters=[('target_chembl_id','=','CHEMBL5465393'),('standard_type','=','IC50')]).to_pandas();return d[d.chembl_id.isin(ids)]\nwith cf.ThreadPoolExecutor(7) as e: print(pd.concat(e.map(get,paths)).drop_duplicates().sort_values('pchembl_value',ascending=False).head(20))\nPY",
+   "returncode": 0,
+   "output_chars": 715,
+   "output_preview": "         chembl_id target_chembl_id  pchembl_value standard_type\n78   CHEMBL5285694    CHEMBL5465393           8.57          IC50\n129  CHEMBL5570256    CHEMBL5465393           8.42          IC50\n63   CHEMBL5209105    CHEMBL5465393           8.41          IC50\n62   CHEMBL4519023    CHEMBL5465393           8.40          IC50\n74   CHEMBL5283813    CHEMBL5465393           8.37          IC50\n123  CHEMBL4519023    CHEMBL5465393           8.34          IC50\n119  CHEMBL4519023    CHEMBL5465393           8.30          IC50\n69   CHEMBL4519023    CHEMBL5465393           8.08          IC50\n156  CHEMBL4519"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "CHEMBL5285694, CHEMBL5570256, CHEMBL5209105, CHEMBL4519023, CHEMBL5283813",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

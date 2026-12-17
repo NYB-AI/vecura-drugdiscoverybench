@@ -1,0 +1,54 @@
+{
+ "task": "DD25",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fb",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how the inhibitor, protein, and nearby waters are represented in the deposited structure.",
+   "command": "pwd; curl -sSfL https://files.rcsb.org/download/7K6M.cif -o 7K6M.cif; python - <<'PY'\nimport gemmi as g\nb=g.cif.read('7K6M.cif').sole_block()\nfor cat in ['_struct.','_citation.','_chem_comp.','_struct_asym.','_struct_conn.','_exptl_crystal_grow.','_symmetry.']:\n d=b.get_mmcif_category(cat);print(cat);print([{k:a[i] for k,a in d.items() if k not in ['pdbx_synonyms','pdbx_details','details']} for i in range(len(next(iter(d.values()),[])))][:65]);\nPY",
+   "returncode": 0,
+   "output_chars": 5122,
+   "output_preview": "/work/[id]\n_struct.\n[{'entry_id': '7K6M', 'title': 'Crystal structure of PI3Kalpha selective Inhibitor PF-06843195', 'pdbx_model_details': None, 'pdbx_formula_weight': None, 'pdbx_formula_weight_method': None, 'pdbx_model_type_details': None, 'pdbx_CASP_flag': 'N'}]\n_citation.\n[{'abstract': None, 'abstract_id_CAS': None, 'book_id_ISBN': None, 'book_publisher': None, 'book_publisher_city': None, 'book_title': None, 'coordinate_linkage': None, 'country': 'US', 'database_id_Medline': None, 'id': 'primary', 'journal_abbrev': 'J.Med.Chem.', 'journal_id_ASTM': 'JMCMAR"
+  },
+  {
+   "step": 2,
+   "t_s": 13.9,
+   "tool": "bash",
+   "intent": "I’ll identify donor and acceptor atoms and measure their contacts, including those within the inhibitor itself.",
+   "command": "curl -sSfL https://files.rcsb.org/ligands/download/VXY.cif -o VXY.cif; cat > contacts.py <<'PY'\nimport gemmi as g, networkx as nx, numpy as np\nfrom itertools import combinations\nst=g.read_structure('7K6M.cif'); m=st[0]; xyz=lambda a: np.array(a.pos.tolist()); norm=np.linalg.norm\ndef angle(x,y,z):\n v=x-y;w=z-y;return np.degrees(np.arccos(np.clip(v@w/(norm(v)*norm(w)),-1,1)))\nlig=next(r for c in m for r in c if r.name=='VXY');la={a.name:a for a in lig};print(lig.seqid,[(k,v.element.name) for k,v in la.items()]);\nb=g.cif.read('VXY.cif').sole_block();G=nx.Graph();\nfor a,z,t in b.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order']):G.add_edge(a,z,type=t)\nprint('ligand polar atom neighbours:');\nfor a in lig:\n if a.element.name in ('N','O'):print(a.name,G[a.name]);\nprint('INTERMOLECULAR CONTACTS:');\nfor a in lig:\n if a.element.name not in ('N','O'):continue\n for c in m:\n  for r in c:\n   if r.name=='VXY':continue\n   for p in r:\n    if p.element.name not in ('N','O') or a.pos.dist(p.pos)>3.6:continue\n    print(a.name,c.name,r.name,str(r.seqid),p.name, round(a.pos.dist(p.pos),3),'protein as acceptor',[(q.name,round(angle(xyz(a),xyz(p),xyz(q)),1)) for q in r if 0.4<p.pos.dist(q.pos)<1.8 and q.element.name!='H'],'lig as acceptor',[(q,round(angle(xyz(p),xyz(a),xyz(la[q])),1)) for q in G[a.name] if q in la]);\nprint('INTRAMOLECULAR CONTACTS:');\nfor a,p in combinations(lig,2):\n if a.element.name not in ('N','O') or p.element.name not in ('N','O') or a.pos.dist(p.pos)>3.6 or nx.shortest_path_length(G,a.name,p.name)<3:continue\n print(a.name,p.name,round(a.pos.dist(p.pos),3),nx.shortest_path_length(G,a.name,p.name),'second as acc',[(q,round(angle(xyz(a),xyz(p),xyz(la[q])),1)) for q in G[p.name] if q in la],'first as acc',[(q,round(angle(xyz(p),xyz(a),xyz(la[q])),1)) for q in G[a.name] if q in la]);\nPY\npython contacts.py",
+   "returncode": 0,
+   "output_chars": 3736,
+   "output_preview": "9001 [('C4', 'C'), ('C6', 'C'), ('C5', 'C'), ('C28', 'C'), ('C8', 'C'), ('C12', 'C'), ('C10', 'C'), ('C2', 'C'), ('C21', 'C'), ('C17', 'C'), ('C18', 'C'), ('C31', 'C'), ('C35', 'C'), ('C20', 'C'), ('C32', 'C'), ('C34', 'C'), ('C14', 'C'), ('C15', 'C'), ('C24', 'C'), ('C25', 'C'), ('N3', 'N'), ('N7', 'N'), ('N9', 'N'), ('N11', 'N'), ('N30', 'N'), ('N19', 'N'), ('N1', 'N'), ('N13', 'N'), ('O22', 'O'), ('O33', 'O'), ('O16', 'O'), ('O23', 'O'), ('F29', 'F'), ('F26', 'F'), ('F27', 'F'), ('H38', 'H'), ('H39', 'H'), ('H44', 'H'), ('H45', 'H'), ('H47', 'H'), ('H46', 'H'), ('H53', 'H'), ('H54', 'H'), ("
+  },
+  {
+   "step": 3,
+   "t_s": 31.1,
+   "tool": "bash",
+   "intent": "I’ll use the deposited hydrogen positions to distinguish real bonds from close contacts and check for contacts across crystal symmetry mates.",
+   "command": "cat > verify.py <<'PY'\nfrom contextlib import redirect_stdout\nfrom io import StringIO\nwith redirect_stdout(StringIO()):from contacts import *\nns=g.NeighborSearch(m,st.cell,4).populate(include_h=False)\nfor a in lig:\n if a.element.name not in ['N','O']:continue\n for mark in ns.find_neighbors(a,0.1,3.6):\n  cra=mark.to_cra(m); p=cra.atom;r=cra.residue\n  if p.element.name not in ('N','O'):continue\n  if mark.image_idx:print('SYM',a.name,cra,r.name,mark.image_idx);continue\n  if r.name=='VXY':\n   if nx.shortest_path_length(G,a.name,p.name)<3 or a.name>=p.name:continue\n  hs=lambda r0,a0:[h for h in r0 if h.element.name=='H' and h.pos.dist(a0.pos)<1.18];\n  print(a.name,cra,'lig donor',[(h.name,round(angle(xyz(a),xyz(h),xyz(p)),1)) for h in hs(lig,a)], 'partner donor',[(h.name,round(angle(xyz(p),xyz(h),xyz(a)),1)) for h in hs(r,p)], 'partner antecedents',[(op.name,round(angle(xyz(a),xyz(p),xyz(op)),1)) for op in r if op.element.name!='H' and 0<p.pos.dist(op.pos)<1.8]);\nPY\npython verify.py; grep -i -e 'crystal_grow.pdbx_details' -e 'crystal_grow.details' -e '_refine.ls_d_res_high ' 7K6M.cif",
+   "returncode": 0,
+   "output_chars": 1720,
+   "output_preview": "N3 A/LYS 802/NZ lig donor [] partner donor [] partner antecedents [('CE', np.float64(115.6))]\nN7 A/ASP 810/OD1 lig donor [] partner donor [] partner antecedents [('CG', np.float64(149.7))]\nN7 A/ASP 933/N lig donor [] partner donor [] partner antecedents [('CA', np.float64(77.9))]\nN7 A/HOH 9112/O lig donor [] partner donor [] partner antecedents []\nN30 A/VXY 9001/O33 lig donor [] partner donor [] partner antecedents [('C32', np.float64(60.9)), ('C34', np.float64(60.9))]\nN1 A/ASP 933/OD1 lig donor [('H37', np.float64(74.2)), ('H36', np.float64(78.9))] partner donor [] partner antecedents [('CG',"
+  },
+  {
+   "step": 4,
+   "t_s": 43.9,
+   "tool": "bash",
+   "intent": "I’ll check the orientation of the borderline backbone contact and tally the qualifying atom pairs.",
+   "command": "python - <<'PY'\nfrom contextlib import redirect_stdout\nfrom io import StringIO\nwith redirect_stdout(StringIO()):from contacts import *\nch=m[0];res=lambda n:next(r for r in ch if r.seqid.num==n); co=lambda n,id:xyz(res(n).find_atom(id,'*'));unit=lambda v:v/norm(v)\nfor n,aname in [(933,'N7'),(851,'O33')]:\n d=co(n,'N');u=unit(co(n,'CA')-d);v=unit(co(n-1,'C')-d);h=d-unit(u+v);a=xyz(la[aname]);print(n,aname,'DHA',angle(d,h,a),'DA antecedents',[round(angle(d,a,xyz(la[k])),2) for k in G[aname] if k in la and la[k].element.name!='H']);\npairs=[('LYS802 NZ','N3'),('HOH9112 O','N7'),('N1 H36','ASP805 OD2'),('N1 H37','ASP810 OD1'),('N13 H40','SER774 OG'),('GLN859 NE2','O22'),('VAL851 N','O33'),('O16 H43','SER919 O'),('HOH9141 O','O16')];print('count:',len(pairs));\nPY",
+   "returncode": 0,
+   "output_chars": 181,
+   "output_preview": "933 N7 DHA 119.18981989645731 DA antecedents [np.float64(122.78), np.float64(88.61)]\n851 O33 DHA 174.55005182092785 DA antecedents [np.float64(130.62), np.float64(117.02)]\ncount: 9\n"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "9",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

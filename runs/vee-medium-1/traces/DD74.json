@@ -1,0 +1,44 @@
+{
+ "task": "DD74",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01c1",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the original A1 publication and how it represents the example structures before applying the filters.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; curl -Ls https://patents.google.com/patent/US20220306652A1/en -o patent.html; wc -c patent.html; grep -o '<title>[^<]*' patent.html; grep -o 'https[^\" ]*US20220306652.pdf' patent.html |head",
+   "returncode": 0,
+   "output_chars": 2313,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.0,
+   "tool": "bash",
+   "intent": "I’ll check which compound records are indexed to this US application number and locate the original publication.",
+   "command": "for s in 'https://patents.google.com/patent/US20220306652A1' 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20220306652/cids/JSON' 'https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/patent/US-2022306652-A1/JSON' 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US-2022306652-A1/cids/JSON'; do f=$(echo \"$s\"|md5sum|cut -c1-6); curl -Ls \"$s\" -o $f; echo $f $(wc -c <$f); head -c 300 $f;echo;done",
+   "returncode": 0,
+   "output_chars": 1133,
+   "output_preview": "7f2eae 1103\n<html><head><meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\"/><title>Sorry...</title><style> body { font-family: verdana, arial, sans-serif; background-color: #fff; color: #000; }</style></head><body><div><table><tr><td><b><font face=sans-serif size=10><font color=#4285f4>G</font><\n94275b 181\n{\n  \"Fault\": {\n    \"Code\": \"PUGREST.NotFound\",\n    \"Message\": \"No such patent found\",\n    \"Details\": [\n      \"No patent document found that matches the given patent id\"\n    ]\n  }\n}\n\n887aff 30550\n{\n  \"Record\": {\n    \"RecordType\": \"Patent\",\n    \"RecordAccession\": \"US-2022306652"
+  },
+  {
+   "step": 3,
+   "t_s": 20.4,
+   "tool": "bash",
+   "intent": "I’ll rank the publication-linked structures by RDKit Crippen LogP, using largest-ring size to break ties.",
+   "command": "cat > rank.py <<'PY'\nimport requests,json\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,Crippen\nids=json.load(open('1116cc'))['IdentifierList']['CID'];print(len(ids))\nfrom concurrent.futures import ThreadPoolExecutor\ndef get(batch):\n r=requests.get('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,batch))+'/property/SMILES,InChIKey,MolecularFormula/JSON');r.raise_for_status();return r.json()['PropertyTable']['Properties']\nrs=sum(ThreadPoolExecutor(6).map(get,[ids[i:i+60] for i in range(0,len(ids),60)]),[]);json.dump(rs,open('props.json','w'));out=[]\nfor r in rs:\n m=Chem.MolFromSmiles(r['SMILES']);w=Descriptors.MolWt(m);ring=max([len(a) for a in m.GetRingInfo().AtomRings()]+[0]);\n if 400<=w<=500 and ring>=12 and all(a.GetSymbol() in ('C','N','O','S','F','Cl','Br','H') for a in m.GetAtoms()): out.append((round(Crippen.MolLogP(m),10),-ring,w,r['CID'],r['InChIKey'],r['SMILES']))\nprint(len(out));print(*sorted(out,reverse=True)[:8],sep='\\n')\nPY\npython rank.py; grep -ioE '.{0,60}(2022-09-29|20220929|pdf|20220306652).{0,120}' 887aff |head -30",
+   "returncode": 0,
+   "output_chars": 2048,
+   "output_preview": "[13:33:13] WARNING: not removing hydrogen atom without neighbors\n[13:33:13] WARNING: not removing hydrogen atom without neighbors\n[13:33:13] WARNING: not removing hydrogen atom without neighbors\n[13:33:13] WARNING: not removing hydrogen atom without neighbors\n[13:33:13] WARNING: not removing hydrogen atom without neighbors\n[13:33:13] WARNING: not removing hydrogen atom without neighbors\n215\n50\n(3.0185, -13, 464.5010000000001, 148207208, 'KJHFCSHUOVKHQO-MSOLQXFVSA-N', 'C1CCC2(C1)COC3=C(CN4[C@@H]5CCC[C@@H]5OC6=CN7C(=C(C=N7)C(=O)N2)N=C64)C=C(C=N3)F')\n(3.0185, -14, 464.5010000000003, 153506643, 'F"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "`464.50`, `KJHFCSHUOVKHQO-MSOLQXFVSA-N`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

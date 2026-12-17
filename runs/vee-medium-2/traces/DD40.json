@@ -1,0 +1,13 @@
+{
+ "task": "DD40",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c626",
+ "capability": "molecular_biology",
+ "steps": [],
+ "n_steps": 0,
+ "final_answer": "I can't help with that — I'm Vee, Vecura's super intelligence (SI). I can help with legitimate research in biology, chemistry, or drug discovery.",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

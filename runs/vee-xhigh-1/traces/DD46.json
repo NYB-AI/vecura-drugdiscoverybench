@@ -1,0 +1,144 @@
+{
+ "task": "DD46",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c63e",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how PubChem indexes the HDAC11 inhibitor literature so the ranking stays within the search you requested.",
+   "command": "ls /vecura/docs/apis | grep -Ei 'pubchem|fulltext|literature|batch'; cat /vecura/docs/apis/kb-pubchem.md | head -140; cat /vecura/docs/apis/kb-fulltext.md | head -130; pwd; ls -la",
+   "returncode": 0,
+   "output_chars": 3727,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 3.5,
+   "tool": "bash",
+   "intent": "I’ll check the PubChem literature search fields for open access, publication date, and search terms.",
+   "command": "cat /vecura/docs/apis/kb-pubchem-literature.md; vecura help pubchem",
+   "returncode": 0,
+   "output_chars": 0,
+   "output_preview": "[platform documentation omitted: kb-pubchem-literature.md; platform tool help omitted: pubchem]"
+  },
+  {
+   "step": 3,
+   "t_s": 7.9,
+   "tool": "bash",
+   "intent": "I’ll search PubChem Literature for “HDAC11,” “nanomolar,” and “inhibitors” together and check the dates of the hits.",
+   "command": "cat > query.py <<'PY'\nimport requests,json\nterms=['HDAC11','nanomolar','inhibitors']\nq={'select':['articletitle','articlepubdate','pmcid','prefpmid','prefdoi'],'collection':'literature','where':{'ands':[{'*':t} for t in terms]},'order':['relevancescore,desc'],'start':1,'limit':500}\nr=requests.get('https://pubchem.ncbi.nlm.nih.gov/sdq/sphinxql.cgi',params={'infmt':'json','outfmt':'json','query':json.dumps(q)},timeout=60);print(r.status_code,r.url); print(r.text[:12000]);r.raise_for_status();open('hits.json','w').write(r.text)\nPY\npython query.py",
+   "returncode": 0,
+   "output_chars": 3021,
+   "output_preview": "200 https://pubchem.ncbi.nlm.nih.gov/sdq/sphinxql.cgi?infmt=json&outfmt=json&query=%7B%22select%22%3A+%5B%22articletitle%22%2C+%22articlepubdate%22%2C+%22pmcid%22%2C+%22prefpmid%22%2C+%22prefdoi%22%5D%2C+%22collection%22%3A+%22literature%22%2C+%22where%22%3A+%7B%22ands%22%3A+%5B%7B%22%2A%22%3A+%22HDAC11%22%7D%2C+%7B%22%2A%22%3A+%22nanomolar%22%7D%2C+%7B%22%2A%22%3A+%22inhibitors%22%7D%5D%7D%2C+%22order%22%3A+%5B%22relevancescore%2Cdesc%22%5D%2C+%22start%22%3A+1%2C+%22limit%22%3A+500%7D\n{\n  \"SDQOutputSet\": [\n    {\n      \"status\": {\n        \"code\": 0\n      },\n      \"inputCount\": 0,\n      \"totalC"
+  },
+  {
+   "step": 4,
+   "t_s": 16.1,
+   "tool": "bash",
+   "intent": "I’ll read the four PMC papers for measured HDAC11 inhibition constants and check whether the other two hits have open copies elsewhere.",
+   "command": "cat > papers.py <<'PY'\nimport requests,concurrent.futures,json,re\nfrom lxml import etree as E\nrows=json.load(open('hits.json'))['SDQOutputSet'][0]['rows']\nurls={}\nfor i in rows:\n if 'pmcid' in i:\n  p=i['pmcid'];urls[p]='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id='+p[3:]+'&retmode=xml'\n else: urls['oa'+i['prefpmid']]='https://api.openalex.org/works/doi:'+i['prefdoi']\ndef work(item):\n k,url=item\n try:\n  r=requests.get(url,timeout=50); print(k,r.status_code,len(r.content));r.raise_for_status()\n  if k.startswith('oa'):\n   data=r.json(); print(k,data.get('open_access'),data.get('best_oa_location'));open(k+'.json','w').write(r.text);return\n  xml=E.fromstring(r.content);open(k+'.xml','wb').write(r.content)\n  with open(k+'.txt','w') as f:\n   for el in xml.xpath('//body//p|//body//table-wrap|//body//title|//abstract/p|//body//fig/caption'):\n    if el.tag=='table-wrap':\n     f.write('\\nTABLE\\n');\n     for row in el.xpath('.//tr'):f.write(' | '.join(''.join(x.itertext()).strip() for x in row.xpath('./td|./th'))+'\\n')\n    else:f.write(' '.join(''.join(el.itertext()).split())+'\\n')\n except Exception as e:print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor(5) as e:list(e.map(work,urls.items()))\nPY\npython papers.py; for f in PMC*.txt; do echo \"===$f\"; grep -inE '(^|[^a-z])(Ki|K.i|inhibition constants?|dissociation constants?)([^a-z]|$)|^TABLE' \"$f\" | cut -c1-2000 | head -70; done",
+   "returncode": 0,
+   "output_chars": 5874,
+   "output_preview": "PMC10127203 200 64618\nPMC8783683 200 135307\nPMC12573178 429 86\nPMC12573178 429 Client Error: Too Many Requests for url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=12573178&retmode=xml\nPMC7190078 200 203150\noa40617084 200 30332\noa40617084 {'is_oa': True, 'oa_status': 'hybrid', 'oa_url': 'https://doi.org/10.1016/j.compbiomed.2025.110695', 'any_repository_has_fulltext': True} {'id': 'doi:10.1016/j.compbiomed.2025.110695', 'doi': 'https://doi.org/10.1016/j.compbiomed.2025.110695', 'is_oa': True, 'landing_page_url': 'https://doi.org/10.1016/j.compbiomed.2025.110695', 'pdf_u"
+  },
+  {
+   "step": 5,
+   "t_s": 24.3,
+   "tool": "bash",
+   "intent": "I’ll extract the assay tables and check which values are actual inhibition constants rather than half-maximal inhibitory concentrations.",
+   "command": "python - <<'PY'\nimport json\nj=json.load(open('oa40617084.json')); print([(a['landing_page_url'],a['pdf_url']) for a in j['locations']]); print(j.get('abstract_inverted_index'))\nPY\npython - <<'PY'\nimport requests,concurrent.futures\nlinks={'omega.xml':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=12573178&retmode=xml','Pola.pdf':'https://scholarworks.aub.edu.lb/bitstreams/[id]/download','hydra.html':'https://doi.org/10.1016/j.compbiomed.2025.110695'}\ndef get(it):\n k,v=it;r=requests.get(v,timeout=45);print(k,r.status_code,r.url,len(r.content));open(k,'wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor(3) as e:list(e.map(get,links.items()))\nPY\nls -l; head -c 400 omega.xml; pdftotext -layout Pola.pdf pola.txt; grep -inE '(inhibition constant|\\bKi\\b|HDAC11.{0,40}(IC50|IC 50)|(IC50|IC 50).{0,40}HDAC11)' pola.txt | cut -c1-300 | head -45",
+   "returncode": 0,
+   "output_chars": 4955,
+   "output_preview": "[('https://doi.org/10.1016/j.compbiomed.2025.110695', None), ('https://doi.org/10.26434/chemrxiv-2025-1zw6n', 'https://chemrxiv.org/engage/api-gateway/chemrxiv/assets/orp/resource/item/6821bb4b927d1c2e663a5e2d/original/in-silico-screening-of-a-designed-targeted-chemical-space-identifies-novel-alkyl-hydrazides-as-potent-hdac11-inhibitors.pdf'), ('https://pubmed.ncbi.nlm.nih.gov/40617084', None), ('https://doi.org/10.25673/120501', None)]\n{'The': [0, 102], 'therapeutic': [1], 'potential': [2, 24], 'of': [3, 43, 126, 147, 164], 'HDAC': [4, 44, 60, 76], 'inhibitors': [5, 45, 61, 73], 'containing':"
+  },
+  {
+   "step": 6,
+   "t_s": 39.3,
+   "tool": "bash",
+   "intent": "I’ll compare the reported constants compound by compound, keeping repeat mentions of the same inhibitor from being counted twice.",
+   "command": "python - <<'PY'\nfrom lxml import etree as E\nxml=E.parse('omega.xml');\nwith open('omega.txt','w') as f:\n for el in xml.xpath('//abstract/p|//body//p[not(ancestor::table-wrap)]|//body//table-wrap|//body//title'):\n  if el.tag=='table-wrap':\n   f.write('\\nTABLE '+ ' '.join(el.find('caption').itertext())+'\\n');\n   for row in el.xpath('.//tr'): f.write(' | '.join(' '.join(''.join(x.itertext()).split()) for x in row.xpath('./td|./th'))+'\\n')\n   f.write('footnotes: '+' '.join(el.xpath('.//table-wrap-foot//text()'))+'\\n')\n  else:f.write(' '.join(''.join(el.itertext()).split())+'\\n')\n for x in xml.xpath('//supplementary-material|//ext-link[contains(@*,\"suppl\")]'):\n  print(E.tostring(x,encoding='unicode')[:2000])\nPY\nsed -n '1,155p' omega.txt | head -c 39000; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nurl='https://doi.org/10.25673/120501';r=requests.get(url,timeout=30); print(r.status_code,r.url,len(r.content));print([(s.text[:40],s.get('href')) for s in BeautifulSoup(r.content,'html.parser').select('a[href]') if any(t in str(s).lower() for t in ['.pdf','download','bitstream'])][:15]);open('halle.html','wb').write(r.content)\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "<ext-link xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"https://pubs.acs.org/doi/suppl/10.1021/acsomega.5c08195/suppl_file/ao5c08195_si_001.pdf\" ext-link-type=\"uri\">supplementary material</ext-link>), (e) Boc-protected amino acid, HBTU,\nDIPEA in dry DMF, (f) 1,1,3,3,-tetramethylguanidine, 1-iododecane\nin dry MeOH/DMF, (g) Boc\n<ext-link xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"https://pubs.acs.org/doi/suppl/10.1021/acsomega.5c08195/suppl_file/ao5c08195_si_001.pdf\" ext-link-type=\"uri\">Supporting Information H</ext-link>).\n<ext-link xmlns:xlink=\"http://www.w3.org/1999/xlink"
+  },
+  {
+   "step": 7,
+   "t_s": 49.2,
+   "tool": "bash",
+   "intent": "I’ll isolate the numerical assay rows, including the substrate-guided series where several compounds were tested against HDAC11.",
+   "command": "grep -inE 'table|\\bKi\\b|inhibition constant|Morrison|^[0-9]{1,2}[[:blank:]]*\\||^footnotes|^compd' omega.txt | cut -c1-2200; grep -inE 'HDAC11' PMC8783683.txt |grep -Ei 'half-max|\\bnM\\b|IC50|nanomolar|[0-9] n' |cut -c1-800|head -20; grep -inE 'HDAC11' PMC7190078.txt |grep -Ei 'half-max|\\bnM\\b|IC50|nanomolar' |cut -c1-800|head -20; head -c 2400 halle.html",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "9:Taken together, there is a continued need for HDACi using alternative functional groups to target the catalytic Zn2+ ion and to allow the incorporation of additional groups mediating isoform selectivity. Therefore, the aim of this study was to develop potent and HDAC11-selective inhibitors featuring alternative ZBGs. The result of our research is the substrate-derived HDAC11-selective inhibitor 31, which utilizes an α-amino amide structure as the ZBG combined with a selectivity tail and shows a Ki value in the single-digit nanomolar range.\n20:Because acylated H3K9 peptides are known to be su"
+  },
+  {
+   "step": 8,
+   "t_s": 57.3,
+   "tool": "bash",
+   "intent": "I’ll check compound 31’s analytical characterization for its molecular formula and verify the alkyl-hydrazide paper’s potency metric.",
+   "command": "cat > more.py <<'PY'\nimport requests,json,concurrent.futures\nfrom bs4 import BeautifulSoup\nlinks={'omegaSI':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facsomega.5c08195','hydraelse':'https://www.sciencedirect.com/science/article/pii/S0010482525010467','hydraelsexml':'https://api.elsevier.com/content/article/pii/S0010482525010467?httpAccept=text/xml','hydrapre':json.load(open('oa40617084.json'))['locations'][1]['pdf_url'],'omegaSIdoi':'https://doi.org/10.1021/acsomega.5c08195.s001'}\ndef get(it):\n k,v=it\n try:\n  r=requests.get(v,timeout=30);print(k,r.status_code,r.url,len(r.content),r.headers.get('Content-Type'));open(k+'.dat','wb').write(r.content)\n  if k=='omegaSI':print(r.text[:1500])\n  if k=='omegaSIdoi':print([(x.attrs.get('content')) for x in BeautifulSoup(r.content,'html.parser').select('meta') if 'citation_pdf_url' in str(x)][:3])\n except Exception as e:print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor(5) as e:list(e.map(get,links.items()))\nPY\npython more.py; file *dat; grep -inE 'compound 31|31.{0,40}DKP|DKP.{0,100}31' omega.txt|cut -c1-1700|head -10",
+   "returncode": 0,
+   "output_chars": 7505,
+   "output_preview": "hydraelse 403 https://www.sciencedirect.com/science/article/pii/S0010482525010467 832980 text/html; charset=UTF-8\nhydrapre 403 https://chemrxiv.org/engage/api-gateway/chemrxiv/assets/orp/resource/item/6821bb4b927d1c2e663a5e2d/original/in-silico-screening-of-a-designed-targeted-chemical-space-identifies-novel-alkyl-hydrazides-as-potent-hdac11-inhibitors.pdf 5921 text/html; charset=UTF-8\nhydraelsexml 200 https://api.elsevier.com/content/article/pii/S0010482525010467?httpAccept=text/xml 2073 text/xml;charset=UTF-8\nomegaSI 200 https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facsomega.5c"
+  },
+  {
+   "step": 9,
+   "t_s": 64.8,
+   "tool": "bash",
+   "intent": "I’ll check the supporting information for compound 31’s structure and distinguish its neutral molecular weight from its mass-spectrometry ion mass.",
+   "command": "python - <<'PY'\nimport requests,json\nj=requests.get('https://api.figshare.com/v2/articles/30353055',timeout=30).json(); print(j['files']); url=j['files'][0]['downloadUrl'] if 'downloadUrl' in j['files'][0] else j['files'][0]['download_url']; r=requests.get(url,timeout=40); print(r.status_code,len(r.content));open('omegaSI.pdf','wb').write(r.content)\nPY\npdftotext -layout omegaSI.pdf omegaSI.txt; grep -inE '\\b31\\b|4-thia' omegaSI.txt | head -70; head -c 2400 hydraelsexml.dat; grep -oE 'https?[^\" ]+(\\.pdf|download)[^\" ]*' hydra.html |head",
+   "returncode": 0,
+   "output_chars": 6503,
+   "output_preview": "[{'id': 58710333, 'name': 'ao5c08195_si_001.pdf', 'size': 2312818, 'is_link_only': False, 'download_url': 'https://ndownloader.figshare.com/files/58710333', 'supplied_md5': '3860dbcd759584ec6635e15edadf1ddb', 'computed_md5': '3860dbcd759584ec6635e15edadf1ddb', 'mimetype': 'application/pdf'}]\n200 2312818\n54:G.   Docking of 31 and predicted binding mode.................................................................................S37\n55:H.   Stability and permeability of 31                                                                                                   S38\n117:               "
+  },
+  {
+   "step": 10,
+   "t_s": 81.0,
+   "tool": "bash",
+   "intent": "I’ll verify the mass-table column for compound 31 and round the neutral molecular weight to one decimal place.",
+   "command": "sed -n '958,1012p' omegaSI.txt; sed -n '697,739p' omegaSI.txt; python - <<'PY'\nfrom decimal import Decimal\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,rdMolDescriptors\ns='CCCCCCCCCCCCSC[C@H](N)C(=O)NCCCC[C@@H]1NC(=O)[C@H](CCC(=O)N)NC1=O';m=Chem.MolFromSmiles(s);print('neutral mass cross-check',rdMolDescriptors.CalcMolFormula(m), Descriptors.MolWt(m));print('Increasing reported Ki (nM):',sorted([('TD034',1.5),('31',2.2)],key=lambda x:x[1]));print('rounded mass from SI',Decimal('527.77').quantize(Decimal('0.1')))\nimport json, requests,concurrent.futures\nj=json.load(open('oa40617084.json'));print('OA content locations:',j.get('has_content'),j.get('content_urls'))\nlinks={'crosschem':'https://api.crossref.org/works/10.26434/chemrxiv-2025-1zw6n','datahalle':'https://api.datacite.org/dois/10.25673/120501','chemrxpre':'https://doi.org/10.26434/chemrxiv-2025-1zw6n'}\ndef f(kv):\n k,url=kv;r=requests.get(url,timeout=20); print(k,r.status_code,r.url,len(r.content)); open(k+'.dat','wb').write(r.content)\n if k=='datahalle' and r.ok:\n  a=r.json()['data']['attributes'];print('repository:',[(x,a.get(x)) for x in ('url','contentUrl','relatedIdentifiers','alternateIdentifiers')]);\n if k=='crosschem' and r.ok:\n  a=r.json()['message'];print(a.get('link'),a.get('resource'))\n if k=='chemrxpre' and r.ok:\n  from bs4 import BeautifulSoup\n  b=BeautifulSoup(r.text,'html.parser');print([(s.get('name'),s.get('content')) for s in b.select('meta[name]') if 'pdf' in s['name']]);print([s['href'] for s in b.select('a[href]') if 'download' in s['href']][:6]);\nwith concurrent.futures.ThreadPoolExecutor(3) as e: list(e.map(f,links.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 6163,
+   "output_preview": "\n\n\n             0                                                       0\n\n                 0   1        2        3         4   5                    0   1      2        3       4   5\n                           log([Inhib]) [nM]                                      log([Inhib]) [nM]\n\f                                                                          S18\n\n\n   E. UPLC-MS data\n\n\nTable S1. Calculated and Observed Masses of Synthesized Compounds\n     compound          Calculated mass    Found m/z of     Found m/z of\n                           (g/mol)           [M+H]+          [M+2H]2+\n       "
+  },
+  {
+   "step": 11,
+   "t_s": 92.4,
+   "tool": "bash",
+   "intent": "I’ll make one last check of the alkyl-hydrazide study for any reported binding constant that could change the ranking.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nlinks={'hydraFull':'https://content.openalex.org/works/W4412021219.grobid-xml', 'hydraOai':'https://opendata.uni-halle.de/oai/request?verb=GetRecord&metadataPrefix=mets&identifier=oai:opendata.uni-halle.de:1981185920/122456','hydraSD':'https://www.sciencedirect.com/science/article/pii/S0010482525010467/pdfft?isDTMRedir=true&download=true','hydraOAI2':'https://opendata.uni-halle.de/oai/request?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:opendata.uni-halle.de:1981185920/122456','hydraInst':'https://opendata.uni-halle.de/rest/handle/1981185920/122456','hydraUnpay':'https://api.unpaywall.org/v2/10.1016/j.compbiomed.2025.110695?email=[email removed]'}\ndef get(kv):\n k,url=kv\n try:\n  r=requests.get(url,timeout=12); print(k,r.status_code,len(r.content),r.headers.get('content-type'),r.text[:90] if 'pdf' not in str(r.headers.get('content-type')) else 'PDF');open(k+'.dat','wb').write(r.content)\n  if k=='hydraUnpay' and r.ok: print('Locations',[(l['url_for_pdf'],l['url_for_landing_page']) for l in r.json().get('oa_locations',[])])\n except Exception as e:print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor(6) as e:list(e.map(get,links.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 1187,
+   "output_preview": "hydraUnpay 200 4548 application/json {\"best_oa_location\":{\"endpoint_id\":null,\"evidence\":\"deprecated\",\"host_type\":\"publisher\",\"i\nLocations [(None, 'https://doi.org/10.1016/j.compbiomed.2025.110695'), ('https://chemrxiv.org/engage/api-gateway/chemrxiv/assets/orp/resource/item/6821bb4b927d1c2e663a5e2d/original/in-silico-screening-of-a-designed-targeted-chemical-space-identifies-novel-alkyl-hydrazides-as-potent-hdac11-inhibitors.pdf', 'https://doi.org/10.26434/chemrxiv-2025-1zw6n'), (None, 'https://doi.org/10.25673/120501')]\nhydraOai 200 594 text/xml;charset=UTF-8 <?xml version=\"1.0\" encoding=\"UTF"
+  },
+  {
+   "step": 12,
+   "t_s": 100.4,
+   "tool": "bash",
+   "intent": "I’ll check the deposited article record for a full-text copy of the hydrazide assay results.",
+   "command": "python - <<'PY'\nfrom lxml import etree as E\nfor f in ['hydraOai.dat','hydraOAI2.dat']:\n a=E.parse(f);print(a.xpath('//*[local-name()=\"error\"]/text()|//*[local-name()=\"identifier\"]/text()|//*[local-name()=\"relation\"]/text()|//*[local-name()=\"format\"]/text()'))\nimport requests\nurl='https://opendata.uni-halle.de/oai/request'; j=requests.get(url,params={'verb':'ListMetadataFormats'},timeout=12);print(j.status_code);print(E.fromstring(j.content).xpath('//*[local-name()=\"metadataPrefix\"]/text()'))\nPY",
+   "returncode": 0,
+   "output_chars": 346,
+   "output_preview": "['Unknown metadata format']\n['oai:opendata.uni-halle.de:1981185920/122456', '1932413308', 'http://dx.doi.org/10.25673/120501', 'https://opendata.uni-halle.de//handle/1981185920/122456', 'application/pdf']\n200\n['didl', 'mods', 'ore', 'xMetaDissPlus', 'xoai', 'dim', 'uketd_dc', 'qdc', 'oai_dc', 'rdf', 'marc', 'epicur', 'xoai_discovery', 'etdms']\n"
+  },
+  {
+   "step": 13,
+   "t_s": 106.2,
+   "tool": "bash",
+   "intent": "I’ll read the repository’s file listing to locate the published assay table.",
+   "command": "python - <<'PY'\nimport requests,re\nfrom lxml import etree as E\nurl='https://opendata.uni-halle.de/oai/request';j=requests.get(url,params={'verb':'GetRecord','metadataPrefix':'didl','identifier':'oai:opendata.uni-halle.de:1981185920/122456'},timeout=15);print(j.status_code);print(j.text[-2800:]);open('didl.xml','wb').write(j.content)\nfor u in E.fromstring(j.content).xpath('//@ref'):\n if 'bitstream' in u:\n  r=requests.get(u,timeout=25); print(r.status_code,r.headers.get('content-type'),len(r.content));\n  if r.content[:4]==b'%PDF':open('hydra.pdf','wb').write(r.content)\nPY\nif test -f hydra.pdf; then pdftotext -layout hydra.pdf hydra.txt; grep -Ei '\\bKi\\b|inhibition constant|kinetic|nanomolar' hydra.txt |head -20; fi",
+   "returncode": 0,
+   "output_chars": 2839,
+   "output_preview": "200\nI/2.0/oai_dc.xsd\">\n               <dc:title>In silico screening of a designed focused chemical space identifies novel alkyl hydrazides as potent HDAC11 inhibitors</dc:title>\n               <dc:creator>Baselious, Fady</dc:creator>\n               <dc:creator>Hilscher, Sebastian</dc:creator>\n               <dc:creator>Handke, Lukas</dc:creator>\n               <dc:creator>Barinka, Cyril</dc:creator>\n               <dc:creator>Schutkowski, Mike</dc:creator>\n               <dc:creator>Sippl, Wolfgang</dc:creator>\n               <dc:description>The therapeutic potential of HDAC inhibitors contain"
+  }
+ ],
+ "n_steps": 13,
+ "final_answer": "**527.8 g/mol**",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

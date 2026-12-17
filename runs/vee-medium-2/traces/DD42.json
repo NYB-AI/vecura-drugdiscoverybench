@@ -1,0 +1,54 @@
+{
+ "task": "DD42",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c634",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll compare the two binding poses in the same coordinate frame and check the growth-vector atom against its deposited PDB name.",
+   "command": "for id in 5V9U 6P8Z; do curl -s https://files.rcsb.org/download/$id.pdb > $id.pdb; head -25 $id.pdb; grep '^HET ' $id.pdb |head -20; done",
+   "returncode": 0,
+   "output_chars": 5832,
+   "output_preview": "HEADER    HYDROLASE/HYDROLASE INHIBITOR           23-MAR-17   5V9U              \nTITLE     CRYSTAL STRUCTURE OF SMALL MOLECULE ARS-1620 COVALENTLY BOUND TO K-RAS\nTITLE    2 G12C                                                                 \nCOMPND    MOL_ID: 1;                                                            \nCOMPND   2 MOLECULE: GTPASE KRAS;                                               \nCOMPND   3 CHAIN: A, B;                                                         \nCOMPND   4 FRAGMENT: GTPASE DOMAIN;                                             \nCOMPND   5 SYNONYM: K-RAS 2,KI-RA"
+  },
+  {
+   "step": 2,
+   "t_s": 6.2,
+   "tool": "bash",
+   "intent": "I’ll identify the tetrahydroisoquinoline atoms so the comparison measures the pocket-filling ring rather than the rest of inhibitor A.",
+   "command": "grep '^HETATM.* O5S A' 6P8Z.pdb; grep '^HETATM.* 91S A' 5V9U.pdb; grep 'HETNAM.*O5S' 6P8Z.pdb",
+   "returncode": 0,
+   "output_chars": 5913,
+   "output_preview": "HETATM 2674  C01 O5S A 304      -1.714 -14.467  25.034  1.00 28.83           C  \nHETATM 2675  C02 O5S A 304      -0.367 -15.109  25.404  1.00 27.99           C  \nHETATM 2676  C03 O5S A 304       0.535 -14.167  26.234  1.00 27.91           C  \nHETATM 2677  O04 O5S A 304       1.224 -13.358  25.715  1.00 26.90           O  \nHETATM 2678  N05 O5S A 304       0.531 -14.282  27.688  1.00 28.03           N  \nHETATM 2679  C06 O5S A 304      -0.203 -15.154  28.654  1.00 28.65           C  \nHETATM 2680  C07 O5S A 304       0.428 -14.408  29.776  1.00 29.41           C  \nHETATM 2681  C08 O5S A 304       "
+  },
+  {
+   "step": 3,
+   "t_s": 17.8,
+   "tool": "bash",
+   "intent": "I’ll superpose the KRAS backbones and check which ARS-1620 atom is nearest the ring in each crystal copy.",
+   "command": "python - <<'PY'\nfrom Bio.PDB import PDBParser,Superimposer\nfrom scipy.spatial.distance import cdist\nimport numpy as np\np,q=[PDBParser(QUIET=True).get_structure(i,i+'.pdb')[0] for i in ['5V9U','6P8Z']];\nfor a in p:\n for b in q:\n  ids=[r.id for r in a if r.id[0]==' ' and r.id in b and 'CA' in r and 'CA' in b[r.id]];s=Superimposer();s.set_atoms([a[i]['CA'] for i in ids],[b[i]['CA'] for i in ids]);R,t=s.rotran;L=list(a['H_91S',204,' ']); Q=b['H_O5S',304,' '];v=np.array([Q[i].coord for i in 'N21 C22 C23 C24 C25 C28 C29 C30 C31 C32'.split()])@R+t;X=[l.coord for l in L];d=cdist(X,v);print(a.id,b.id,[(L[i].name,round(d.min(1)[i],2)) for i in np.argsort(d.min(1))[:5]],[(L[i].name,round(cdist(X,[v.mean(0)])[i,0],2)) for i in np.argsort(cdist(X,[v.mean(0)]).ravel())[:4]])\nPY",
+   "returncode": 0,
+   "output_chars": 974,
+   "output_preview": "A A [('F1', np.float64(2.12)), ('N1', np.float64(2.97)), ('C13', np.float64(3.26)), ('C12', np.float64(3.41)), ('C11', np.float64(3.9))] [('N1', np.float64(3.71)), ('C11', np.float64(4.17)), ('F1', np.float64(4.28)), ('C12', np.float64(4.68))]\nA B [('F1', np.float64(2.9)), ('N1', np.float64(3.2)), ('C12', np.float64(3.88)), ('C13', np.float64(3.92)), ('C11', np.float64(4.04))] [('N1', np.float64(4.07)), ('C11', np.float64(4.33)), ('F1', np.float64(4.93)), ('C12', np.float64(5.13))]\nB A [('F1', np.float64(2.13)), ('N1', np.float64(2.93)), ('C13', np.float64(3.27)), ('C12', np.float64(3.4)), ('C"
+  },
+  {
+   "step": 4,
+   "t_s": 32.6,
+   "tool": "bash",
+   "intent": "I’ll check the direction of the candidate bonds, since the nearest atom and the best-oriented substitution site need not be the same.",
+   "command": "python - <<'PY'\nfrom Bio.PDB import *\nimport numpy as np\np,q=[PDBParser(QUIET=True).get_structure(i,i+'.pdb')[0]['A'] for i in ['5V9U','6P8Z']];ids=[r.id for r in p if r.id[0]==' ' and r.id in q and 'CA' in r and 'CA' in q[r.id]];s=Superimposer();s.set_atoms([p[i]['CA'] for i in ids],[q[i]['CA'] for i in ids]);R,t=s.rotran;L=p['H_91S',204,' '];Q=q['H_O5S',304,' '];v=np.array([Q[i].coord for i in 'N21 C22 C23 C24 C25 C28 C29 C30 C31 C32'.split()])@R+t;print(v.round(1));\nfor n,ns in [('C13',['C12','C6']),('C11',['N1','N']),('N1',['C11','C12'])]:\n x=L[n].coord;y=x-np.mean([L[k].coord for k in ns],axis=0);z=v.mean(0)-x;print(n,np.rad2deg(np.arccos(np.dot(y,z)/np.linalg.norm(y)/np.linalg.norm(z))))\nPY",
+   "returncode": 0,
+   "output_chars": 277,
+   "output_preview": "[[-10.7   6.9  18.8]\n [-11.1   6.5  20.1]\n [-10.5   5.1  20.3]\n [-10.6   4.2  19.1]\n [-10.3   2.8  19.2]\n [-10.4   1.9  18.1]\n [-10.8   2.4  16.9]\n [-11.1   3.8  16.7]\n [-11.    4.7  17.8]\n [-11.2   6.2  17.7]]\nC13 55.23015667580001\nC11 67.65539572354575\nN1 39.822768356041216\n"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "F1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

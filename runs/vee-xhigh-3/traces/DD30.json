@@ -1,0 +1,394 @@
+{
+ "task": "DD30",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c60b",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look for the original mouse sciatic-nerve paper so the fatty-acid ranking comes from measured myelin composition.",
+   "command": "vecura lit.search --help; cat /vecura/docs/apis/kb-fulltext.md | head -65; vecura platform.info --topic routing",
+   "returncode": 0,
+   "output_chars": 1735,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n  lit.search(query, source='pubmed', size=10)\n\nSearch papers. source='pubmed' (default, NCBI's index) or 'europepmc'.\n\n    KEYWORDS, not a sentence: every term is ANDed, so 'DeVos tau antisense oligonucleotide PS19 mice'\n    matches nothing while 'tau antisense oligonucleotide' returns the same paper. Drop author names and\n    model strains from the query and filter the results instead. A zero-hit reply carries a `no_hits`\n    hint saying so — read it rather than concluding the work is not indexed.\n\n    Europe PMC is not licensed in this product and returns a licence error, so it is not the de"
+  },
+  {
+   "step": 2,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which dated expression, interaction and disease-association resources can support the later comparisons.",
+   "command": "ls /vecura/docs/apis | grep -Ei 'target|gtex|string|protein-atlas'; cat /srv/shared/MANIFEST.tsv | head -90; date -u; ls",
+   "returncode": 0,
+   "output_chars": 142,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 10.4,
+   "tool": "bash",
+   "intent": "I’ll search the pre-2012 literature for studies that measured fatty acids in sciatic-nerve myelin rather than whole nerve.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nimport concurrent.futures as cf,json\nqs=['\"sciatic nerve\" myelin \"fatty acid\" mice AND (1900:2011[dp])','\"myelin membranes\" \"fatty acids\" sciatic AND (1900:2011[dp])','sciatic nerve myelin lipid composition mice (1900:2011[dp])']\ndef f(x):\n i,q=x; r=lit.search(q,size=60);open(f'search{i}.json','w').write(json.dumps(r));print(str(r)[:450] if i==0 else '')\nwith cf.ThreadPoolExecutor(3) as e:list(e.map(f,enumerate(qs)))\nPY\npython - <<'PY'\nimport json,glob\nfor f in glob.glob('search*.json'):\n a=json.load(open(f)); print(f, a.keys() if isinstance(a,dict) else 'list');row=a if isinstance(a,list) else next((v for v in a.values() if isinstance(v,list)),[]);print('\\n'.join(str((v.get('pmid'),v.get('title'))) for v in row if isinstance(v,dict)))\nPY",
+   "returncode": 0,
+   "output_chars": 2671,
+   "output_preview": "\n\n{'query': '\"sciatic nerve\" myelin \"fatty acid\" mice AND (1900:2011[dp])', 'papers': [{'pmid': '12084938', 'title': 'Deciphering peripheral nerve myelination by using Schwann cell expression profiling.', 'authors': ['Nagarajan R', 'Le N', 'Mahoney H', 'Araki T', 'Milbrandt J'], 'journal': 'Proceedings of the National Academy of Sciences of the United States of America', 'year': '2002', 'doi': '10.1073/pnas.132080999', 'url': 'https://doi.org/10.10\nsearch1.json dict_keys(['query', 'papers', 'source', 'cite_with', 'retrieved_at', 'retrieved_at_means'])\n('1692582', 'Evidence that secondary rat S"
+  },
+  {
+   "step": 4,
+   "t_s": 10.4,
+   "tool": "bash",
+   "intent": "I’ll check the score definitions and release conventions so the database filters match the question exactly.",
+   "command": "cat /vecura/docs/apis/kb-{stringdb,gtex,opentargets}.md | head -230; vecura platform.status | head -50",
+   "returncode": 0,
+   "output_chars": 5504,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 24.6,
+   "tool": "bash",
+   "intent": "I’ll look for myelin-composition tables in studies of desaturation and lipid synthesis in Schwann cells.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nimport concurrent.futures as cf\nqs=['myelin membranes sciatic desaturation (1900:2011[dp])','myelin SREBP SCAP (1900:2011[dp])','myelin sciatic nerve oleic acid (1900:2011[dp])','sciatic nerve myelin monounsaturated (1900:2011[dp])'];\ndef f(q):\n r=lit.search(q,size=30); print(q,[(v['pmid'],v['title'],v.get('doi')) for v in r.get('papers',[])])\nwith cf.ThreadPoolExecutor(4) as e:list(e.map(f,qs))\nPY",
+   "returncode": 0,
+   "output_chars": 1951,
+   "output_preview": "myelin membranes sciatic desaturation (1900:2011[dp]) []\nmyelin sciatic nerve oleic acid (1900:2011[dp]) [('12505622', 'Dietary oleic acid not used during brain development and in adult in rat, in contrast with sciatic nerve.', '10.1016/s0304-3940(02)01272-7'), ('6190098', 'Myelination of regenerating sciatic nerve of the rat: lipid components and synthesis of myelin lipids.', '10.1007/BF00963914'), ('9082035', 'Endogenous synthesis cannot compensate for absence of dietary oleic acid in rats.', '10.1093/jn/127.3.488'), ('8323550', 'Proteolipid protein from the peripheral nervous system also co"
+  },
+  {
+   "step": 6,
+   "t_s": 24.6,
+   "tool": "bash",
+   "intent": "I’ll look for full-text mentions of molar percentages in isolated sciatic-nerve myelin to locate the primary table.",
+   "command": "python - <<'PY'\nfrom vecura import web\nfor q in ['\"myelin\" \"sciatic\" \"fatty acids\" \"mol%\" myelin membranes mice stearic sciatic nerve fatty acid composition Schwann 2011 before:2012-01-01','myelin membranes \"fatty acids\" isolated sciatic nerve fatty acid composition desaturation 18:0 18:1 Verheijen myelin SCAP mol%']:\n r=web.search(q);print(str(r)[:12500])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "{'query': '\"myelin\" \"sciatic\" \"fatty acids\" \"mol%\" myelin membranes mice stearic sciatic nerve fatty acid composition Schwann 2011 before:2012-01-01', 'provider': 'perplexity', 'results': [{'n': 1, 'title': 'SCAP is required for timely and proper myelin membrane synthesis', 'url': 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2795508/', 'snippet': '# SCAP is required for timely and proper myelin membrane synthesis Mark H G Verheijen ... The rapid saltatory conduction of neuronal action potentials is crucially dependent on the insulating myelin membrane, an organelle synthesized by Schwann cell"
+  },
+  {
+   "step": 7,
+   "t_s": 34.2,
+   "tool": "bash",
+   "intent": "I found “Lipid metabolism in myelinating glial cells”; I’ll check Figure 2 directly for the myelin series and its units.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nr=lit.search('\"Lipid metabolism in myelinating glial cells\"'); print(r)\nPY\ncurl -Ls --max-time 35 https://pure.mpg.de/rest/items/item_2187269_2/component/file_2187268/content -o myelin.pdf; file myelin.pdf; pdftotext -layout myelin.pdf myelin.txt; grep -inE 'fatty acid composition of myelin compared|amount of fatty acid in mole|bar representing' myelin.txt; pdfinfo myelin.pdf | head -23",
+   "returncode": 0,
+   "output_chars": 6133,
+   "output_preview": "{'query': '\"Lipid metabolism in myelinating glial cells\"', 'papers': [{'pmid': '31902528', 'title': 'TREM2 Regulates Microglial Cholesterol Metabolism upon Chronic Phagocytic Challenge.', 'authors': ['Nugent AA', 'Lin K', 'van Lengerich B', 'Lianoglou S', 'Przybyla L', 'Davis SS', 'Llapashtica C', 'Wang J', 'Kim DJ', 'Xia D', 'Lucas A', 'Baskaran S', 'Haddick PCG', 'Lenser M', 'Earr TK', 'Shi J', 'Dugas JC', 'Andreone BJ', 'Logan T', 'Solanoy HO', 'Chen H', 'Srivastava A', 'Poda SB', 'Sanchez PE', 'Watts RJ', 'Sandmann T', 'Astarita G', 'Lewcock JW', 'Monroe KM', 'Di Paolo G'], 'journal': 'Neu"
+  },
+  {
+   "step": 8,
+   "t_s": 42.1,
+   "tool": "bash",
+   "intent": "The paper is “Lipid metabolism in myelinating glial cells: lessons from human inherited disorders and mouse models.” I’ll verify which fatty acids its mouse-myelin bars represent.",
+   "command": "sed -n '1474,1504p' myelin.txt; tail -230 myelin.txt | head -168; python - <<'PY'\nimport fitz\nD=fitz.open('myelin.pdf');\nfor i in range(34,len(D)):\n p=D[i];print(i+1,p.get_text()[:130],len(p.get_drawings()),len(p.get_images()))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "asterisk (*). [Scale bar, 0.5 μm]. Sciatic nerve isolation and electron microscopy were\ndone as described in (110).\n\n\n\n\n                                                                                           Downloaded from www.jlr.org at Niedersaechsische Staats-&, on November 17, 2010\nFigure 2\nFatty acid composition of myelin compared to other membranes. Depicted is the\namount of fatty acid in mole percentage of total amount of fatty acids. Bold numbered\nand gray numbered lipids depict, respectively, strongly higher or lower levels of these\nfatty acids in myelin compared to hepatocytes or"
+  },
+  {
+   "step": 9,
+   "t_s": 47.9,
+   "tool": "bash",
+   "intent": "I’ll read the vector bars against the labeled axis to distinguish myelin from the hepatocyte and erythrocyte controls.",
+   "command": "python - <<'PY'\nimport pymupdf as pm\np=pm.open('myelin.pdf')[35]; print(p.rect,p.rotation);print(p.get_text('words')[:60]);\nfor i,d in enumerate(p.get_drawings()):\n if i<32 or i>155:print(i,d['type'],d.get('fill'),d['rect'],d['items'][:1])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "Rect(0.0, 0.0, 720.2999877929688, 540.2999877929688) 90\n[(24.651901245117188, 61.94670104980469, 42.53022003173828, 107.25048828125, 'Figure', 0, 0, 0), (24.651901245117188, 48.61674499511719, 42.53022003173828, 57.52386474609375, '2', 0, 0, 1), (377.5291748046875, 621.9732055664062, 389.24505615234375, 627.810546875, '0', 1, 0, 0), (343.74627685546875, 621.9732055664062, 355.462158203125, 627.810546875, '5', 2, 0, 0), (310.0263671875, 621.9700317382812, 321.74224853515625, 633.8052978515625, '10', 3, 0, 0), (276.24346923828125, 621.9700317382812, 287.9593505859375, 633.8052978515625, '15', 4,"
+  },
+  {
+   "step": 10,
+   "t_s": 54.8,
+   "tool": "bash",
+   "intent": "I’ll calculate the approximate mol percentages from the graph and confirm the lead saturated species before tracing the reaction.",
+   "command": "python - <<'PY'\nimport pymupdf as pm\np=pm.open('myelin.pdf')[35];D=p.get_drawings();\nfor i,d in enumerate(D[:38]): print(i,d['type'],d.get('fill'),[round(x,1) for x in d['rect']]);\nfor i in range(127,149):print(i,D[i]['rect'])\nPY\ngrep -inE '18:1|oleic|stearic|desaturase' myelin.txt | head -30; vecura help | grep -i gtex",
+   "returncode": 0,
+   "output_chars": 4050,
+   "output_preview": "[platform tool help omitted]"
+  },
+  {
+   "step": 11,
+   "t_s": 79.2,
+   "tool": "bash",
+   "intent": "I’ll verify the desaturase reaction and the names of both human enzymes against the biochemical literature and protein records.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nimport requests\nfor r in lit.search('human stearoyl-CoA desaturase second isoform brain (1900:2011[dp])',size=10).get('papers',[]): print(r['title'],r['pmid'],r['doi'])\nu='https://rest.uniprot.org/uniprotkb/search';r=requests.get(u,params={'query':'(gene_exact:SCD OR gene_exact:SCD5) AND organism_id:9606 AND reviewed:true','format':'tsv','fields':'accession,id,gene_names,protein_name,cc_function,cc_catalytic_activity,xref_ensembl'},timeout=30);print(r.status_code,r.text[:5900]);open('enzymes.tsv','w').write(r.text)\nPY\npython - <<'PY'\nimport pymupdf as pm\np=pm.open('myelin.pdf')[35];D=p.get_drawings();w=p.get_text('words')[10:38];print('Fatty acid: % from plot');\nres={}\nfor d in D[1:137]:\n if d['fill']==(0,0,0):\n  r=d['rect'];v=min(w,key=lambda z:abs((z[1]+z[3])/2-(r.y0+r.y1)/2));res[v[4]]=round(r.width/(D[137]['rect'].width/35),2)\nprint(sorted(res.items(),key=lambda z:-z[1])[:12]);\nPY",
+   "returncode": 0,
+   "output_chars": 4268,
+   "output_preview": "Identification and characterization of a novel bovine stearoyl-CoA desaturase isoform with homology to human SCD5. 17468887 10.1007/s11745-007-3056-2\n200 Entry\tEntry Name\tGene Names\tProtein names\tFunction [CC]\tCatalytic activity\tEnsembl\nO00767\tSCD_HUMAN\tSCD FADS5 SCD1 SCDOS\tStearoyl-CoA desaturase (hSCD1) (EC 1.14.19.1) (Acyl-CoA desaturase) (Delta(9)-desaturase) (Delta-9 desaturase) (Fatty acid desaturase)\tFUNCTION: Stearoyl-CoA desaturase that utilizes O(2) and electrons from reduced cytochrome b5 to introduce the first double bond into saturated fatty acyl-CoA substrates (PubMed:15907797, P"
+  },
+  {
+   "step": 12,
+   "t_s": 79.2,
+   "tool": "bash",
+   "intent": "I’ll identify the GTEx release and get the versioned gene IDs needed for a like-for-like median TPM comparison.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf\nbase='https://gtexportal.org/api/v2/'\nurls={'api':base+'dataset/datasetInfo','genes':base+'reference/gene?geneId=SCD&geneId=SCD5&genomeBuild=GRCh38%2Fhg38','other':base+'reference/gene?geneId=SCD5','docs':'https://gtexportal.org/api/v2/openapi.json','dl':'https://storage.googleapis.com/storage/v1/b/adult-gtex/o?prefix=bulk-gex%2Fv10%2Frna-seq%2F&fields=items(name,size),nextPageToken'}\ndef f(kv):\n k,u=kv;r=requests.get(u,timeout=35);print(k,r.status_code,r.text[:1200]);open('gtex_'+k+'.txt','w').write(r.text)\nwith cf.ThreadPoolExecutor(6) as e:list(e.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 3793,
+   "output_preview": "api 404 {\"detail\":\"Not Found\"}\ndocs 200 {\"openapi\":\"3.1.0\",\"info\":{\"title\":\"GTEx Portal API\",\"version\":\"2.0.0\"},\"paths\":{\"/api/v2/\":{\"get\":{\"tags\":[\"GTEx Portal API Info\"],\"summary\":\"Get Service Info\",\"description\":\"General information about the GTEx service.\",\"operationId\":\"get_service_info_api_v2__get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ServiceInfo\"}}}}}}},\"/api/v2/admin/maintenanceMessage\":{\"get\":{\"tags\":[\"Admin Endpoints\"],\"summary\":\"Get Maintenance Message\",\"description\":\"Getting all the maintenance"
+  },
+  {
+   "step": 13,
+   "t_s": 79.2,
+   "tool": "bash",
+   "intent": "I’ll identify which STRING and Open Targets releases were public by 29 April 2026 so later updates don’t change the answer.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf\nfrom bs4 import BeautifulSoup\nurls={'ot':'https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/','string':'https://string-db.org/cgi/news','v12':'https://version-12-0.string-db.org/api/json/version','docs':'https://platform-docs.opentargets.org/release-notes','v125':'https://version-12-5.string-db.org/api/json/version'}\ndef f(kv):\n k,u=kv\n try:\n  r=requests.get(u,timeout=32);print(k,r.status_code,BeautifulSoup(r.text,'html.parser').get_text(' ',strip=True)[-5500:] if k=='ot' else BeautifulSoup(r.text,'html.parser').get_text(' ',strip=True)[:2600]);open(k+'_rel.txt','w').write(r.text)\n except Exception as e:print(k,str(e)[:220])\nwith cf.ThreadPoolExecutor(5) as e:list(e.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 3642,
+   "output_preview": "ot HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries exceeded with url: /pub/databases/opentargets/platform/ (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 502 Bad Gate\nstring 200 error ... STRING: functional protein association networks Version: 12.5 Login Register Search Download Help My Data Error ... This page has not yet been implemented <- Go Back Start Over © STRING Consortium 2026 SIB - Swiss Institute of Bioinformatics CPR - Novo Nordisk Foundation Center Protein Research EMBL - European Molecular Biology Laboratory Credits Fundin"
+  },
+  {
+   "step": 14,
+   "t_s": 100.3,
+   "tool": "bash",
+   "intent": "I’ll extract both genes from the dated GTEx median-expression matrix and count the five regional comparisons separately.",
+   "command": "cat > gtex.py <<'PY'\nimport requests, json, pandas as pd, io\nobj='bulk-gex/v10/rna-seq/GTEx_Analysis_v10_RNASeQCv2.4.2_gene_median_tpm.gct.gz';u='https://storage.googleapis.com/adult-gtex/'+obj\nr=requests.get(u,timeout=50);print('matrix',r.status_code, len(r.content), r.headers.get('last-modified'));m=pd.read_csv(io.BytesIO(r.content),compression='gzip',sep='\\t',skiprows=2);print(m.columns[:25]);f=m.loc[m.Description.isin(['SCD','SCD5'])].set_index('Description');five=[s for s in f.columns if any(k in s.lower() for k in ('caudate','putamen','cerebell','accumbens'))];fo=f[five].T;print(fo,fo.idxmax(axis=1).value_counts());fo.to_csv('five.csv');print(f.Name)\nPY\npython gtex.py\npython - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://pubmed.ncbi.nlm.nih.gov/15907797/'; p=BeautifulSoup(requests.get(u).content,'html.parser');print(p.title.get_text(),p.select_one('#abstract').get_text(' ',strip=True)[:2250]);\nPY",
+   "returncode": 1,
+   "output_chars": 1351,
+   "output_preview": "matrix 200 8846936 Tue, 06 Aug 2024 12:51:15 GMT\nIndex(['Name', 'Description', 'Adipose_Subcutaneous',\n       'Adipose_Visceral_Omentum', 'Adrenal_Gland', 'Artery_Aorta',\n       'Artery_Coronary', 'Artery_Tibial', 'Bladder', 'Brain_Amygdala',\n       'Brain_Anterior_cingulate_cortex_BA24', 'Brain_Caudate_basal_ganglia',\n       'Brain_Cerebellar_Hemisphere', 'Brain_Cerebellum', 'Brain_Cortex',\n       'Brain_Frontal_Cortex_BA9', 'Brain_Hippocampus', 'Brain_Hypothalamus',\n       'Brain_Nucleus_accumbens_basal_ganglia', 'Brain_Putamen_basal_ganglia',\n       'Brain_Spinal_cord_cervical_c-1', 'Brain_"
+  },
+  {
+   "step": 15,
+   "t_s": 100.3,
+   "tool": "bash",
+   "intent": "I’ll check the Open Targets release dates and locate the archived Alzheimer’s association-score files for the correct release.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport requests\ns=BeautifulSoup(open('docs_rel.txt').read(),'html.parser');text=s.get_text(' ',strip=True)\nfor x in ['26.06','26.03','26.04','26.02','25.12','25.09']:\n for j in [text.find(x),text.rfind(x)]:\n  if j!=-1:print(x,j,text[j:j+260]);\nprint('links',[(a.get_text(' ',strip=True),a['href']) for a in s.select('a[href]') if '26.0' in a.get_text()][:35]);\nfor host in ['https://storage.googleapis.com/storage/v1/b/open-targets-data-releases/o','https://storage.googleapis.com/storage/v1/b/open-targets-pre-data-releases/o']:\n r=requests.get(host,params={'delimiter':'/','fields':'prefixes','maxResults':1000},timeout=30);print(r.status_code,r.text[:2500])\nPY",
+   "returncode": 0,
+   "output_chars": 3734,
+   "output_preview": "26.06 6084 26.06) and trial sponsors and approval years (26.09). More updates will follow in 2027. Mechanisms of action for clinical candidates ( #4660 ). ChEMBL curation covers approved drugs well and clinical candidates poorly. 26.12 adds 2,434 electronically inferred \n26.06 63751 26.06 Release date Highlights Data updates New product features Pipeline updates Technical improvements More info and overall metrics 26.03 Release date Highlights Data updates New product features Data access Technical enhancements Overall data metrics 25.12 \n26.03 6048 26.03), LLM-based trial extraction (26.06) a"
+  },
+  {
+   "step": 16,
+   "t_s": 100.3,
+   "tool": "bash",
+   "intent": "I’ll verify the historical STRING version and how a single-protein search defines its default displayed neighborhood.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf\nfrom bs4 import BeautifulSoup\nurls={'updates':'https://string-db.org/cgi/access?footer_active_subpage=archive','ref':'https://string-db.org/cgi/versions','ref2':'https://string-db.org/cgi/access?footer_active_subpage=versions','api':'https://string-db.org/help/api/','news':'https://string-db.org/','downloads':'https://stringdb-downloads.org/download/'}\ndef f(kv):\n k,u=kv\n try:\n  r=requests.get(u,timeout=25);s=BeautifulSoup(r.text,'html.parser');txt=s.get_text(' ',strip=True);open('string_'+k+'.txt','w').write(txt);j=txt.lower().find('12.0'); print(k,r.status_code,txt[max(0,j-500):j+1500] if j>=0 else txt[:520]);\n except Exception as e:print(str(e)[:150])\nwith cf.ThreadPoolExecutor(6) as e:list(e.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 7066,
+   "output_preview": "news 200 STRING: functional protein association networks Version: 12.5 Login Register Search Download Help My Data Welcome to STRING Protein-Protein Interaction Networks Functional Enrichment Analysis Organisms 12535 Proteins 59.3 mio Interactions >20 bln Search Protein-protein interaction network Type: Functional Species: Homo sapiens Number of edges: 69,144 Number of nodes: 12,117 Score cut-off: 0.950 Protein by name Multiple proteins Proteins by sequences Proteins with Values/Ranks Protein families (\"COGs\") ... by family\nupdates 200 Access - STRING functional protein association networks Ve"
+  },
+  {
+   "step": 17,
+   "t_s": 132.2,
+   "tool": "bash",
+   "intent": "SCD5 wins three of the five GTEx comparisons. I’ll now filter every pair in its human STRING 12.0 neighborhood, not just pairs touching SCD5.",
+   "command": "cat > net.py <<'PY'\nimport requests,json,pandas as pd\nu='https://version-12-0.string-db.org/api/json/network';r=requests.get(u,params={'identifiers':'SCD5','species':9606,'network_type':'functional','required_score':400,'add_nodes':10,'caller_identity':'vecura'},timeout=55);print(r.status_code,r.text[:420]); r.raise_for_status(); e=pd.DataFrame(r.json());e.to_csv('edges.tsv',sep='\\t',index=False);print('all',e.shape,e.columns);print(e[['preferredName_A','preferredName_B','score','ascore']].to_string(index=False));\nsel=e[(e.score>=.99)&(e.ascore>0)];print('qualifying\\n',sel[['preferredName_A','preferredName_B','score','ascore']]);print('partners',sorted(set(sel.preferredName_A)|set(sel.preferredName_B))); print(e.loc[e.preferredName_A=='SCD5','stringId_A'].unique(),e.loc[e.preferredName_B=='SCD5','stringId_B'].unique());\nPY\npython net.py\npython - <<'PY'\ns=open('string_api.txt').read();\nfor a in ['ascore','coexpression','default is 10','default=10','default:10']:\n i=s.lower().find(a); print(s[i-160:i+240] if i>=0 else '')\nPY",
+   "returncode": 0,
+   "output_chars": 3701,
+   "output_preview": "200 [{\"stringId_A\": \"9606.ENSP00000215567\", \"stringId_B\": \"9606.ENSP00000316329\", \"preferredName_A\": \"TECR\", \"preferredName_B\": \"SCD5\", \"ncbiTaxonId\": \"9606\", \"score\": 0.917, \"nscore\": 0, \"fscore\": 0, \"pscore\": 0, \"ascore\": 0, \"escore\": 0, \"dscore\": 0.9, \"tscore\": 0.205}, {\"stringId_A\": \"9606.ENSP00000215567\", \"stringId_B\": \"9606.ENSP00000359380\", \"preferredName_A\": \"TECR\", \"preferredName_B\": \"SCD\", \"ncbiTaxonId\": \"9606\"\nall (40, 13) Index(['stringId_A', 'stringId_B', 'preferredName_A', 'preferredName_B',\n       'ncbiTaxonId', 'score', 'nscore', 'fscore', 'pscore', 'ascore',\n       'escore', '"
+  },
+  {
+   "step": 18,
+   "t_s": 132.2,
+   "tool": "bash",
+   "intent": "I’ll look for the March 2026 Open Targets archive and verify how that release labels CRISPR-screen scores.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport requests,concurrent.futures as cf\ns=BeautifulSoup(open('docs_rel.txt').read(),'html.parser').get_text(' ',strip=True);j=s.find('26.03 Release date');print(s[j:j+3600]);\nurls={'data':'https://platform-docs.opentargets.org/data-access/datasets','otdownload':'https://platform.opentargets.org/downloads','otebi':'https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output/','hf':'https://huggingface.co/api/datasets?author=open-targets&limit=25','archive':'https://platform-docs.opentargets.org/faqs','ebialt':'https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/','releaseblog':'https://blog.opentargets.org/open-targets-platform-26-03-has-been-released'}\ndef f(item):\n k,u=item\n try:\n  r=requests.get(u,timeout=25);s=BeautifulSoup(r.text,'html.parser');t=s.get_text(' ',strip=True); open('ot_'+k+'.txt','w').write(r.text);print(k,r.status_code,t[:400] if k!='data' else t[:4800]);print(k,'links',[(a.get_text(' ',strip=True)[:50],a['href']) for a in s.select('a[href]') if any(token in a['href'] for token in ['ftp','archive','26-03.platform','bigquery','download.opentargets','huggingface'])][:22])\n except Exception as e:print(k,str(e)[:280])\nwith cf.ThreadPoolExecutor(7) as e:list(e.map(f,urls.items()))\nPY\nvecura help data | head -60",
+   "returncode": 0,
+   "output_chars": 9790,
+   "output_preview": "[platform tool help omitted: data]\n26.03 Release date 23 March 2026 Highlights Data updates The latest GWAS Catalog data adds 710 new studies from 97 publications, resulting in over 5,000 new credible sets This update includes 780 credible sets from the biggest study for hypothyroidism ever ingested in the Platform: ( Rand SA et al. Nat Genet, 2025 ) New data from ClinVar and ClinPGx through the European Variation Archive, as well as updates from String DB and IntAct New product features Designed and implemented a new clinical mining pipeline , which expands the data sources for clinical information, integrating and annotating "
+  },
+  {
+   "step": 19,
+   "t_s": 132.2,
+   "tool": "bash",
+   "intent": "I’ll verify the published human SCD characterization papers and check for a stable, dated Alzheimer’s disease record.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nr=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pubmed','id':'15610069,15907797,19948958','retmode':'xml'},timeout=40);print(r.status_code)\nfor v in BeautifulSoup(r.content,'xml').find_all('PubmedArticle'):\n print(v.PMID.text,v.ArticleTitle.get_text(' ',strip=True),v.AbstractText.get_text(' ',strip=True)[:3000]);\nPY\ncat /vecura/docs/README.md | grep -Ei 'archive|opentarget'",
+   "returncode": 0,
+   "output_chars": 4554,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 20,
+   "t_s": 151.3,
+   "tool": "bash",
+   "intent": "I’ll locate the public release files for overall association scores and for the CRISPR evidence source, which are stored separately.",
+   "command": "python - <<'PY'\nimport requests,re\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('ot_data.txt').read(),'html.parser');print([(a.get_text(' ',strip=True),a['href']) for a in s.select('a[href]') if 'AWS' in a.get_text()][:7]);s=BeautifulSoup(open('docs_rel.txt').read(),'html.parser'); print([(a.get_text(' ',strip=True),a['href']) for a in s.select('a[href]') if 'aws' in a['href'].lower()][:15]);\nu='https://registry.opendata.aws/open-targets/'; r=requests.get(u); s=BeautifulSoup(r.content,'html.parser');print(r.status_code,s.get_text(' ',strip=True)[:6400]);\nPY\npython - <<'PY'\nimport requests\nu='https://rest.uniprot.org/uniprotkb/search';r=requests.get(u,params={'query':'(gene_exact:TECR OR gene_exact:HSD17B12 OR gene_exact:HACD2) AND organism_id:9606 AND reviewed:true','format':'json'},timeout=30);print(r.status_code)\nfor v in r.json()['results']:\n print(v['primaryAccession'],v['genes'][0]['geneName']['value'],[(x['id'], x.get('properties')) for x in v['uniProtKBCrossReferences'] if x['database']=='Ensembl'][:4]);\nPY",
+   "returncode": 0,
+   "output_chars": 7252,
+   "output_preview": "[('Platform datasets on AWS', '/data-access/platform-datasets-on-aws')]\n[('here', 'https://platform-docs.opentargets.org/data-access/platform-datasets-on-aws')]\n404 Registry of Open Data on AWS Registry of Open Data on AWS About This registry exists to help people discover and share datasets that are available via AWS resources. See recent additions and learn more about sharing data on AWS . Get started using data quickly by viewing all tutorials with associated SageMaker Studio Lab notebooks . See all usage examples for datasets listed in this registry . See datasets from EPA , Allen Institut"
+  },
+  {
+   "step": 21,
+   "t_s": 151.3,
+   "tool": "bash",
+   "intent": "I’ll check the archived service and data mirrors for a way to verify the exact April-cutoff values for all three candidates.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf\nfrom bs4 import BeautifulSoup\nurls=['https://26-03.platform.opentargets.org','https://api.26-03.platform.opentargets.org/api/v4/graphql','https://26-03.api.platform.opentargets.org/api/v4/graphql','https://platform-api-26-03.opentargets.org/api/v4/graphql','https://ftp.ebi.ac.uk:443','https://open-targets-public-data.s3.amazonaws.com','https://opentargets-data-releases.s3.amazonaws.com','https://open-targets-public.s3.eu-west-1.amazonaws.com','https://data-browser.opentargets.org','https://www.ebi.ac.uk/biomodels/']\ndef f(u):\n try:\n  r=requests.get(u,timeout=12,stream=True);print(r.status_code,u,next(r.iter_content(190),b'')[:190]);r.close()\n except Exception as e:print(u,str(e)[:90])\nwith cf.ThreadPoolExecutor(10) as e:list(e.map(f,urls))\nPY\npython - <<'PY'\nfrom vecura import data\ns=str(data.catalog()); print(s[:700]);print([s[max(0,i-30):i+200] for i in [s.lower().find('opentargets'),s.lower().find('open_targets')] if i>=0])\nPY",
+   "returncode": 0,
+   "output_chars": 2627,
+   "output_preview": "https://26-03.platform.opentargets.org HTTPSConnectionPool(host='26-03.platform.opentargets.org', port=443): Max retries exceeded\nhttps://26-03.api.platform.opentargets.org/api/v4/graphql HTTPSConnectionPool(host='26-03.api.platform.opentargets.org', port=443): Max retries exce\nhttps://api.26-03.platform.opentargets.org/api/v4/graphql HTTPSConnectionPool(host='api.26-03.platform.opentargets.org', port=443): Max retries exce\nhttps://data-browser.opentargets.org HTTPSConnectionPool(host='data-browser.opentargets.org', port=443): Max retries exceeded w\nhttps://platform-api-26-03.opentargets.org/a"
+  },
+  {
+   "step": 22,
+   "t_s": 165.6,
+   "tool": "bash",
+   "intent": "I’ll inspect the 26.03 archive layout to pick the association tables that correspond to the disease page.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures as cf\nfrom bs4 import BeautifulSoup\nurls={'awsdoc':'https://platform-docs.opentargets.org/data-access/platform-datasets-on-aws.md','efile':'https://ftp.ebi.ac.uk:443/pub/databases/opentargets/platform/26.03/output/','e2':'https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.03/output','awsregistry':'https://registry.opendata.aws/opentargets/','clinical':'https://platform-docs.opentargets.org/evidence','aso':'https://platform-docs.opentargets.org/associations.md'}\ndef f(kv):\n k,u=kv\n try:\n  r=requests.get(u,timeout=20);t=BeautifulSoup(r.content,'html.parser').get_text(' ',strip=True);print(k,r.status_code,t[:4500] if k in ['awsdoc','efile','e2','awsregistry'] else t[:420]);open('ot_'+k+'.txt','w').write(r.text)\n except Exception as e:print(k,str(e)[:260])\nwith cf.ThreadPoolExecutor(6) as e:list(e.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 4836,
+   "output_preview": "efile HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries exceeded with url: /pub/databases/opentargets/platform/26.03/output/ (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 502 Bad Gateway')))\ne2 HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries exceeded with url: /pub/databases/opentargets/platform/26.03/output (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 502 Bad Gateway')))\nawsregistry 200 Open Targets - Registry of Open Data on AWS Registry of Open Data on AWS Open Targets bioinfor"
+  },
+  {
+   "step": 23,
+   "t_s": 165.6,
+   "tool": "bash",
+   "intent": "I’ll confirm the Alzheimer’s disease identifier and the distinction between CRISPR Screens and other perturbation sources.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf\nfrom bs4 import BeautifulSoup\nurls={'disease':'https://api.platform.opentargets.org/api/v4/graphql','docs':'https://platform-docs.opentargets.org/llms.txt','aws':'https://raw.githubusercontent.com/awslabs/open-data-registry/main/datasets/opentargets.yaml'}\ndef f(kv):\n k,u=kv\n try:\n  if k=='disease':r=requests.post(u,json={'query':'{ search(queryString:\"Alzheimer disease\",entityNames:[\"disease\"],page:{index:0,size:5}){hits{id name}} }'},timeout=25)\n  else:r=requests.get(u,timeout=25)\n  print(k,r.status_code, r.text[:700] if k!='docs' else '\\n'.join(l for l in r.text.splitlines() if 'crispr' in l.lower() or 'disease associations' in l)[:3000]);open('id_'+k+'.txt','w').write(r.text)\n except Exception as e:print(k,str(e)[:150])\nwith cf.ThreadPoolExecutor(3) as e:list(e.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 1150,
+   "output_preview": "docs 200 - [Target–disease associations](https://platform-docs.opentargets.org/associations.md)\ndisease 200 {\"data\":{\"search\":{\"hits\":[{\"id\":\"MONDO_0004975\",\"name\":\"Alzheimer disease\"},{\"id\":\"MONDO_0100087\",\"name\":\"familial Alzheimer disease\"},{\"id\":\"MONDO_0015140\",\"name\":\"early-onset autosomal dominant Alzheimer disease\"},{\"id\":\"EFO_1001870\",\"name\":\"late-onset Alzheimers disease\"},{\"id\":\"MONDO_0011913\",\"name\":\"Alzheimer disease 3\"}]}}}\naws 200 Name: Open Targets\nDescription: The Open Targets Platform is a comprehensive data integration tool that supports systematic identification and prioriti"
+  },
+  {
+   "step": 24,
+   "t_s": 175.0,
+   "tool": "bash",
+   "intent": "I’ll check how the March archive partitions its records so I can read the Alzheimer’s rows without downloading unrelated data.",
+   "command": "cat > otfiles.py <<'PY'\nimport requests,concurrent.futures as cf,xml.etree.ElementTree as ET\nbase='https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/'\ndef listing(pre,delim=True):\n p={'prefix':pre,'list-type':'2','max-keys':1000}\n if delim:p['delimiter']='/'\n r=requests.get(base,params=p,timeout=40);r.raise_for_status();t=ET.fromstring(r.content);ns={'a':'http://s3.amazonaws.com/doc/2006-03-01/'};return [v.text for v in t.findall('a:CommonPrefixes/a:Prefix',ns)],[(v.find('a:Key',ns).text,int(v.find('a:Size',ns).text)) for v in t.findall('a:Contents',ns)]\nif __name__=='__main__':\n for pre in ['platform/','platform/26.03/','platform/26.03/output/']:\n  p,o=listing(pre);print(pre,p[:130],o[:8])\nPY\npython otfiles.py; grep -nEi 'indirect|direct|propagat' ot_aso.txt | head -10",
+   "returncode": 0,
+   "output_chars": 5183,
+   "output_preview": "platform/ ['platform/25.12/', 'platform/26.03/', 'platform/26.06/', 'platform/26.09/', 'platform/26.12/'] []\nplatform/26.03/ ['platform/26.03/output/'] [('platform/26.03/croissant.json', 632248), ('platform/26.03/manifest.json', 13987957), ('platform/26.03/release_data_integrity', 3691834), ('platform/26.03/release_data_integrity.sha1', 65)]\nplatform/26.03/output/ ['platform/26.03/output/association_by_datasource_direct/', 'platform/26.03/output/association_by_datasource_indirect/', 'platform/26.03/output/association_by_datatype_direct/', 'platform/26.03/output/association_by_datatype_indirect"
+  },
+  {
+   "step": 25,
+   "t_s": 183.9,
+   "tool": "bash",
+   "intent": "I’ll check the archived association files for both direct and disease-page scores, and confirm the CRISPR Screens source ID.",
+   "command": "python - <<'PY'\nfrom otfiles import *\nimport json\nkeys=['association_overall_direct','association_overall_indirect','association_by_datasource_direct','association_by_datasource_indirect','evidence_crispr_screen','disease']\ndef f(k):\n p,objs=listing('platform/26.03/output/'+k+'/');print(k,len(p),len(objs),'sizeMB',sum(z[1] for z in objs)/1e6,'prefixes',p[:6],'objs',objs[:2]);return k,[p,objs]\nwith cf.ThreadPoolExecutor(6) as e:json.dump(dict(e.map(f,keys)),open('otfilelist.json','w'))\nPY\npython - <<'PY'\nimport importlib.util\nfor k in ['s3fs','duckdb','boto3','fsspec','pyarrow']:print(k,importlib.util.find_spec(k) is not None)\nPY",
+   "returncode": 0,
+   "output_chars": 1533,
+   "output_preview": "evidence_crispr_screen 0 5 sizeMB 1.563599 prefixes [] objs [('platform/26.03/output/evidence_crispr_screen/_SUCCESS', 0), ('platform/26.03/output/evidence_crispr_screen/part-00000-[id]-c000.snappy.parquet', 344399)]\ndisease 0 1 sizeMB 7.312633 prefixes [] objs [('platform/26.03/output/disease/disease.parquet', 7312633)]\nassociation_overall_direct 0 44 sizeMB 633.763096 prefixes [] objs [('platform/26.03/output/association_overall_direct/_SUCCESS', 0), ('platform/26.03/output/association_overall_direct/part-00000-[id]-c000.snappy."
+  },
+  {
+   "step": 26,
+   "t_s": 198.2,
+   "tool": "bash",
+   "intent": "I’ll verify the archived disease term and inspect how the scores are stored before selecting the three target rows.",
+   "command": "cat > otinspect.py <<'PY'\nfrom otfiles import *\nimport io,json,pyarrow.parquet as pq,pyarrow.compute as pc\nD=json.load(open('otfilelist.json'))\ndef obj(k,i=0):return [(a,b) for a,b in D[k][1] if b][i]\ndef load(k):\n a,b=obj(k);r=requests.get(base+a,timeout=40);print(k,r.status_code,len(r.content));r.raise_for_status();return pq.ParquetFile(io.BytesIO(r.content))\nif __name__=='__main__':\n for k in ['association_overall_direct','association_by_datasource_indirect','evidence_crispr_screen','disease']:\n  p=load(k);print(p.schema.names if k!='disease' else p.schema_arrow.names[:14]);print('rowgroups',p.num_row_groups)\n  if k=='disease':\n   t=p.read(columns=['id','name']);print(t.filter(pc.is_in(t['name'],value_set=__import__('pyarrow').array(['Alzheimer disease','Alzheimer\\'s disease']))).to_pylist());continue\n  for j in [0]:\n   rg=p.metadata.row_group(j);print([(rg.column(i).path_in_schema,rg.column(i).total_compressed_size,(str(rg.column(i).statistics.min)[:50],str(rg.column(i).statistics.max)[:50]) if rg.column(i).statistics else '') for i in range(min(rg.num_columns,15))]); cols=[c for c in ('targetId','diseaseId','score','datasourceId') if c in p.schema_arrow.names]; t=p.read(columns=cols);print(t.slice(0,6).to_pylist());\nPY\npython otinspect.py",
+   "returncode": 0,
+   "output_chars": 5067,
+   "output_preview": "association_overall_direct 200 14594688\n['diseaseId', 'targetId', 'aggregationType', 'aggregationValue', 'associationScore', 'evidenceCount', 'year', 'associationScore', 'novelty', 'yearlyEvidenceCount', 'currentNovelty']\nrowgroups 1\n[('diseaseId', 119431, ('DOID_0050890', 'Orphanet_99947')), ('targetId', 304357, ('ENSG00000000005', 'ENSG00000310576')), ('aggregationType', 216, ('overall', 'overall')), ('aggregationValue', 213, ('None', 'None')), ('associationScore', 561037, ('0.0009763383175744047', '0.8834755702642074')), ('evidenceCount', 82071, ('1', '56586')), ('timeseries.list.element.ye"
+  },
+  {
+   "step": 27,
+   "t_s": 233.1,
+   "tool": "bash",
+   "intent": "I’ll check which of the candidate genes have Alzheimer’s CRISPR-screen records, keeping individual experiment scores separate from the source-level scores requested.",
+   "command": "cat > otcandidate.py <<'PY'\nfrom otinspect import *\nimport pandas as pd,pyarrow as pa\nG={'ENSG00000149084':'HSD17B12','ENSG00000206527':'HACD2','ENSG00000099797':'TECR'};AD='MONDO_0004975'\ndef clean(k):\n a,b=obj('evidence_crispr_screen',k);r=requests.get(base+a,timeout=30);r.raise_for_status();t=pq.read_table(io.BytesIO(r.content),columns=['targetId','diseaseId','targetFromSourceId','diseaseFromSource','studyId','score','literature','contrast','cellType']);return t.filter(pc.and_(pc.is_in(t['targetId'],value_set=pa.array(list(G))),pc.equal(t['diseaseId'],AD))).to_pylist()\nif __name__=='__main__':\n with cf.ThreadPoolExecutor(4) as ex:\n  rows=sum(ex.map(clean,range(4)),[]);print(pd.DataFrame(rows).to_string(index=False));\n for k in ['association_overall_direct','association_by_datasource_indirect']:\n  a,b=obj(k);r=requests.get(base+a,timeout=25);p=pq.ParquetFile(io.BytesIO(r.content));t=p.read(columns=['diseaseId','targetId','aggregationValue','associationScore']);df=t.to_pandas();print(k,df.nunique(),df[df.diseaseId==AD].shape,df.iloc[:8],df[df.targetId.isin(G)].shape);print(df[df.targetId.isin(G)&(df.diseaseId==AD)].to_string(index=False)); print(p.metadata.metadata.keys());print('total rows',len(df));df.to_pickle('sample_'+k+'.pkl');\nPY\npython otcandidate.py\npython - <<'PY'\nimport pyarrow.fs as fs,inspect\nprint(fs.S3FileSystem.__doc__[:3800]);print('installed?',[])\nPY",
+   "returncode": 0,
+   "output_chars": 6458,
+   "output_preview": "       targetId     diseaseId targetFromSourceId                                                diseaseFromSource                      studyId  score  literature                                        contrast  cellType\nENSG00000149084 MONDO_0004975           HSD17B12 neurodegenerative disease, lysosomal storage disease, AD, PD, MS iAstrocyte-LAMP1-ITC-CRISPRi    1.0 [ppr393667] Lysosome exocytosis (cell-surface LAMP1 levels) Astrocyte\nENSG00000149084 MONDO_0004975           HSD17B12 neurodegenerative disease, lysosomal storage disease, AD, PD, MS iAstrocyte-LAMP1-Veh-CRISPRi    1.0 [ppr393667"
+  },
+  {
+   "step": 28,
+   "t_s": 283.1,
+   "tool": "bash",
+   "intent": "I’ll test selective reading of the March snapshot so the overall and source scores can be verified directly from the archive.",
+   "command": "cat > otdirect.py <<'PY'\nfrom otcandidate import *\nimport numpy as np,threading,time\nlocal=threading.local()\ndef span(a,b,lo,hi):\n if not hasattr(local,'s'):local.s=requests.Session()\n r=local.s.get(base+a,headers={'Range':f'bytes={lo}-{hi}'},params={'x-id':'GetObject','partCheck':f'{lo}-{hi}'},timeout=40);r.raise_for_status()\n if r.status_code==200 and len(r.content)==b: return r.content[lo:hi+1]\n assert len(r.content)==hi-lo+1,(r.status_code,r.headers.get('content-range'),len(r.content),lo,hi);return r.content\nclass Parts(io.RawIOBase):\n def __init__(self,a,b): self.a,self.b,self.pos=a,b,0;self.segs=[]\n def load(self,lo,hi): self.segs.append((lo,hi,span(self.a,self.b,lo,hi)))\n def seekable(self):return True\n def readable(self):return True\n def tell(self):return self.pos\n def seek(self,off,whence=0):self.pos=[off,self.pos+off,self.b+off][whence];return self.pos\n def read(self,n=-1):\n  lo=self.pos;hi=min((self.b if n<0 else lo+n),self.b)-1; self.pos=hi+1\n  if lo>hi:return b''\n  for l,h,v in self.segs:\n   if l<=lo and hi<=h:return v[lo-l:hi-l+1]\n  self.load(lo,hi);return self.segs[-1][2]\n\ndef select(item):\n k,i,a,b=item;p=Parts(a,b);t=pq.ParquetFile(p);cols=['diseaseId','targetId'];meta=t.metadata.row_group(0);col=meta.column(1);end=col.dictionary_page_offset or col.data_page_offset;p.load(0,end+col.total_compressed_size-1);ids=t.read(columns=cols);mask=pc.and_(pc.is_in(ids['targetId'],value_set=pa.array(list(G))),pc.equal(ids['diseaseId'],AD));hits=pc.indices_nonzero(mask)\n if len(hits)==0: return []\n col=meta.column(5);end=(col.dictionary_page_offset or col.data_page_offset)+col.total_compressed_size-1;start=p.segs[-1][1]+1\n if end>=start:p.load(start,end)\n sco=t.read(columns=['diseaseId','targetId','aggregationValue','associationScore','evidenceCount']).take(hits);return [dict(x,gene=G[x['targetId']],dataset=k,part=i) for x in sco.to_pylist()]\nif __name__=='__main__':\n import sys\n jobs=[(k,i,a,b) for k in sys.argv[1:] for i,(a,b) in enumerate([(a,b) for a,b in D[k][1] if b])];\n if len(jobs)>0:\n  name='otresult_'+sys.argv[1]+'.jsonl';sn=time.monotonic();out=[]\n  with cf.ThreadPoolExecutor(14) as ex,open(name,'w',buffering=1) as fo:\n   futures={ex.submit(select,j):j for j in jobs};err=[]\n   for f in cf.as_completed(futures):\n    try:x=f.result();out+=x;[fo.write(json.dumps(v)+'\\n') for v in x];\n    except Exception as e:err.append((futures[f],str(e)))\n  print('nfiles',len(jobs),'errs',len(err),err[:3], 'elapsed',time.monotonic()-sn);print(pd.DataFrame(out).to_string(index=False));\n  json.dump(err,open(name+'.errors','w'))\nPY\npython - <<'PY'\nfrom otdirect import *\nk='association_overall_direct';a,b=obj(k);s=span(a,b,0,199);print(len(s),s[:4]);print(select((k,0,a,b)))\nPY",
+   "returncode": 0,
+   "output_chars": 15,
+   "output_preview": "200 b'PAR1'\n[]\n"
+  },
+  {
+   "step": 29,
+   "t_s": 283.1,
+   "tool": "bash",
+   "intent": "I’ll cross-check the displayed STRING network and its legend against the interaction export to confirm how the filters apply.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://version-12-0.string-db.org/network/9606.ENSP00000316329';r=requests.get(u,timeout=40);s=BeautifulSoup(r.content,'html.parser');t=s.get_text(' ',strip=True);open('netpage.txt','w').write(r.text);print(r.status_code,r.url,len(t));\nfor key in ['Network Stats','network nodes','TECR','HSD17B12','First shell','10 interactors','number of nodes','version:']:\n j=t.lower().find(key.lower()); print(key, t[max(0,j-22):j+260] if j>=0 else '-')\nPY\ncat five.csv",
+   "returncode": 0,
+   "output_chars": 407,
+   "output_preview": "403 https://version-12-0.string-db.org/network/9606.ENSP00000316329 58\nNetwork Stats -\nnetwork nodes -\nTECR -\nHSD17B12 -\nFirst shell -\n10 interactors -\nnumber of nodes -\nversion: -\n,SCD5,SCD\nBrain_Caudate_basal_ganglia,177.284,165.213\nBrain_Cerebellar_Hemisphere,161.27,117.445\nBrain_Cerebellum,157.213,169.921\nBrain_Nucleus_accumbens_basal_ganglia,185.341,158.67\nBrain_Putamen_basal_ganglia,162.54,215.688\n"
+  },
+  {
+   "step": 30,
+   "t_s": 298.5,
+   "tool": "bash",
+   "intent": "I’ll extract the overall Alzheimer’s association scores for TECR, HSD17B12 and HACD2 under both Open Targets views.",
+   "command": "python otdirect.py association_overall_direct association_overall_indirect",
+   "returncode": 0,
+   "output_chars": 916,
+   "output_preview": "nfiles 186 errs 0 [] elapsed 15.795113842003047\n    diseaseId        targetId aggregationValue  associationScore  evidenceCount     gene                      dataset  part\nMONDO_0004975 ENSG00000206527             None          0.001850              2    HACD2   association_overall_direct    17\nMONDO_0004975 ENSG00000149084             None          0.468557             15 HSD17B12   association_overall_direct    18\nMONDO_0004975 ENSG00000099797             None          0.007586              2     TECR   association_overall_direct    21\nMONDO_0004975 ENSG00000149084             None          "
+  },
+  {
+   "step": 31,
+   "t_s": 298.5,
+   "tool": "bash",
+   "intent": "I’ll retrieve the source-level scores for the same three proteins so a raw screen hit isn’t mistaken for the CRISPR Screens score.",
+   "command": "python otdirect.py association_by_datasource_direct association_by_datasource_indirect",
+   "returncode": 0,
+   "output_chars": 1218,
+   "output_preview": "nfiles 259 errs 0 [] elapsed 20.564943232107908\n    diseaseId        targetId aggregationValue  associationScore  evidenceCount     gene                            dataset  part\nMONDO_0004975 ENSG00000149084    crispr_screen          0.760371              2 HSD17B12   association_by_datasource_direct     3\nMONDO_0004975 ENSG00000099797        europepmc          0.062350              2     TECR   association_by_datasource_direct    26\nMONDO_0004975 ENSG00000206527        europepmc          0.015207              2    HACD2   association_by_datasource_direct    30\nMONDO_0004975 ENSG00000149084   "
+  },
+  {
+   "step": 32,
+   "t_s": 298.5,
+   "tool": "bash",
+   "intent": "I’ll check the March 2026 data-source labels and the primary study behind the Alzheimer’s screen evidence.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://api.github.com/repos/opentargets/platform-app/tags?per_page=70';r=requests.get(u,timeout=25);print(r.status_code,[(a['name'],a['commit']['sha'][:7]) for a in r.json()][:70] if r.ok else r.text[:500]);\nfor k in ['ot_clinical.txt']:\n s=BeautifulSoup(open(k).read(),'html.parser');t=s.get_text(' ',strip=True);print([(a.get_text(' ',strip=True),a.get('href')) for a in s.find_all('a') if 'crispr' in (a.get('href') or '').lower() or 'crispr' in a.get_text(' ',strip=True).lower()][:30]);\nfor k in ['evidence_crispr_screen','evidence_crispr']:\n a=requests.get('https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/platform/26.03/croissant.json',timeout=25).json();rec=[v for v in a['recordSet'] if k in str(v.get('name',''))];print(k,[(v.get('name'),v.get('description','')[:2000]) for v in rec][:5]);break\nPY",
+   "returncode": 0,
+   "output_chars": 1088,
+   "output_preview": "200 [('v0.1.2', 'a5e3248'), ('v0.1.1', '4f03df2'), ('partners.profiles.dev', 'c903ce2'), ('22.04', 'df9e68d'), ('22.04.preview.2', 'df9e68d'), ('22.04.preview.1', '76c8fd4'), ('22.04.preview', 'f4b9b2d'), ('22.02.3', '5642580'), ('22.02.2', 'a40a221'), ('22.02.1', '1573d21'), ('21.11.2', 'f700dfe'), ('21.11.1', 'f700dfe'), ('21.11', 'fc6cacb'), ('21.11.preview.1', '7715010'), ('21.11.preview', '6c2b4f4'), ('21.09.7', 'cabeb38'), ('21.09.6', '7d4a3fd'), ('21.09.5', '2a91a1d'), ('21.09.2', '36cc8a6'), ('21.09', '5c4eab0'), ('21.09.partner', '4c27fda'), ('21.06.3', 'c637585'), ('21.06.2', '476b8e"
+  },
+  {
+   "step": 33,
+   "t_s": 337.0,
+   "tool": "bash",
+   "intent": "I’ll verify which GTEx releases were available at the cutoff and that the tissue labels correspond to the matrix used here.",
+   "command": "python - <<'PY'\nimport requests,json\nfrom bs4 import BeautifulSoup\nu='https://storage.googleapis.com/storage/v1/b/adult-gtex/o';p={'prefix':'bulk-gex/','delimiter':'/','fields':'prefixes,nextPageToken'};r=requests.get(u,params=p,timeout=25);print(r.text[:2000]);\ns=json.load(open('gtex_docs.txt'))['paths'];print([k for k in s if 'dataset' in k.lower()][:20]);u='https://gtexportal.org/api/v2/dataset';r=requests.get(u,timeout=25);print(r.status_code,r.text[:2500]);\nPY\ncat otresult_association_overall_direct.jsonl; grep crispr otresult_association_by_datasource_direct.jsonl",
+   "returncode": 0,
+   "output_chars": 2462,
+   "output_preview": "{\n  \"prefixes\": [\n    \"bulk-gex/v10/\",\n    \"bulk-gex/v11/\",\n    \"bulk-gex/v3/\",\n    \"bulk-gex/v4/\",\n    \"bulk-gex/v6/\",\n    \"bulk-gex/v6p/\",\n    \"bulk-gex/v7/\",\n    \"bulk-gex/v8/\"\n  ]\n}\n\n['/api/v2/dataset/annotation', '/api/v2/dataset/collapsedGeneModelExon', '/api/v2/dataset/fileList', '/api/v2/dataset/openAccessFilesMetadata', '/api/v2/dataset/fullCollapsedGeneModelExon', '/api/v2/dataset/functionalAnnotation', '/api/v2/dataset/sample', '/api/v2/dataset/tissueSiteDetail', '/api/v2/dataset/subject', '/api/v2/dataset/variant', '/api/v2/dataset/ld', '/api/v2/dataset/ldByVariant', '/api/v2/metad"
+  },
+  {
+   "step": 34,
+   "t_s": 337.0,
+   "tool": "bash",
+   "intent": "I’ll verify the qualifying protein’s full name and the archived source citations for the final table.",
+   "command": "python - <<'PY'\nfrom otinspect import *\nfrom bs4 import BeautifulSoup\nimport requests\nu='https://rest.uniprot.org/uniprotkb/Q53GQ0.json';r=requests.get(u,timeout=20);d=r.json();print(d['proteinDescription']['recommendedName']);\ns=BeautifulSoup(open('ot_clinical.txt').read(),'html.parser');t=s.get_text(' ',strip=True);j=t.lower().find('crispr screens');print(t[j:j+2200]);\np=requests.get('https://version-12-0.string-db.org/api/tsv/network',params={'identifiers':'SCD5','species':9606,'add_nodes':10},timeout=30);print(p.status_code,p.url);print(p.text[:500]);\nPY",
+   "returncode": 0,
+   "output_chars": 3040,
+   "output_preview": "{'fullName': {'evidences': [{'evidenceCode': 'ECO:0000305'}], 'value': 'Very-long-chain 3-oxoacyl-CoA reductase'}, 'ecNumbers': [{'evidences': [{'evidenceCode': 'ECO:0000269', 'source': 'PubMed', 'id': '12482854'}], 'value': '1.1.1.330'}]}\nCRISPR screens One of the most powerful approaches to uncover gene function is the experimental perturbation of genes followed by the observation of related phenotypes. The perturbation of gene function in human cells has been greatly facilitated by developments in CRISPR technology. CRISPRbrain is a database for functional genomics screens in differentiated"
+  },
+  {
+   "step": 35,
+   "t_s": 348.0,
+   "tool": "bash",
+   "intent": "I’ll verify the v11 publication date rather than assuming v10 was the latest GTEx expression release at the cutoff.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as cf\nfrom bs4 import BeautifulSoup\nurls={'metadata':'https://gtexportal.org/api/v2/metadata/dataset','files':'https://storage.googleapis.com/storage/v1/b/adult-gtex/o?prefix=bulk-gex/v11/&fields=items(name,timeCreated,updated,size),nextPageToken&maxResults=40','all':'https://storage.googleapis.com/storage/v1/b/adult-gtex/o?prefix=bulk-gex/v11/rna-seq/&fields=items(name,timeCreated,updated,size),nextPageToken&maxResults=30','releases':'https://gtexportal.org/home/releaseInfoPage','gtex':'https://gtexportal.org/home/news'}\ndef f(kv):\n k,u=kv;r=requests.get(u,timeout=35); print(k,r.status_code, r.text[:3300] if k in ['files','metadata','all'] else BeautifulSoup(r.content,'html.parser').get_text(' ',strip=True)[:350]);open('gtex_v11_'+k+'.txt','w').write(r.text)\nwith cf.ThreadPoolExecutor(6) as e:list(e.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 9032,
+   "output_preview": "all 200 {\n  \"nextPageToken\": \"CmJidWxrLWdleC92MTEvcm5hLXNlcS9jb3VudHMtYnktdGlzc3VlL2dlbmVfcmVhZHNfYWR1bHRfZ3RleF92MTFfYnJhaW5fY2VyZWJlbGxhcl9oZW1pc3BoZXJlLmdjdC5neg==\",\n  \"items\": [\n    {\n      \"name\": \"bulk-gex/v11/rna-seq/GTEx_Analysis_2025-08-22_v11_RNASeQCv2.4.3_exon_reads.parquet\",\n      \"size\": \"21849125411\",\n      \"timeCreated\": \"2026-01-15T19:04:13.448Z\",\n      \"updated\": \"2026-01-15T19:04:13.448Z\"\n    },\n    {\n      \"name\": \"bulk-gex/v11/rna-seq/GTEx_Analysis_2025-08-22_v11_RNASeQCv2.4.3_gene_median_tpm.gct.gz\",\n      \"size\": \"10129906\",\n      \"timeCreated\": \"2026-01-15T19:04:13.294Z\""
+  },
+  {
+   "step": 36,
+   "t_s": 354.8,
+   "tool": "bash",
+   "intent": "The v11 median TPM file dates to January 2026. I’ll use its five tissue medians for the cutoff-specific result and check whether the majority changes.",
+   "command": "sed -e 's#bulk-gex/v10/rna-seq/GTEx_Analysis_v10_RNASeQCv2.4.2_gene_median_tpm.gct.gz#bulk-gex/v11/rna-seq/GTEx_Analysis_2025-08-22_v11_RNASeQCv2.4.3_gene_median_tpm.gct.gz#' -e 's/five.csv/five11.csv/' gtex.py > gtex11.py; python gtex11.py\npython - <<'PY'\nfrom vecura import web\nr=web.search('GTEx v11 release publicly available February 2026 January 2026 GTEx portal Analysis v11 before:2026-04-30');print([(v['title'],v['url'],v.get('date'),v.get('snippet','')[:400]) for v in r['results']][:9]);\nPY",
+   "returncode": 0,
+   "output_chars": 3644,
+   "output_preview": "matrix 200 10129906 Thu, 15 Jan 2026 19:04:13 GMT\nIndex(['Name', 'Description', 'Adipose_Subcutaneous',\n       'Adipose_Visceral_Omentum', 'Adrenal_Gland', 'Artery_Aorta',\n       'Artery_Coronary', 'Artery_Tibial', 'Bladder', 'Brain_Amygdala',\n       'Brain_Anterior_cingulate_cortex_BA24', 'Brain_Caudate_basal_ganglia',\n       'Brain_Cerebellar_Hemisphere', 'Brain_Cerebellum', 'Brain_Cortex',\n       'Brain_Frontal_Cortex_BA9', 'Brain_Hippocampus', 'Brain_Hypothalamus',\n       'Brain_Nucleus_accumbens_basal_ganglia', 'Brain_Putamen_basal_ganglia',\n       'Brain_Spinal_cord_cervical_c-1', 'Brain"
+  },
+  {
+   "step": 37,
+   "t_s": 384.5,
+   "tool": "bash",
+   "intent": "I’ll make the full 40-edge network downloadable, with the qualifying edges marked so the partner selection is reproducible.",
+   "command": "python - <<'PY'\nimport pandas as pd\nf=pd.read_csv('edges.tsv',sep='\\t');f['passes_both_filters']=(f.score>=.99)&(f.ascore>0);f=f.rename(columns={'score':'combined_score','ascore':'coexpression','nscore':'gene_neighborhood','fscore':'gene_fusion','pscore':'phylogenetic_profile','escore':'experimental','dscore':'database','tscore':'textmining'}); f.sort_values(['passes_both_filters','combined_score'],ascending=False).to_csv('SCD5_STRING_v12_neighborhood.tsv',sep='\\t',index=False);print('edges',len(f),'nodes',len(set(f.preferredName_A)|set(f.preferredName_B)),'pass',f.passes_both_filters.sum()); print(f[f.passes_both_filters][['preferredName_A','preferredName_B','combined_score','coexpression']]);\nPY\nvecura files.stage --path SCD5_STRING_v12_neighborhood.tsv",
+   "returncode": 0,
+   "output_chars": 396,
+   "output_preview": "edges 40 nodes 11 pass 2\n  preferredName_A preferredName_B  combined_score  coexpression\n6            TECR        HSD17B12           0.995         0.108\n7            TECR           HACD2           0.996         0.219\n{\n \"name\": \"SCD5_STRING_v12_neighborhood.tsv\",\n \"uri\": \"[internal storage link removed]\"\n}\n"
+  },
+  {
+   "step": 38,
+   "t_s": 384.5,
+   "tool": "bash",
+   "intent": "I’ll verify the identifiers for the two fatty acids and the archived sources behind the values in the final table.",
+   "command": "python - <<'PY'\nimport requests\nfrom rdkit import Chem\nu='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/5281,445639/property/SMILES,Title/JSON';r=requests.get(u,timeout=30);print(r.status_code,r.text[:1300]);\nfrom otinspect import obj,base\nfor k,i in [('association_overall_indirect',62),('association_by_datasource_indirect',13)]: print(k,base+obj(k,i)[0]);\nPY",
+   "returncode": 0,
+   "output_chars": 739,
+   "output_preview": "200 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 5281,\n        \"SMILES\": \"CCCCCCCCCCCCCCCCCC(=O)O\",\n        \"Title\": \"Stearic Acid\"\n      },\n      {\n        \"CID\": 445639,\n        \"SMILES\": \"CCCCCCCC/C=C\\\\CCCCCCCC(=O)O\",\n        \"Title\": \"Oleic Acid\"\n      }\n    ]\n  }\n}\n\nassociation_overall_indirect https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/platform/26.03/output/association_overall_indirect/part-00062-[id]-c000.snappy.parquet\nassociation_by_datasource_indirect https://open-targets-public-data-releases.s3.eu-west-1."
+  }
+ ],
+ "n_steps": 38,
+ "final_answer": "**Literature:** *Lipid metabolism in myelinating glial cells: lessons from human inherited disorders and mouse models* — Chrast, Saher, Nave and Verheijen, *Journal of Lipid Research* (2011), Figure 2. The figure measures fatty acids in **myelin membranes isolated from mouse sciatic nerve**, not in whole nerve. [1](https://doi.org/10.1194/jlr.R009761)\n\n### From the mouse myelin measurement to the human enzyme\n\n**Stearic acid (18:0)** was the most abundant saturated fatty acid, at about **15 mol%** of measured fatty acids. **18:1** was the most abundant fatty acid overall, at about **33 mol%**. These are readings from the myelin bars in Figure 2, not exact tabulated percentages. The figure labels the latter bar by chain length and unsaturation; it does not resolve individual 18:1 positional isomers. [1](https://doi.org/10.1194/jlr.R009761)\n\nThe fatty-acid modification that produces **oleic acid** from stearic acid is **cis-$\\Delta^9$ desaturation**, not elongation. The enzyme is **stearoyl-CoA desaturase** (EC 1.14.19.1): it acts on **stearoyl-CoA** and introduces a double bond between carbons 9 and 10 to form **oleoyl-CoA**. Humans have two separately encoded enzymes with this activity: **SCD** (also called **SCD1**; UniProt **O00767**) and **SCD5** (UniProt **Q86SK9**). [2](https://pubmed.ncbi.nlm.nih.gov/15907797/) [3](https://pubmed.ncbi.nlm.nih.gov/15610069/)\n\n### Which human isoform is higher in the five regions?\n\n**SCD5 is the brain-enriched isoform by your definition: it has the higher median TPM in 3 of 5 regions.** It leads in the cerebellar hemisphere, caudate and nucleus accumbens. SCD leads in the putamen and cerebellum. The values below use the GTEx v11 gene-median matrix available in January 2026, before the 29 April cutoff. [4](https://storage.googleapis.com/adult-gtex/bulk-gex/v11/rna-seq/GTEx_Analysis_2025-08-22_v11_RNASeQCv2.4.3_gene_median_tpm.gct.gz)\n\n| Human brain region | SCD / SCD1 median TPM | SCD5 median TPM |\n|---|---:|---:|\n| Cerebellar hemisphere | 118.800 | **163.317** |\n| Caudate, basal ganglia | 167.398 | **179.325** |\n| Nucleus accumbens, basal ganglia | 159.890 | **187.827** |\n| Putamen, basal ganglia | **217.853** | 165.008 |\n| Cerebellum | **172.085** | 158.959 |\n\n### SCD5 neighborhood and Alzheimer’s disease\n\n**HSD17B12 was the only protein that passed both the STRING edge filter and the Alzheimer’s association cutoff.** I used human STRING **v12.0**, the version in effect on 29 April 2026. The SCD5 neighborhood contained **11 proteins and 40 edges**. Filtering *all* displayed edges for combined score $\\geq 0.99$ and coexpression $>0$ retained two edges and therefore three unique proteins: **TECR, HACD2 and HSD17B12**. Neither qualifying edge was directly incident on SCD5. [5](https://version-12-0.string-db.org/api/tsv/network?identifiers=SCD5&species=9606&add_nodes=10)\n\n| Qualifying STRING edge | Combined score | Coexpression |\n|---|---:|---:|\n| TECR — HACD2 | 0.996 | 0.219 |\n| TECR — HSD17B12 | 0.995 | 0.108 |\n\nFor **Alzheimer disease** (**MONDO_0004975**), I used **Open Targets 26.03**, released 23 March 2026. The CRISPR value below is the **aggregated CRISPR Screens source score**, not an individual screen result. [6](https://blog.opentargets.org/open-targets-platform-26-03-has-been-released) [7](https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/platform/26.03/output/association_overall_indirect/part-00062-[id]-c000.snappy.parquet) [8](https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/platform/26.03/output/association_by_datasource_indirect/part-00013-[id]-c000.snappy.parquet)\n\n| Partner meeting all criteria | Alzheimer’s association score | CRISPR Screens score |\n|---|---:|---:|\n| **HSD17B12** — very-long-chain 3-oxoacyl-CoA reductase (UniProt **Q53GQ0**; Ensembl **ENSG00000149084**) | **0.468557** | **0.760371** |\n\nThis identifies **HSD17B12 as a functional-network candidate**. It does not establish that SCD5 binds HSD17B12 directly or that altered myelin desaturation causes Alzheimer’s disease.\n\n[Download the complete 40-edge STRING neighborhood, with qualifying edges marked]([internal storage link removed])\n\n## References\n1. Chrast et al. *Lipid metabolism in myelinating glial cells: lessons from human inherited disorders and mouse models*, Figure 2 — https://doi.org/10.1194/jlr.R009761\n2. *Characterization of HSCD5, a novel human stearoyl-CoA desaturase unique to primates* — https://pubmed.ncbi.nlm.nih.gov/15907797/\n3. *Characterization of human SCD2, an oligomeric desaturase with improved stability and enzyme activity by cross-linking in intact cells* — https://pubmed.ncbi.nlm.nih.gov/15610069/\n4. GTEx Analysis v11, gene-level median TPM by tissue — https://storage.googleapis.com/adult-gtex/bulk-gex/v11/rna-seq/GTEx_Analysis_2025-08-22_v11_RNASeQCv2.4.3_gene_median_tpm.gct.gz\n5. STRING v12.0, human SCD5 functional network, ten first-shell neighbors — https://version-12-0.string-db.org/api/tsv/network?identifiers=SCD5&species=9606&add_nodes=10\n6. Open Targets Platform 26.03 release announcement — https://blog.opentargets.org/open-targets-platform-26-03-has-been-released\n7. Open Targets 26.03, archived overall association record for HSD17B12 and Alzheimer disease — https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/platform/26.03/output/association_overall_indirect/part-00062-[id]-c000.snappy.parquet\n8. Open Targets 26.03, archived CRISPR Screens association record for HSD17B12 and Alzheimer disease — https://open-targets-public-data-releases.s3.eu-west-1.amazonaws.com/platform/26.03/output/association_by_datasource_indirect/part-00013-[id]-c000.snappy.parquet",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

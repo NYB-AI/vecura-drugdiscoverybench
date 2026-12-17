@@ -1,0 +1,144 @@
+{
+ "task": "DD71",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01b1",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll locate the original A1 publication and check how it reports the three RET cell assays.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; cat /vecura/docs/apis/kb-cocrystal-analogs.md; pwd; ls -lah; python - <<'PY'\nimport requests,bs4\nu='https://patents.google.com/patent/WO2020055672A1/en';r=requests.get(u,timeout=60);print(r.status_code,len(r.content));open('patent.html','w').write(r.text)\ns=bs4.BeautifulSoup(r.content,'lxml');print(s.title.get_text(strip=True));print([(a.get('href'),a.get_text(strip=True)) for a in s.select('a') if 'PDF' in a.get_text(strip=True)][:10]);print([(m.get('scheme'),m['content']) for m in s.select('meta[name=\"DC.date\"]')]);print([m['content'] for m in s.select('meta[name=citation_pdf_url]')]);\nPY",
+   "returncode": 0,
+   "output_chars": 7362,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.7,
+   "tool": "bash",
+   "intent": "I’ll compare the searchable text with the published PDF so that missing values and column headers are read correctly.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nimport requests\ns=B(open('patent.html'),'lxml');print('tables',len(s.select('table')))\nel=s.select('div.description');print(len(el));text=el[-1].get_text('\\n',strip=True) if el else s.get_text('\\n',strip=True);open('patent.txt','w').write(text);r=requests.get(s.select_one('meta[name=citation_pdf_url]')['content'],timeout=100);print(r.status_code,len(r.content),r.content[:20]);open('source.pdf','wb').write(r.content)\nPY\npdfinfo source.pdf | head -18; pdftotext -layout source.pdf source.txt; wc -c patent.txt source.txt; grep -inE 'G810R|G81OR|pTyr1062|G810S|table [0-9]+[abc]?:' patent.txt |tail -55 | cut -c1-500; grep -inE 'G810R|pTyr1062|G810S' source.txt | tail -35 | cut -c1-400",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "tables 15\n1\n200 19647138 b'%PDF-1.4\\n%\\xc7\\xec\\xf3\\xa2\\n1 0 o'\nProducer:        PDF::API2 2.019 [linux]\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           437\nEncrypted:       no\nPage size:       595.2 x 841.92 pts (A4)\nPage rot:        0\nFile size:       19647138 bytes\nOptimized:       no\nPDF version:     1.4\n972871 patent.txt\n   437 source.txt\n973308 total\n49:[0031] Also provided are methods of treating an individual with a RET-associated cancer that has one or more RET inhibitor resis"
+  },
+  {
+   "step": 3,
+   "t_s": 15.8,
+   "tool": "bash",
+   "intent": "I’ll identify the assay table and find its page range in the A1 scan.",
+   "command": "sed -n '6974,7055p' patent.txt | cut -c1-350; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml');\nfor i,t in enumerate(s.select('table')): print(i, len(t.select('tr')), t.get_text(' ',strip=True)[:180]);\nfor d in s.select('.description-paragraph'):\n t=d.get_text(' ',strip=True)\n if ('Table 5' in t or 'Table 6' in t or 'Table 7' in t or 'Table 8' in t or 'Table 9' in t) and (len(t)<800 or 'results' in t):print(t[:600],d.get('num'))\nPY\npdfimages -list source.pdf | head -16",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[00656] Provided herein are pharmaceutical kits useful, for example, in the treatment of RET- associated diseases or disorders, such as cancer or irritable bowel syndrome (IBS), which include one or more containers containing a pharmaceutical composition comprising a therapeutically effective amount of a compound provided herein. Such kits can furt\nEXAMPLES\n[00657] The following examples illustrate the invention.\n[00658] Biological Examples\n[00659] Example A\n[00660] RET Enzyme Assay\n[00661] The potency of compounds inhibiting several different RET kinase forms (Wild Type,\nV804M, G810R, & G810S"
+  },
+  {
+   "step": 4,
+   "t_s": 24.4,
+   "tool": "bash",
+   "intent": "I’ll map Table 5 to the scanned pages and check the order of the cellular and enzyme measurements.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml');t=[d for d in s.find_all('div',class_='description-paragraph') if '[00670]' in d.get_text()];print(str(t[0])[:1500] if t else 'no')\nif t:\n for d in t[0].find_next_siblings(limit=28):print(str(d)[:500]);\nPY\ncat > ocrpages.py <<'PY'\nimport fitz,io,sys,pytesseract,os\nfrom PIL import Image\nfrom concurrent.futures import ThreadPoolExecutor\nos.environ['OMP_THREAD_LIMIT']='1'\ndef pg(n):\n doc=fitz.open('source.pdf');p=doc[n-1]; im=Image.open(io.BytesIO(doc.extract_image(p.get_images()[0][0])['image']));im.thumbnail((1250,1700));text=pytesseract.image_to_string(im,config='--psm 6');return n,text\nif __name__=='__main__':\n for n,t in ThreadPoolExecutor(6).map(pg,map(int,sys.argv[1:])):print(n,t[:320].replace('\\n',' '),' ... ',t[-150:].replace('\\n',' '))\nPY\npython ocrpages.py 160 180 200 220 240 260 280",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "<div class=\"description-paragraph\" id=\"p1631\" num=\"1631\"> [00670] RET G810R and G810S mutant cell assay </div>\n<div class=\"description-paragraph\" id=\"p1632\" num=\"1632\"> [00671] The cellular potency of compounds inhibiting RET kinase were determined in HEK-293 cells expressing a G810R or G810S mutant RET Kif5b-RET fusion protein. Briefly, HEK-293 cells expressing a G810R or G810S mutant RET Kif5b-RET fusion protein were plated at 50K cells /well in 96 well poly-D- Lysine coated plates the day prior to the assay. The cells were incubated for 1 hour with test compound in DMEM (Dulbecco's Modified"
+  },
+  {
+   "step": 5,
+   "t_s": 37.7,
+   "tool": "bash",
+   "intent": "I’ll separate the printed table cells so each compound number stays aligned with its three cellular IC50 values.",
+   "command": "cat > table5.py <<'PY'\nimport pymupdf as fitz,io,sys,pytesseract,os\nfrom PIL import Image\nimport cv2,numpy as np\nfrom itertools import groupby\nos.environ['OMP_THREAD_LIMIT']='1'\ndef runs(p):return [tuple((t[0],t[-1])) for v,g in groupby(enumerate(p),lambda ix:ix[0]-ix[1]) if (t:=[ix[1] for ix in g])]\ndef read(n):\n d=fitz.open('source.pdf');p=d[n-1];im=Image.open(io.BytesIO(d.extract_image(p.get_images()[0][0])['image']));return np.array(im.convert('L'))\ndef lines(im):\n f=255-im;hh=cv2.morphologyEx(f,cv2.MORPH_OPEN,np.ones((1,100),np.uint8));vv=cv2.morphologyEx(f,cv2.MORPH_OPEN,np.ones((80,1),np.uint8));return hh,vv\nif __name__=='__main__':\n for n in range(260,267):\n  im=read(n);h,v=lines(im);print(n,'h',runs(np.where((h>0).sum(axis=1)>600)[0]));print('v',runs(np.where((v>0).sum(axis=0)>500)[0]));\nPY\npython table5.py; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml');print([a.get('id') for a in s.select('#p1632 img, #p1633 img')]);\nPY",
+   "returncode": 0,
+   "output_chars": 322,
+   "output_preview": "Traceback (most recent call last):\n  File \"/work/[id]/table5.py\", line 3, in <module>\n    import cv2,numpy as np\nModuleNotFoundError: No module named 'cv2'\n['imgf000260_0001', 'imgf000261_0001', 'imgf000262_0001', 'imgf000263_0001', 'imgf000264_0001', 'imgf000265_0001', 'imgf000266_0002']\n"
+  },
+  {
+   "step": 6,
+   "t_s": 47.6,
+   "tool": "bash",
+   "intent": "I’ll check the table boundaries on all seven pages, including the last page where the synthetic examples begin.",
+   "command": "sed -i 's/import cv2,numpy as np/import numpy as np\\nfrom scipy.ndimage import grey_opening/; s/cv2.morphologyEx(f,cv2.MORPH_OPEN,np.ones((1,100),np.uint8))/grey_opening(f,size=(1,100))/; s/cv2.morphologyEx(f,cv2.MORPH_OPEN,np.ones((80,1),np.uint8))/grey_opening(f,size=(80,1))/' table5.py; sed -i \"s/tuple((t\\[0\\],t\\[-1\\]))/tuple((int(t[0]),int(t[-1])))/\" table5.py; python table5.py",
+   "returncode": 0,
+   "output_chars": 3210,
+   "output_preview": "260 h [(705, 707), (1076, 1078), (1168, 1170), (1259, 1261), (1351, 1353), (1442, 1444), (1533, 1535), (1625, 1627), (1716, 1718), (1807, 1809), (1899, 1901), (1990, 1992), (2081, 2083), (2173, 2175), (2264, 2266), (2356, 2358), (2447, 2449), (2538, 2540), (2630, 2632), (2721, 2723), (2812, 2814), (2904, 2906), (2995, 2997), (3087, 3089)]\nv [(387, 389), (630, 632), (897, 899), (1087, 1089), (1269, 1271), (1443, 1445), (1701, 1703), (1896, 1898), (2091, 2093)]\n261 h [(522, 524), (893, 895), (985, 987), (1076, 1078), (1168, 1170), (1259, 1261), (1350, 1352), (1442, 1444), (1533, 1535), (1624, 16"
+  },
+  {
+   "step": 7,
+   "t_s": 65.2,
+   "tool": "bash",
+   "intent": "I’ll read the compound IDs and the three cellular measurements independently, keeping blanks distinct from measured values.",
+   "command": "cat > assay.py <<'PY'\nfrom table5 import *\nimport pandas as pd,json,re\nfrom decimal import Decimal\nfrom collections import defaultdict\nfrom concurrent.futures import ThreadPoolExecutor\nfrom PIL import ImageOps\nstore={}; jobs=[]; headers=[]\nfor n in range(260,267):\n im=read(n);y0=705 if n==260 else 522; hh,vv=lines(im);ys=[(a+b)//2 for a,b in runs(np.where((hh>0).sum(axis=1)>600)[0]) if n!=266 or a<2000];xs=[(a+b)//2 for a,b in runs(np.where((vv>0).sum(axis=0)>500)[0])];\n if n==260:\n  print('headers')\n  for a,b in zip(xs,xs[1:]):print(pytesseract.image_to_string(im[ys[0]+3:ys[1]-3,a+4:b-4],config='--psm 6').strip().replace('\\n',' '))\n for j in [0,5,6,7]:\n  cells=[Image.fromarray(im[a+4:b-4, xs[j]+4:xs[j+1]-4]) for a,b in zip(ys[1:],ys[2:])];\n  for i,c in enumerate(cells):store[n,i,j]=c\n  tex=Image.new('L',(350,72*len(cells)),255)\n  for i,c in enumerate(cells):\n   box=ImageOps.invert(c).getbbox();\n   if box is not None:\n    crop=c.crop(box);tex.paste(crop,(20,72*i+(72-crop.height)//2));\n  jobs.append((n,j,tex,len(cells)))\n\ndef ocol(jb):\n n,j,im,cnt=jb;d=pytesseract.image_to_data(im,config='--psm 6 -c preserve_interword_spaces=1',output_type=pytesseract.Output.DATAFRAME);vals=defaultdict(list)\n for row in d.itertuples():\n  if row.level==5 and not pd.isna(row.text): vals[(row.top+row.height//2)//72].append(str(row.text));\n return {(n,i,j):' '.join(vals[i]).strip() for i in range(cnt)}\nres={}\nfor v in ThreadPoolExecutor(5).map(ocol,jobs):res.update(v)\nr=[]\nfor n,i,j in res:\n if j!=0:continue\n r.append([n,i]+[res[n,i,k] for k in [0,5,6,7]])\ndf=pd.DataFrame(r,columns=['pg','idx','cpd','pTyr','G810R','G810S']);df.to_csv('tableocr.tsv',sep='\\t',index=False);print(df.to_string(index=False));\nPY\npython assay.py > transcribe.txt; cat transcribe.txt",
+   "returncode": 0,
+   "output_chars": 6151,
+   "output_preview": "headers\nEx#\nRET Enz FRET_WT ICso (nM)\nRET V804M Enz FRET ICso (nM)\nRET G810R Enz FRET ICso (nM)\nRET G810S Enz FRET ICso (nM)\nKIF5B-RET pTYR1062 Cell ICso (nM)\nKIF5B- RET G810R Cell ICso (nM)\nKIF5B- RET G810S Cell ICso (nM)\n pg  idx   cpd    pTyr   G810R   G810S\n260    0   1.0    17.0   179.0        \n260    1   2.0    99.0   406.0        \n260    2   3.0    40.0   195.0    81.0\n260    3   4.0    60.0   290.0        \n260    4   5.0    75.0   459.0        \n260    5   6.0    64.0   287.0        \n260    6   7.0   135.0   660.0        \n260    7   8.0    91.0   302.0        \n260    8   9.0            "
+  },
+  {
+   "step": 8,
+   "t_s": 77.7,
+   "tool": "bash",
+   "intent": "I’ll apply both strict cutoffs to complete rows, then locate the qualifying examples’ chemical structures in the same publication.",
+   "command": "python - <<'PY'\nimport pandas as pd\nfrom bs4 import BeautifulSoup as B\nimport re\ns=B(open('patent.html'),'lxml');d=pd.read_csv('tableocr.tsv',sep='\\t');d['ratio']=d.G810R/d.G810S;complete=d.dropna();hits=complete.query('ratio>2 and pTyr<50');print('complete',len(complete),'rows',len(d));print(hits.to_string(index=False));print('close',complete.query('1.9<ratio<2.1 and pTyr<50'))\nh=hits.cpd.astype(int).tolist()\nfor el in s.select('div.description-paragraph'):\n t=' '.join(el.stripped_strings)\n if (re.match(r'^([\\[\\d\\]]+\\s+)?Examples?\\s+('+('|'.join(map(str,h)))+r')\\b',t,re.I) or t in [str(a) for a in h]):print(el.get('id'),t[:180],[(p.get('id'),p.get_text(' ',strip=True)[:270]) for p in el.find_next_siblings(limit=4)])\nPY\nfor i in 3 61 65 77 150; do echo ---$i; grep -inE \"^.{0,10}Example[ :]+$i\\b|^$i\\b\" patent.txt | head -25 | cut -c1-460; done",
+   "returncode": 0,
+   "output_chars": 1234,
+   "output_preview": "complete 47 rows 151\n pg  idx   cpd  pTyr  G810R  G810S    ratio\n260    2   3.0  40.0  195.0   81.0 2.407407\n262   14  61.0  33.0  281.0  101.0 2.782178\n262   18  65.0  45.0  621.0  290.0 2.141379\n263    6  77.0  13.0   89.0   32.0 2.781250\n266    7 150.0   4.0   40.0   18.0 2.222222\nclose       pg  idx    cpd  pTyr  G810R  G810S     ratio\n28   261    6   29.0  12.0   71.0   37.0  1.918919\n80   263   10   81.0  11.0   76.0   39.0  1.948718\n150  266    8  151.0  14.0  113.0   57.0  1.982456\np2057 Example 61 [('p2058', ''), ('p2059', 'll-amino-3-cvclopropyl-7-isopropyl-5-methyl-4.5.6.7- tetrahvd"
+  },
+  {
+   "step": 9,
+   "t_s": 85.3,
+   "tool": "bash",
+   "intent": "I’ll check the names, stereochemical labels, drawings, and reported masses for examples 3, 61, 65, 77, and 150.",
+   "command": "grep -inE 'Examples? (3|61|65|77|150)\\b' patent.txt | head -75 |cut -c1-550; sed -n '7764,7817p;8154,8195p' patent.txt |cut -c1-1350; grep -inE 'Example 6[456]|Example 7[5-9]|Example 2 Example 3|Example 3 Example' patent.txt | tail -40 |cut -c1-500; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nimport re\ns=B(open('patent.html'),'lxml');\nfor el in s.select('div.description-paragraph'):\n t=' '.join(el.stripped_strings);n=int(el.get('num','0'))\n if re.search(r'Example\\s+(3|61|65|77|150)\\b',t,re.I) and n>1600 and len(t)<450:\n  print(n,t[:160]);\n  for p in el.find_next_siblings(limit=5):print(p.get('id'),p.get_text(' ',strip=True)[:290],[a.get('id') for a in p.select('img')]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "3530:mutations/insertions/deletions occur in a RET fusion protein (e.g., any of the RET gene fusion proteins described in Table 1). In some embodiments, a compound of Formula I is selected from: i) Examples 1- 20, ii) Examples 21-40, iii) Examples 41-60, iv) Examples 61-80, v) Examples 81-100, vi) Examples 101- 120, vii) Examples 121-140, or viii) Examples 141-151.\n7777:Example 61\n7787:Example 64 Example 65\n7789:(4R.5S)-ll-amino-3-cvclopropyl-7-isopropyl-5-methyl-4.5.6.7- tetrahvdroisoxazolo[4\",3\":6',7'1cvclohepta[l',2':4,51pyrrolo[2,3-d1pyrimidin-4-ol (Example 65)\n8174: Example 150\n8182: To a"
+  },
+  {
+   "step": 10,
+   "t_s": 94.1,
+   "tool": "bash",
+   "intent": "I’ll locate examples 3 and 77 in the synthetic tables, where their structures and names are printed as images.",
+   "command": "grep -nE '^Example [15]$|Example 1 |^Example 2\\b|Example 4\\b|^Example 8[0-5]' patent.txt | tail -32 |cut -c1-300; sed -n '7852,7895p' patent.txt |cut -c1-415; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml');\nfor p in s.select('.description-paragraph'):\n n=int(p.get('num',0));t=p.get_text(' ',strip=True);imgs=[a.get('id') for a in p.select('img')];\n if (1800<n<2000 and (('following Table' in t) or (t.startswith('Example') and len(t)<75))) or (2120<n<2175 and (imgs or 'Table' in t or t.startswith('Example'))):print(n,t[:140],imgs)\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "7457:Example 1\n7877:Example 85\nl-Amino-5-isopropyl-N-methyl-8-oxo-5,6,7,8- tetrahvdropyrimido[5\".4\":4'.5'lPyrrolo[2'.3':5.6l[1.3ldiazepino[1.7-alindole-ll-carboxamide\nThe title product was prepared in a similar fashion as described in the synthesis of 1-amino-N- cyclopropyl-5-isopropyl-8-oxo-5,6,7,8- tetrahydropyrimido[5\",4\":4',5']pyrrolo[2',3':5,6][l,3]diazepino[l,7-a]indole-ll-carboxamide (Example 72), replacing cyclopropylamine in step 1 with methanamine instead (10 mg, 92%). MS (apci) m/z = 404.2 (M+H).\nExample 74\nl-Amino-14-chloro-5-isopropyl-N-methyl-8-oxo-5,6,7,8- tetrahvdropyrimido[5\"."
+  },
+  {
+   "step": 11,
+   "t_s": 104.4,
+   "tool": "bash",
+   "intent": "I’ll read the image-only entries for examples 3 and 77 and verify that no printed measurement was mistaken for a blank.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml');\nfor n in range(1882,1892):\n p=s.select_one('#p'+str(n));print(n,p.get_text(' ',strip=True)[:500],[a.get('id') for a in p.select('img')]);\nPY\ncat > printed.py <<'PY'\nfrom table5 import *\nimport pandas as pd\nfrom concurrent.futures import ThreadPoolExecutor\nD=pd.read_csv('tableocr.tsv',sep='\\t');\nfor n in range(260,267):\n im=read(n);hh,vv=lines(im);ys=[(a+b)//2 for a,b in runs(np.where((hh>0).sum(axis=1)>600)[0]) if n!=266 or a<2000];xs=[(a+b)//2 for a,b in runs(np.where((vv>0).sum(axis=0)>500)[0])];\n for r in D[D.pg==n].itertuples():\n  for j,col in [(5,'pTyr'),(6,'G810R'),(7,'G810S')]:\n   c=im[ys[1+r.idx]+6:ys[2+r.idx]-6,xs[j]+6:xs[j+1]-6];filled=(c<127).sum()\n   if pd.isna(getattr(r,col)) and filled>8:print('needs checking',n,r.cpd,col,filled,pytesseract.image_to_string(c,config='--psm 7').strip());\n\ndef ocr(n):\n im=read(n);hh,vv=lines(im);im=np.minimum(255,im.astype(int)+np.maximum(hh,vv)).astype('uint8');txt=pytesseract.image_to_string(im,config='--psm 6');open(f'p{n}.txt','w').write(txt);return str(n)+'\\n'+txt[:3000]\nfor s in ThreadPoolExecutor(4).map(ocr,[298,299,338]):print(s)\nPY\npython printed.py",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "1882 Example 1 []\n1883  ['imgf000297_0003']\n1884 ll-amino-3-cvclopropyl-5-ethyl-7-isopropyl-6.7-dihvdroisoxazolo[4.3-clpyrimido[5'.4':4.5lpyrrolo[3.2- elazepin-4 one []\n1885 Step 1: Preparation of 3-cvclopropyl-ll-((2.4-dimethoxybenzyl)amino)-5-ethyl-7-isopropyl-6.7- dihvdroisoxazolo[4,3-clpyrimido[5',4':4,5lpyrrolo[3,2-elazepin-4(5H)-one. A mixture of ethyl 5- cyclopropyl-3-(4-((2,4-dimethoxybenzyl)amino)-7-isopropyl-6-(((methylsulfonyl)oxy)methyl)-7H- pyrrolo[2,3-d]pyrimidin-5-yl)isoxazole-4-carboxylate (Intermediate P5; 27 mg, 0.044 mmol) and DIEA (15.3 pL, 0.0880 mmol) in DMF (440 pL) was "
+  },
+  {
+   "step": 12,
+   "t_s": 137.8,
+   "tool": "bash",
+   "intent": "I’ll convert the five published names to molecular graphs and cross-check them against the masses reported in the A1 examples.",
+   "command": "cat > resolvenames.py <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport json,requests,urllib.parse\nnames={'3':\"11-amino-3-cyclopropyl-5-(2-hydroxyethyl)-7-isopropyl-6,7-dihydroisoxazolo[4,3-c]pyrimido[5',4':4,5]pyrrolo[3,2-e]azepin-4(5H)-one\",'61':\"11-amino-3-cyclopropyl-7-isopropyl-5-methyl-4,5,6,7-tetrahydroisoxazolo[4\\\",3\\\":6',7']cyclohepta[1',2':4,5]pyrrolo[2,3-d]pyrimidin-4-ol\",'77':\"1-amino-12-chloro-5-isopropyl-6,7-dihydropyrimido[5\\\",4\\\":4',5']pyrrolo[2',3':5,6][1,3]diazepino[1,7-a]indol-8(5H)-one\"};names['65']='(4R,5S)-'+names['61'];names['150']='(R)-'+names['61'].replace('7-isopropyl-5-methyl','7-(1-methylcyclopropyl)');\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,rdMolDescriptors\nif __name__=='__main__':\n def get(item):\n  k,v=item;u='https://www.ebi.ac.uk/chembl/opsin/'+urllib.parse.quote(v,safe='')+'.json' if False else 'https://opsin.ch.cam.ac.uk/opsin/'+urllib.parse.quote(v,safe='')+'.json';r=requests.get(u,timeout=30);print(k,r.status_code,r.text[:280]);\n  if r.ok:\n   j=r.json();s=j['smiles'];m=Chem.MolFromSmiles(s);print(k,s,rdMolDescriptors.CalcMolFormula(m),round(Descriptors.ExactMolWt(m)+1.007276,4),Chem.MolToSmiles(m),j.get('message'));return k,Chem.MolToSmiles(m)\n  return k,None\n structures=dict(ThreadPoolExecutor(5).map(get,names.items()));json.dump(structures,open('structures.json','w'))\nPY\npython resolvenames.py; sed -n '7790p;8176,8182p' patent.txt | fold -sw 180 |tail -33; grep '^needs checking' bash_outputs/call_18e9e680915b49249f655994b8698ca3.txt | grep -v '732 N/A' | head -40; which java; find /usr/share /opt /srv/shared -iname '*opsin*' 2>/dev/null | head -20",
+   "returncode": 0,
+   "output_chars": 5119,
+   "output_preview": "3 200 {\"status\":\"SUCCESS\",\"message\":\"\",\"cml\":\"<cml xmlns=\\\"http://www.xml-cml.org/schema\\\" convention=\\\"conventions:molecular\\\" xmlns:conventions=\\\"http://www.xml-cml.org/convention/\\\" xmlns:cmlDict=\\\"http://www.xml-cml.org/dictionary/cml/\\\" xmlns:nameDict=\\\"http://www.xml-cml.org/dict\n3 NC1=NC=NC2=C1C=1C=3C(C(N(CC1N2C(C)C)CCO)=O)=C(ON3)C3CC3 C19H22N6O3 383.1826 CC(C)n1c2c(c3c(N)ncnc31)-c1noc(C3CC3)c1C(=O)N(CCO)C2 \n65 200 {\"status\":\"SUCCESS\",\"message\":\"\",\"cml\":\"<cml xmlns=\\\"http://www.xml-cml.org/schema\\\" convention=\\\"conventions:molecular\\\" xmlns:conventions=\\\"http://www.xml-cml.org/conventio"
+  },
+  {
+   "step": 13,
+   "t_s": 146.3,
+   "tool": "bash",
+   "intent": "All five structures match their reported masses. I’ll compute their ring-complete common substructure and verify its attachment points.",
+   "command": "python - <<'PY'\nimport json\nfrom vecura import struct\nfrom rdkit import Chem\ns=json.load(open('structures.json'));r=struct.scaffold({k:s[k] for k in ['3','61','65','77','150']});print(r);open('core.json','w').write(json.dumps(r,default=str));\nif r.get('scaffold'):\n a=Chem.MolFromSmiles(r['scaffold']);print('verified representation',Chem.MolToSmiles(a).replace('*','[*]'))\nPY",
+   "returncode": 0,
+   "output_chars": 694,
+   "output_preview": "{'scaffold': '*c1c(*)n(*)c2ncnc(N)c12', 'core_atoms': 10, 'attachment_points': 3, 'partial_attachment_points': {}, 'stereocentres_cleared': [], 'matched': ['150', '3', '61', '65', '77'], 'unmatched': [], 'unparsed': [], 'mcs_timed_out': False, 'mcs_smarts': '[#6]1:&@[#6]:&@[#6]2:&@[#6](:&@[#7]:&@1):&@[#7]:&@[#6]:&@[#7]:&@[#6]:&@2-&!@[#7&!R]', 'note': '`[*]` marks only positions where EVERY member substitutes. `partial_attachment_points` are positions some members substitute and others leave as hydrogen — marking those would claim a site the series does not share. A timed-out MCS is the best co"
+  }
+ ],
+ "n_steps": 13,
+ "final_answer": "`[*]c1c([*])n([*])c2ncnc(N)c12`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

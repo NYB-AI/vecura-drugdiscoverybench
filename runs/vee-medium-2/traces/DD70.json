@@ -1,0 +1,94 @@
+{
+ "task": "DD70",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01ab",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the human plasma free fractions in the paper and compare rat IV half-lives if the highest value is shared.",
+   "command": "pdftotext -layout uploads/*.pdf paper.txt; grep -inE 'free fraction|unbound|protein binding|PPB|half-life' paper.txt | head -70",
+   "returncode": 0,
+   "output_chars": 3046,
+   "output_preview": "28:                                                                                                          designed to provide a predicted human half-life (t1/2) appropriate for once a day (qd) dosing, to reach steady state within two weeks,\n92:oHCM patients.10 The long human half-life (t1/2) of                          cardiac myocyte is shown in Figure 2A. A signiﬁcant reduction\n250:plasma protein free fraction (2 and 4%, respectively) with only             value greater than 39 μM. Furthermore, the evaluation of\n259:signiﬁcantly improved along with greater free fraction in rat            "
+  },
+  {
+   "step": 2,
+   "t_s": 4.9,
+   "tool": "bash",
+   "intent": "I’ll read the assay tables and their footnotes to distinguish human from rat measurements and identify the winning analog.",
+   "command": "sed -n '263,345p' paper.txt; grep -inE 'doi.org|compound 3[4-7]' paper.txt | head -25",
+   "returncode": 0,
+   "output_chars": 9529,
+   "output_preview": "hydro-1H-inden-1-yl)-1H-pyrazole-4-carboxamide was separa-                  cardiac myoﬁbril potency by examining the SAR around the\nted using chiral chromatography into its R and S enantiomers                methyl substituent of the oxadiazole ring of 17 (Table 5). In\n(17 and 18, Table 4). Stereochemical assignments were                       general, small lipophilic substituents were most favored at this\n                                                                    14145                                     https://doi.org/10.1021/acs.jmedchem.1c01290\n                                 "
+  },
+  {
+   "step": 3,
+   "t_s": 9.0,
+   "tool": "bash",
+   "intent": "Table 6 is embedded as an image, so I’ll read its numerical rows directly from the rendered page.",
+   "command": "pdftoppm -f 6 -l 6 -scale-to 2600 -png uploads/*.pdf tbl; tesseract tbl-06.png stdout --psm 6 2>/dev/null | head -56; sed -n '346,375p;505,523p' paper.txt",
+   "returncode": 0,
+   "output_chars": 6885,
+   "output_preview": "Journal of Medicinal Chemistry pubs.acs.org/jmc | Drug Annotation | Annotation\nTable 6. Final Optimization\nfe)\nun\nway) Re\nwes\nRY\n‘o-N\nF R R ICso Rat CF Rat ti\" = RatF’ Clin (r)4 CLin (h)! PPB (r)' PPB (h):\n: 2 (uM) _(mL/min/kg) (h) (%) (mL/min/kg) (mL/min/kg) (9% free) _ (% free)\naN\naficamten Et | [Oy 14 2 3.0 S579 <21 <ll 18 9.5\n29 Et ot 7, 21 4l is <21 <ll 4.6 18\nandy\n=N\n30 Et ak N~ 0.9 20 6.3 53-60 <21 <ll ll 29\nCO SN\nOo\"\n31 Et cae 0.8 40 14.7 0 >124 <ll 5.1 10\n=N\n32 Et 4M Ll 63 14 10 66 <ll 20 20\n33 re CR 12 13 3532 23 <ll ml 8.4\naS\nan\n34 Et eq; 12 44 66 16 : <i : 31\n35 eo} 1s 20 59 26 4 <"
+  },
+  {
+   "step": 4,
+   "t_s": 18.0,
+   "tool": "bash",
+   "intent": "I’ll cross-check the decimal points in the binding column and verify which tetrazole nitrogen carries the methyl group.",
+   "command": "pdfimages -f 6 -l 6 -list uploads/*.pdf; curl -sL 'https://acs.figshare.com/articles/journal_contribution/Discovery_of_Aficamten_CK-274_a_Next-Generation_Cardiac_Myosin_Inhibitor_for_the_Treatment_of_Hypertrophic_Cardiomyopathy/16632112' -o tmp; curl -Ls 'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facs.jmedchem.1c01290' -o articles; python - <<'PY'\nimport json\nfor a in json.load(open('articles')): print(a['id'],a['title'])\nPY\npdfimages -f 6 -l 6 -png uploads/*.pdf pic; identify pic* |head",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "page   num  type   width height color comp bpc  enc interp  object ID x-ppi y-ppi size ratio\n--------------------------------------------------------------------------------------------\n   6     0 image      72    96  rgb     3   8  image  no       631  0   589   595  150B 0.7%\n   6     1 image      88     3  rgb     3   8  image  no       464  0   591   545   20B 2.5%\n   6     2 image      88    96  rgb     3   8  image  no       477  0   591   595  219B 0.9%\n   6     3 image       3    60  rgb     3   8  image  no       462  0   507   597   18B 3.3%\n   6     4 image      45    60  rgb     3 "
+  },
+  {
+   "step": 5,
+   "t_s": 25.5,
+   "tool": "bash",
+   "intent": "I’ll check the authors’ supporting files for the exact structure assigned to the selected compound number.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures,json\nfrom pathlib import Path\ndef f(a):\n j=requests.get(a['url']).json();print(j['description'][:400]);\n for v in j['files']:\n  print(v['name'],v['size']);Path(v['name']).write_bytes(requests.get(v['downloadUrl']).content)\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,json.load(open('articles'))))\nPY\nls jm*; for i in jm*.pdf; do pdftotext -layout \"$i\" \"$i.txt\"; grep -inE '\\(30\\)|\\(36\\)|tetrazole-5-carboxamide' \"$i.txt\"|head -15; done",
+   "returncode": 0,
+   "output_chars": 2773,
+   "output_preview": "Hypercontractility\nof the cardiac sarcomere may be essential for\nthe underlying pathological hypertrophy and fibrosis in genetic hypertrophic\ncardiomyopathies. Aficamten (CK-274) is a novel cardiac myosin inhibitor\nthat was discovered from the optimization of indoline compound <b>1</b>. The important advancement of the optimization was discovery\nof an Indane analogue (<b>12</b>) with a less restri\njm1c01290_si_001.pdf 684609\nHypercontractility\nof the cardiac sarcomere may be essential for\nthe underlying pathological hypertrophy and fibrosis in genetic hypertrophic\ncardiomyopathies. Aficamten ("
+  },
+  {
+   "step": 6,
+   "t_s": 32.6,
+   "tool": "bash",
+   "intent": "I’ll canonicalize the authors’ SMILES with RDKit and check the human free-fraction column at higher resolution.",
+   "command": "python - <<'PY'\nimport requests,json\nfrom rdkit import Chem\nfor a in json.load(open('articles')):\n for v in requests.get(a['url']).json()['files']:\n  if v['name'].endswith('.csv'):\n   t=requests.get(v['downloadUrl'] if 'downloadUrl' in v else v['downloadUrl'.replace('Url','_url')]).text;print(t[-1300:]);open('structures.csv','w').write(t)\nPY\npython - <<'PY'\nimport fitz,glob\np=fitz.open(glob.glob('uploads/*pdf')[0])[5]; print(p.rect)\np.get_pixmap(matrix=fitz.Matrix(7,7),clip=fitz.Rect(490,103,574,394)).save('right.png')\nPY\ntesseract right.png stdout --psm 6 2>/dev/null",
+   "returncode": 0,
+   "output_chars": 1596,
+   "output_preview": "C5=CN(C)N=C5,0.8,2.7\r\n23,O=C(N[C@H]1C2=C(C=C(C3=NOC(C(C)C)=N3)C=C2)CC1)C4=CN(C)N=C4,1.2,4.1\r\n24,FC(F)C1=NC(C(C=C2)=CC(CC3)=C2[C@@H]3NC(C4=CN(C)N=C4)=O)=NO1,0.7,2.4\r\n25,O=C(N[C@H]1C2=C(C=C(C3=NOC(C4CCC4)=N3)C=C2)CC1)C5=CN(C)N=C5,0.7,3.2\r\n26,COCC1=NC(C(C=C2)=CC(CC3)=C2[C@@H]3NC(C4=CN(C)N=C4)=O)=NO1,1.9,6.8\r\n27,CN(N=C1)C=C1C(N[C@@H]2CCC3=CC(C4=NOC(CCOC)=N4)=CC=C32)=O,15.5,> 39.22\r\n28,CN(N=C1)C=C1C(N[C@@H]2CCC3=CC(C4=NOC(CCO)=N4)=CC=C32)=O,17.1,> 39.22\r\n29,O=C(N[C@H]1C2=C(C=C(C3=NOC(CC)=N3)C=C2)CC1)C4=CN=C(C)O4,0.5,1.7\r\n30,O=C(N[C@H]1C2=C(C=C(C3=NOC(CC)=N3)C=C2)CC1)C4=NN(C)N=N4,0.3,0.9\r\n31,CCC1=NC"
+  },
+  {
+   "step": 7,
+   "t_s": 46.0,
+   "tool": "bash",
+   "intent": "I’ll verify whether the value for compound 34 is 31 or 3.1, since that decimal point would change the answer.",
+   "command": "python - <<'PY'\nfrom PIL import Image\nimport numpy as np\nfrom scipy.ndimage import find_objects,label\na=np.array(Image.open('right.png').convert('L'))<150\nfor sl in find_objects(label(a[:,120:430].any(axis=1))[0]):\n y=sl[0]; b=a[y,120:430];print(y,[(s[0].start,s[0].stop) for s in find_objects(label(b.any(axis=0))[0])]);\nfrom rdkit import Chem\nimport csv\nfor r in csv.reader(open('structures.csv')):\n if r[0] in ['34','30','36']:print(r[0],Chem.MolToSmiles(Chem.MolFromSmiles(r[1])))\nPY",
+   "returncode": 0,
+   "output_chars": 906,
+   "output_preview": "slice(296, 307, None) [(0, 199)]\nslice(313, 375, None) [(0, 79), (99, 119), (120, 145), (147, 169), (174, 185)]\nslice(392, 457, None) [(0, 15), (19, 57), (61, 108), (110, 129), (132, 173)]\nslice(465, 470, None) [(0, 199)]\nslice(519, 562, None) [(47, 74), (79, 86), (92, 117)]\nslice(671, 712, None) [(58, 76), (84, 109)]\nslice(825, 868, None) [(54, 81), (83, 110)]\nslice(978, 1018, None) [(58, 76), (84, 110)]\nslice(1131, 1171, None) [(54, 81), (84, 110)]\nslice(1272, 1313, None) [(48, 73), (79, 86), (90, 119)]\nslice(1432, 1475, None) [(55, 79), (88, 106)]\nslice(1592, 1635, None) [(47, 74), (79, 86)"
+  },
+  {
+   "step": 8,
+   "t_s": 51.2,
+   "tool": "bash",
+   "intent": "I’ll confirm the last two rows are below 31% so the half-life tie-breaker isn’t needed.",
+   "command": "python - <<'PY'\nimport fitz,glob\np=fitz.open(glob.glob('uploads/*pdf')[0])[5];p.get_pixmap(matrix=fitz.Matrix(7,7),clip=fitz.Rect(510,383,530,429)).save('last.png')\nPY\ntesseract last.png stdout --psm 6 2>/dev/null",
+   "returncode": 0,
+   "output_chars": 191,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.\n  warnings.warn(\n4.9\n5.3\n"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "`CCc1nc(-c2ccc3c(c2)CC[C@H]3NC(=O)c2ccnnc2)no1`\n\n**Compound 34** had the highest reported free fraction in human plasma (**31%**, Table 6, p. 14147). There was no tie, so the rat IV half-life was not needed. [1](https://doi.org/10.1021/acs.jmedchem.1c01290)\n\n## References\n1. Chuang et al. *Discovery of Aficamten (CK-274), a Next-Generation Cardiac Myosin Inhibitor for the Treatment of Hypertrophic Cardiomyopathy* — https://doi.org/10.1021/acs.jmedchem.1c01290",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

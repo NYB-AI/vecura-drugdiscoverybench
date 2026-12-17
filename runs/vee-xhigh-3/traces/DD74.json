@@ -1,0 +1,64 @@
+{
+ "task": "DD74",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01c1",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the original September 2022 publication and look for chemical structures that can be verified against its drawings.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; ls -lah; curl -Ls 'https://patents.google.com/patent/US20220306652A1/en' -o patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');print(s.title);print([(m.get('name'),m.get('scheme'),m.get('content')) for m in s.select('meta') if m.get('name') in ['citation_pdf_url','citation_publication_date','DC.date']]);print(len(open('patent.html').read()));print(s.find(itemprop='abstract').get_text(' ',strip=True)[:3000] if s.find(itemprop='abstract') else '');print([(x.get('itemprop'),x.get('content'),x.get('href')) for x in s.find_all(itemprop='fullTextUrl')[:3]])\nPY",
+   "returncode": 1,
+   "output_chars": 2815,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.9,
+   "tool": "bash",
+   "intent": "I’ll identify the examples in the published application and check which structures are indexed under that publication number.",
+   "command": "file patent.html; if file patent.html|grep -q gzip; then mv patent.html patent.gz && gzip -dc patent.gz > patent.html && rm patent.gz; fi; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');print(s.title);print([(m.get('name'),m.get('scheme'),m.get('content')) for m in s.select('meta') if m.get('name') in ['citation_pdf_url','citation_publication_date','DC.date']]);print(len(open('patent.html').read()));print(s.find(itemprop='abstract').get_text(' ',strip=True)[:3000] if s.find(itemprop='abstract') else '');print([(x.get('itemprop'),x.get('content'),x.get('href')) for x in s.find_all(itemprop='fullTextUrl')[:3]]);d=s.find(itemprop='description');open('desc.txt','w').write(d.get_text('\\n',strip=True));print(d.get_text('\\n',strip=True)[-8000:])\nPY\ncurl -Ls --compressed 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20220306652/cids/JSON' -o cids.json; wc -c cids.json; head -c 400 cids.json",
+   "returncode": 0,
+   "output_chars": 807,
+   "output_preview": "patent.html: gzip compressed data, max speed, original size modulo 2^32 1782249\n<title>US20220306652A1 - Macrocyclic compounds for treating disease \n      - Google Patents</title>\n[('DC.date', 'dateSubmitted', '2022-02-14'), ('citation_pdf_url', None, 'https://patentimages.storage.googleapis.com/47/20/be/7ea106cf1ddf3c/US20220306652A1.pdf'), ('DC.date', None, '2022-09-29')]\n1771741\nAbstract The present disclosure relates to certain macrocyclic derivatives, pharmaceutical compositions containing them, and methods of using them to treat disease, such as cancer.\n[]\nCHANGE OF NAME (SEE DOCUMENT FO"
+  },
+  {
+   "step": 3,
+   "t_s": 20.6,
+   "tool": "bash",
+   "intent": "I’ll inspect the example headings and structure tables, and check the alternate indexing format for this same US application.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom collections import Counter\ns=BeautifulSoup(open('patent.html'),'lxml');print(Counter((x.name,x.get('class',[]).__str__()) for x in s.find_all(itemprop='description')).most_common(8)); d=s.find('section',itemprop='description') or s.find('div',class_='description');print(d.name,d.attrs);open('desc.txt','w').write(d.get_text('\\n',strip=True));print('tables',len(s.select('table')));print('heads',[(e.name,e.get_text(' ',strip=True)[:240]) for e in d.select('h1,h2,h3,h4,.heading')][-60:]);print('img',[(e.name,e.attrs) for e in d.find_all('img')[:3]])\nPY\nwc -l desc.txt; grep -inE '^example|^compound [[:digit:]]|^table [[:digit:]]' desc.txt|head -80; tail -c 7000 desc.txt; python - <<'PY'\nimport requests,concurrent.futures\nurls=['https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/'+x+'/cids/JSON' for x in ['US-2022306652-A1','US20220306652A1','US-20220306652-A1']];\ndef f(u):\n r=requests.get(u);print(r.status_code,u,len(r.content),r.text[:160]);\n if r.ok:open('pat_cids.json','w').write(r.text)\nwith concurrent.futures.ThreadPoolExecutor(3) as ex:list(ex.map(f,urls))\nPY",
+   "returncode": 0,
+   "output_chars": 9766,
+   "output_preview": "[(('span', '[]'), 8), (('section', '[]'), 1)]\nsection {'itemprop': 'description', 'itemscope': ''}\ntables 24\nheads [('h2', 'Description')]\nimg [('img', {'alt': 'Figure US20220306652A1-20220929-C00001', 'class': ['patent-full-image'], 'file': 'US20220306652A1-20220929-C00001.TIF', 'he': '38.27mm', 'height': '153', 'id': 'EMI-C00001', 'img-content': 'chem', 'img-format': 'tif', 'inline': 'no', 'orientation': 'portrait', 'src': 'https://patentimages.storage.googleapis.com/6e/64/10/945b73eb32ebe0/US20220306652A1-20220929-C00001.png', 'wi': '59.44mm', 'width': '238'}), ('img', {'alt': 'Figure US202"
+  },
+  {
+   "step": 4,
+   "t_s": 32.0,
+   "tool": "bash",
+   "intent": "I’ll calculate molecular weight, Crippen logP and ring sizes for the indexed structures, then check the leading candidates against the patent itself.",
+   "command": "cat > rank.py <<'PY'\nimport requests,json,os,concurrent.futures,pandas as pd\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,Crippen,rdMolDescriptors\nids=json.load(open('pat_cids.json'))['IdentifierList']['CID']; print('pubchem count',len(ids))\ndef f(ii):\n u='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,ii))+'/property/SMILES,MolecularFormula,Title,InChIKey/JSON';r=requests.get(u);r.raise_for_status();return r.json()['PropertyTable']['Properties']\nif not os.path.exists('indexed.json'):\n with concurrent.futures.ThreadPoolExecutor(5) as ex:flat=sum(list(ex.map(f,[ids[i:i+50] for i in range(0,len(ids),50)])),[])\n json.dump(flat,open('indexed.json','w'))\nrows=[]\nfor p in json.load(open('indexed.json')):\n smi=p.get('SMILES') or p.get('IsomericSMILES');m=Chem.MolFromSmiles(smi);assert m is not None\n mw=Descriptors.MolWt(m);lp=Crippen.MolLogP(m); ring=max([len(r) for r in m.GetRingInfo().AtomRings()] or [0]);\n if not 400<=mw<=500 or not ring>=12 or {a.GetSymbol() for a in m.GetAtoms()}-{'C','N','O','S','F','Cl','Br','H'}:continue\n rows.append((p['CID'],mw,lp,ring,p['InChIKey'],rdMolDescriptors.CalcMolFormula(m),smi,p['Title']))\ndf=pd.DataFrame(rows,columns=['CID','MW','LP','ring','key','formula','smiles','title']).sort_values(['LP','ring'],ascending=[False,True]);df.to_csv('eligible.tsv',sep='\\t',index=False);print(df[['CID','MW','LP','ring','key','formula','smiles']].head(25).to_string(index=False));print('qualified',len(df))\nPY\npython rank.py\npython - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');d=s.find('section',itemprop='description');\nfor i,t in enumerate(d.select('table')):print(i, len(t.select('tr')),len(t.select('img')),t.get_text(' ',strip=True)[:500])\nPY",
+   "returncode": 0,
+   "output_chars": 7703,
+   "output_preview": "[06:09:01] WARNING: not removing hydrogen atom without neighbors\n[06:09:01] WARNING: not removing hydrogen atom without neighbors\n[06:09:01] WARNING: not removing hydrogen atom without neighbors\n[06:09:01] WARNING: not removing hydrogen atom without neighbors\n[06:09:01] WARNING: not removing hydrogen atom without neighbors\n[06:09:01] WARNING: not removing hydrogen atom without neighbors\npubchem count 215\n      CID      MW     LP  ring                         key      formula                                                                                 smiles\n148207208 464.501 3.0185    13 KJ"
+  },
+  {
+   "step": 5,
+   "t_s": 41.9,
+   "tool": "bash",
+   "intent": "Two compounds share the top logP. I’ll verify their ring sizes, stereochemistry and reported masses against the application before applying the tie-breaker.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom rdkit import Chem\nfrom rdkit.Chem import Crippen,Descriptors,rdMolDescriptors\nimport pandas as pd\ns=BeautifulSoup(open('patent.html'),'lxml');tables=s.find('section',itemprop='description').select('table');\nfor t in tables[0].select('tr'):\n cells=t.select('td'); row=[c.get_text(' ',strip=True) for c in cells];\n if any(row):print('|'.join(row))\nprint('============ MS')\nfor t in tables[7].select('tr'):\n r=[c.get_text(' ',strip=True) for c in t.select('td') if c.get_text(' ',strip=True)];\n if '465.' in str(r)[:25]:print(r[:2]);\nfor _,r in pd.read_csv('eligible.tsv',sep='\\t').head(2).iterrows():\n m=Chem.MolFromSmiles(r.smiles);print('VERIFICATION',r.CID,Chem.MolToInchiKey(m),Descriptors.MolWt(m),Crippen.MolLogP(m),[len(a) for a in m.GetRingInfo().AtomRings()],rdMolDescriptors.CalcExactMolWt(m)+1.0072764666,r.title,Chem.FindMolChiralCenters(m));\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "Compound|Structure|Name|\n1||(3aR,11S,20aS)-7-fluoro-11-methyl- 2,3,3a,12,13,20a-hexahydro-1H,5H-17,19- (metheno)cyclopenta[5,6][l,4]oxazino[3,4- i]pyrazolo[4,3- f[1,4,8,10]benzoxatriazacyclotridecin- 14(11H)- one\n2||(7S)-3-amino-11-fluoro-7-methyl-4-oxo-14- (propan-2-yl)-4,5,6,7,13,14-hexahydro-1,15- ethenopyrazolo[4,3- f][1,4,8,10]benzoxatriazacyclotridecine-12- carbonitrile\n3||(3aR,11S,20aS)-7,9-difluoro-11-methyl- 2,3,3a,12,13,20a-hexahydro-1H,5H-17,19- (metheno)cyclopenta[5,6][1,4]oxazino[3,4- i]pyrazolo[4,3- f][1,4,8,10]benzoxatriazacyclotridecin- 14(11H)- one\n4||(3aR,11S,20aR)-7-fluoro-1"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "`464.50`, `KJHFCSHUOVKHQO-MSOLQXFVSA-N`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

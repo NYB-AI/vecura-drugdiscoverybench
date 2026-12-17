@@ -1,0 +1,127 @@
+{
+ "task": "DD37",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c61f",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the archived ChEMBL 35 mechanism records first, so later releases don’t change which drugs qualify.",
+   "command": "pwd; cat /srv/shared/MANIFEST.tsv; cat /vecura/docs/README.md | grep -iE 'chembl|fda|bulk|duckdb'; vecura help data; df -h .; python - <<'PY'\nimport requests\nu='https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_35/'\nr=requests.get(u, timeout=30);print(r.status_code);print(r.text[:12000])\nPY",
+   "returncode": 1,
+   "output_chars": 4514,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 12.6,
+   "tool": "bash",
+   "intent": "I’ll look for a release-35 copy of the mechanism, molecule hierarchy, and target tables so I can check all three together.",
+   "command": "cat /vecura/docs/apis/kb-chembl.md /vecura/docs/apis/kb-openfda.md | head -160; vecura data.catalog > catalog.json; head -c 4200 catalog.json; python - <<'PY'\nimport requests,concurrent.futures as cf\nurls={'hf':'https://huggingface.co/api/datasets?search=chembl_35&limit=100','hf2':'https://huggingface.co/api/datasets?search=chembl35&limit=100','ftp2':'https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_35/','ebi':'https://www.ebi.ac.uk/chembl/api/data/mechanism.json?target_chembl_id=CHEMBL203&limit=1000','ftp3':'https://ftp.ebi.ac.uk/ftp/pub/databases/chembl/ChEMBLdb/releases/chembl_35/','alt':'https://www.ebi.ac.uk/chembl/downloads','hug':'https://huggingface.co/api/datasets?search=chembl&limit=300'}\ndef go(ki):\n k,u=ki\n try:\n  r=requests.get(u,timeout=22);print(k,r.status_code, ([(i['id']) for i in r.json()] if k.startswith('hf') or k=='hug' else r.text[:2200]));\n  if r.ok:open(k+'.txt','w').write(r.text)\n except Exception as e:print(k,str(e)[:240])\nwith cf.ThreadPoolExecutor(8) as ex:list(ex.map(go,urls.items()))\nPY",
+   "args": {
+    "timeout": 600
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 33.9,
+   "tool": "bash",
+   "intent": "I’ll check which ChEMBL 35 files expose the mechanism records without needing the full bioactivity database.",
+   "command": "ls -lh; python - <<'PY'\nfrom glob import glob\nfrom bs4 import BeautifulSoup as S\nfor f in glob('ftp*.txt'):\n print(f);print(S(open(f).read(),'html.parser').get_text(' ',strip=True)[:6500])\nimport json\nprint('candidate sources', [x['id'] for x in json.load(open('hug.txt')) if any(s in x['id'].lower() for s in ['sql','parq','chembl-35','chembl_35','chembl35','chembl-all'])]);print([(x['dataset'],x['rows']) for x in json.load(open('catalog.json'))['datasets'] if 'chembl' in str(x).lower() and ('mechanism' in x['dataset'] or x['dataset'].startswith('chembl'))]);\nPY\nvecura platform.info --topic routing | head -c 1400",
+   "returncode": 0,
+   "output_chars": 2727,
+   "output_preview": "total 1.1M\n-rw-r--r-- 1 10330 10330 773K Dec 10 05:13 alt.txt\ndrwxr-xr-x 2 10330 10330   63 Dec 10 05:14 bash_outputs\n-rw-r--r-- 1 10330 10330 2.1K Dec 10 05:13 catalog.json\n-rw-r--r-- 1 10330 10330  93K Dec 10 05:14 ebi.txt\n-rw-r--r-- 1 10330 10330 5.6K Dec 10 05:13 ftp2.txt\n-rw-r--r-- 1 10330 10330  478 Dec 10 05:13 hf.txt\n-rw-r--r-- 1 10330 10330  478 Dec 10 05:13 hf2.txt\n-rw-r--r-- 1 10330 10330 142K Dec 10 05:13 hug.txt\nftp2.txt\nIndex of /pub/databases/chembl/ChEMBLdb/releases/chembl_35 Index of /pub/databases/chembl/ChEMBLdb/releases/chembl_35 Name Last modified Size Description Parent D"
+  },
+  {
+   "step": 4,
+   "t_s": 54.8,
+   "tool": "bash",
+   "intent": "I’ll look for the archived drug-mechanism table and check how its EGFR target maps to UniProt.",
+   "command": "cat > probe.py <<'PY'\nimport requests,concurrent.futures as cf\nfrom bs4 import BeautifulSoup as BS\nbase='https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_35/'\nurls={'readme':base+'README','notes':base+'chembl_35_release_notes.txt','rdf':'https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBL-RDF/','rdfother':'https://ftp.ebi.ac.uk/pub/databases/RDF/chembl/','ot':'https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/25.03/output/','ot2':'https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/25.06/output/','chemblpg':'https://chembl-data.alwaysdata.net/','chembl35gz':base+'chembl_35_mysql.tar.gz','target':'https://www.ebi.ac.uk/chembl/api/data/target/CHEMBL203.json','unimapping':base+'chembl_uniprot_mapping.txt'}\ndef get(it):\n k,u=it\n try:\n  isbin=k=='chembl35gz';r=requests.get(u,headers={'Range':'bytes=0-1023'} if isbin else {},timeout=32,stream=isbin)\n  if isbin:print(k,r.status_code,dict(r.headers));r.close();return\n  print(k,r.status_code,BS(r.text,'html.parser').get_text(' ',strip=True)[:3500] if k not in ('target','unimapping') else ([a for a in r.text.splitlines() if 'P00533' in a][:1][0][:1200] if 'P00533' in r.text else r.text[:400]));\n  if r.ok:open(k+'.txt','w').write(r.text)\n except Exception as e:print(k,str(e)[:250])\nwith cf.ThreadPoolExecutor(12) as exe: list(exe.map(get,urls.items()))\nPY\npython probe.py",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "chemblpg HTTPSConnectionPool(host='chembl-data.alwaysdata.net', port=443): Max retries exceeded with url: / (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 403 Forbidden')))\nrdfother 200 Index of /pub/databases/RDF/chembl Index of /pub/databases/RDF/chembl Name Last modified Size Description Parent Directory - 15.3/ 2013-03-16 10:59 - 15.5/ 2013-03-16 11:18 - 15.6/ 2013-04-02 16:30 - 15.7/ 2013-05-02 09:10 - 15.8/ 2013-05-02 10:25 - 16.0/ 2013-09-09 09:55 - 17.0/ 2013-09-17 11:10 - 18.0/ 2014-04-02 16:01 - 19.0/ 2014-07-23 09:37 - 20.0/ 2015-02-02 20:58 -"
+  },
+  {
+   "step": 5,
+   "t_s": 68.4,
+   "tool": "bash",
+   "intent": "I’ll inspect ChEMBL’s archived RDF export for the records that link drugs to mechanism targets.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup as BS\nu='https://ftp.ebi.ac.uk/pub/databases/RDF/chembl/35.0/'\nr=requests.get(u,timeout=25);print(r.status_code);print(BS(r.text,'html.parser').get_text(' ',strip=True)[:8500]);open('rdf35.txt','w').write(r.text)\nPY",
+   "returncode": 0,
+   "output_chars": 1473,
+   "output_preview": "200\nIndex of /pub/databases/RDF/chembl/35.0 Index of /pub/databases/RDF/chembl/35.0 Name Last modified Size Description Parent Directory - LICENSE 2024-12-11 10:45 21K README 2024-12-11 10:45 805 REQUIRED.ATTRIBUTION 2024-12-11 10:45 675 cco.ttl.gz 2024-12-11 10:45 7.6K chembl_35.0_activity.ttl.gz 2024-12-11 10:45 813M chembl_35.0_assay.ttl.gz 2024-12-11 10:45 261M chembl_35.0_bindingsite.ttl.gz 2024-12-11 10:45 158K chembl_35.0_biocmpt.ttl.gz 2024-12-11 10:45 225K chembl_35.0_cellline.ttl.gz 2024-12-11 10:45 69K chembl_35.0_complextarget_targetcmpt_ls.ttl.gz 2024-12-11 10:45 17K chembl_35.0_d"
+  },
+  {
+   "step": 6,
+   "t_s": 75.8,
+   "tool": "bash",
+   "intent": "I’ll join the release-35 mechanism records to the parent-drug hierarchy, counting each distinct target only once per parent.",
+   "command": "cat > rdfget.py <<'PY'\nimport requests,concurrent.futures as cf,gzip\nbase='https://ftp.ebi.ac.uk/pub/databases/RDF/chembl/35.0/chembl_35.0_'\ndef run(f):\n r=requests.get(base+f+'.ttl.gz',timeout=50);r.raise_for_status();txt=gzip.decompress(r.content);open(f+'.ttl','wb').write(txt);print(f,len(txt),txt[:2700].decode())\nwith cf.ThreadPoolExecutor(4) as ex:list(ex.map(run,['moa','molhierarchy']))\nPY\npython rdfget.py; grep -n -m3 -E 'CHEMBL203\\b' moa.ttl; grep -A9 -B2 -m1 -E 'CHEMBL203\\b' moa.ttl; ls -lh *.ttl",
+   "returncode": 2,
+   "output_chars": 4401,
+   "output_preview": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.12/site-packages/urllib3/connectionpool.py\", line 779, in urlopen\n    self._prepare_proxy(conn)\n  File \"/usr/local/lib/python3.12/site-packages/urllib3/connectionpool.py\", line 1074, in _prepare_proxy\n    conn.connect()\n  File \"/usr/local/lib/python3.12/site-packages/urllib3/connection.py\", line 844, in connect\n    self._tunnel()\n  File \"/usr/local/lib/python3.12/http/client.py\", line 1029, in _tunnel\n    raise OSError(f\"Tunnel connection failed: {code} {message.strip()}\")\nOSError: Tunnel connection failed: 502 Bad Gateway\n\nThe "
+  },
+  {
+   "step": 7,
+   "t_s": 83.1,
+   "tool": "bash",
+   "intent": "I’ll retrieve the archived tables from ChEMBL’s mirror and inspect how each mechanism row identifies its drug and target.",
+   "command": "python - <<'PY'\np='rdfget.py'\ns=open(p).read().replace(\"r=requests.get(base+f+'.ttl.gz',timeout=50);r.raise_for_status();\", \"\\n for prefix in [base,base.replace('RDF/chembl','chembl/ChEMBL-RDF')]:\\n  try:\\n   r=requests.get(prefix+f+'.ttl.gz',timeout=40);r.raise_for_status();break\\n  except Exception as e:print(f,str(e)[:200]);continue\\n else: return\\n \");open(p,'w').write(s)\nPY\npython rdfget.py; ls -lh *.ttl; head -40 moa.ttl | cut -c1-900; grep -A9 -B5 -m1 -E 'CHEMBL203\\b' moa.ttl | cut -c1-800",
+   "returncode": 0,
+   "output_chars": 3300,
+   "output_preview": "moa HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries exceeded with url: /pub/databases/RDF/chembl/35.0/chembl_35.0_moa.ttl.gz (Caused by ProxyError('Unable to connect to proxy', OSError('T\nmoa HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries exceeded with url: /pub/databases/chembl/ChEMBL-RDF/35.0/chembl_35.0_moa.ttl.gz (Caused by ProxyError('Unable to connect to proxy', OSE\nmolhierarchy 19753620 @prefix bao: <http://www.bioassayontology.org/bao#> .\n@prefix bibo: <http://purl.org/ontology/bibo/> .\n@prefix cco: <http://rdf.ebi.ac.uk/terms/chembl#> .\n@prefix chemb"
+  },
+  {
+   "step": 8,
+   "t_s": 102.5,
+   "tool": "bash",
+   "intent": "I’ll retrieve FDA application histories alongside the ChEMBL records so the approval dates come from FDA, not clinical-phase metadata.",
+   "command": "cat > getmore.py <<'PY'\nimport requests,gzip,concurrent.futures as cf,os,json\nfrom urllib.parse import urlencode\nids=sorted({x['parent_molecule_chembl_id'] for x in json.load(open('ebi.txt'))['mechanisms']});u='https://www.ebi.ac.uk/chembl/api/data/molecule.json?'+urlencode({'molecule_chembl_id__in':','.join(ids),'limit':1000,'only':'molecule_chembl_id,pref_name,molecule_type,first_approval'});base='https://ftp.ebi.ac.uk/pub/databases/RDF/chembl/35.0/chembl_35.0_'\nq={'moa':base+'moa.ttl.gz','targetrdf':base+'target.ttl.gz','fda':'https://www.fda.gov/media/89850/download','mols':u,'fdadl':'https://www.fda.gov/drugs/drug-approvals-and-databases/drugsfda-data-files'}\ndef go(it):\n k,u=it\n try:\n  r=requests.get(u,timeout=40);r.raise_for_status();print(k,len(r.content),r.headers.get('content-type'))\n  if k in ('moa','targetrdf'):open(k+'.ttl','wb').write(gzip.decompress(r.content))\n  elif k=='mols':open(k+'.json','w').write(r.text);print([(a['pref_name'],a['molecule_chembl_id'],a['first_approval']) for a in r.json()['molecules'] if a['molecule_type']=='Small molecule'])\n  else:open(k+'.dat','wb').write(r.content)\n except Exception as e:print(k,repr(e)[:480]);\nwith cf.ThreadPoolExecutor(6) as ex:list(ex.map(go,q.items()))\nPY\npython getmore.py; test -f moa.ttl && (sed -n '40,118p' moa.ttl | head -60; grep -A7 -B7 -m1 'CHEMBL203\\b' moa.ttl); test -f fda.dat && file fda.dat; test -f fdadl.dat && grep -oE 'href=\"[^\\\"]*(zip|download)[^\\\"]*\"' fdadl.dat | head -20",
+   "returncode": 1,
+   "output_chars": 5187,
+   "output_preview": "targetrdf ProxyError(MaxRetryError(\"HTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries exceeded with url: /pub/databases/RDF/chembl/35.0/chembl_35.0_target.ttl.gz (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 502 Bad Gateway')))\"))\nmoa 344117 application/x-gzip\nfdadl HTTPError('404 Client Error: Not Found for url: https://www.fda.gov/apology_objects/abuse-detection-apology.html')\nfda HTTPError('404 Client Error: Not Found for url: https://www.fda.gov/apology_objects/abuse-detection-apology.html')\nmols 8919 application/json\n[('ERLOTINIB', '"
+  },
+  {
+   "step": 9,
+   "t_s": 124.7,
+   "tool": "bash",
+   "intent": "I’ll identify the EGFR-only parents in ChEMBL 35 and check their original FDA applications and any withdrawal records.",
+   "command": "cat > screen.py <<'PY'\nimport json,re,collections as C, pandas as pd\nh=dict(re.findall(r'chembl_molecule:(CHEMBL\\d+) cco:hasParentMolecule chembl_molecule:(CHEMBL\\d+)',open('molhierarchy.ttl').read())); print('child map',len(h))\nr=pd.read_csv('unimapping.txt',sep='\\t');\ns=open('moa.ttl').read(); midmol=dict(re.findall(r'chembl_molecule:(CHEMBL\\d+) cco:hasMechanism chembl_moa:CHEMBL_MEC_(\\d+)',s)) # not 1-1! instead reverse\nms={me:mo for mo,me in re.findall(r'chembl_molecule:(CHEMBL\\d+) cco:hasMechanism chembl_moa:CHEMBL_MEC_(\\d+)',s)}; ts=dict(re.findall(r'chembl_moa:CHEMBL_MEC_(\\d+) cco:hasTarget chembl_target:(CHEMBL\\d+)',s)); typ=dict(re.findall(r'chembl_moa:CHEMBL_MEC_(\\d+) cco:mechanismDescription [^\\n]*\\n\\s*cco:mechanismActionType \"([^\"]+)\"',s));print('mechanism rows',len(ms),len(ts),len(typ)); rows=[(me,mo,h.get(mo,mo),ts.get(me),typ.get(me)) for me,mo in ms.items()];df=pd.DataFrame(rows,columns=['mech','mol','par','tar','act']);egfr=df.query('tar==\"CHEMBL203\"');print('EGFR actions',egfr.act.value_counts(dropna=False));print('num egfr parent',egfr.par.nunique());cand=df[df.par.isin(egfr.query('act==\"INHIBITOR\"').par)];mols={x['molecule_chembl_id']:x for x in json.load(open('mols.json'))['molecules']};out=[]\nfor par,g in cand.groupby('par'):\n m=mols.get(par,{}); targets=sorted(g.tar.dropna().unique());out.append({'par':par,'name':m.get('pref_name'),'type':m.get('molecule_type'),'targets':targets,'forms':sorted(g.mol.unique()),'n_egfr':len(g[g.tar=='CHEMBL203'])});\nout=pd.DataFrame(out).sort_values(by='name');print(out.to_string(index=False));out.to_json('candidate.json',orient='records');cand.to_csv('rows.csv',index=False)\nPY\npython screen.py; cat > fdacheck.py <<'PY'\nimport requests,concurrent.futures as cf\nfrom urllib.parse import urlencode\nurls={'fdazip':'https://www.accessdata.fda.gov/drugsatfda_docs/DrugsatFDA_Data_Files.zip','fdarecords':'https://api.fda.gov/drug/drugsfda.json?'+urlencode({'search':'products.brand_name.exact:(\"TAGRISSO\" OR \"LAZCLUZE\" OR \"EXKIVITY\" OR \"IRESSA\" OR \"VIZIMPRO\")','limit':99}),'withdraw':'https://www.federalregister.gov/api/v1/documents.json?'+urlencode({'conditions[term]':'\"EXKIVITY\"','per_page':30}),'bulkfda':'https://api.fda.gov/download.json','cder':'https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=206995'}\ndef go(kv):\n k,u=kv\n try:\n  r=requests.get(u,timeout=65);print(k,r.status_code,len(r.content),r.url[:180]);\n  if r.ok:open(k+'.dat','wb').write(r.content)\n except Exception as e:print(k,str(e)[:200])\nwith cf.ThreadPoolExecutor(6) as ex:list(ex.map(go,urls.items()))\nPY\npython fdacheck.py",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "child map 117600\nmechanism rows 7330 6787 6787\nEGFR actions act\nINHIBITOR                        76\nANTAGONIST                        4\nBINDING AGENT                     2\nVACCINE ANTIGEN                   1\nCROSS-LINKING AGENT               1\nNEGATIVE ALLOSTERIC MODULATOR     1\nName: count, dtype: int64\nnum egfr parent 70\n          par                  name           type                                                                                                   targets                          forms  n_egfr\nCHEMBL4297865           ABIVERTINIB Small molecule                             "
+  },
+  {
+   "step": 10,
+   "t_s": 136.8,
+   "tool": "bash",
+   "intent": "I’ll verify the original approval dates for Tagrisso and Lazcluze and check the effective date of Exkivity’s withdrawal.",
+   "command": "python - <<'PY'\nimport json,pandas as pd\nx=json.load(open('fdarecords.dat'));print(x['meta']['results']);\nfor a in x['results']:\n print(a['application_number'],[(p['brand_name'],p.get('marketing_status'),p['active_ingredients']) for p in a['products']],[(s['submission_type'],s['submission_number'],s['submission_status'],s['submission_status_date']) for s in a['submissions'] if s['submission_type']=='ORIG'],[(s.get('submission_status_date'),s.get('submission_type')) for s in a['submissions'] if s.get('submission_status_date','').startswith('2024')]);\nw=json.load(open('withdraw.dat'));print([(z['title'],z['publication_date'],z['html_url'],z.get('abstract')) for z in w['results']]);\nl=json.load(open('bulkfda.dat'))['results']['drug']['drugsfda'];print(l)\nprint(pd.DataFrame(json.load(open('candidate.json'))).query('name==\"LAZERTINIB\"').to_string(index=False));print(open('rows.csv').read().splitlines()[:2]);\nPY\nls -lh moa.ttl; grep -E 'CHEMBL4558324|CHEMBL3353410' rows.csv; cat /vecura/docs/apis/kb-batch.md | head -57",
+   "returncode": 0,
+   "output_chars": 7304,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 11,
+   "t_s": 153.7,
+   "tool": "bash",
+   "intent": "I’ll cross-check the EGFR-only candidates against Drugs@FDA by ingredient name, so a later indication or reapproval isn’t mistaken for a drug’s first approval.",
+   "command": "cat > finish.py <<'PY'\nimport requests,concurrent.futures as cf,json,re,io,zipfile\nfrom bs4 import BeautifulSoup as BS\nurls={'fdaall':json.load(open('bulkfda.dat'))['results']['drug']['drugsfda']['partitions'][0]['file'],'tag':'https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=208065','laz':'https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=219008','freg':'https://www.federalregister.gov/api/v1/documents/2024-15371.json','oldg':'https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=021399'}\ndef go(it):\n k,u=it\n try:\n  r=requests.get(u,timeout=60);r.raise_for_status();print(k,len(r.content));\n  if k=='fdaall':\n   z=zipfile.ZipFile(io.BytesIO(r.content)); d=json.load(z.open(z.namelist()[0]))['results'];cand=json.load(open('candidate.json'));reg={}\n   for a in cand:\n    if a['targets']!=['CHEMBL203'] or a['type']!='Small molecule':continue\n    name=a['name'];hits=[(ent['application_number'],sorted({s['submission_status_date'] for s in ent.get('submissions',[]) if s.get('submission_status')=='AP' and s['submission_type']=='ORIG'})) for ent in d if any(name in i['name'].upper() for p in ent.get('products',[]) for i in p.get('active_ingredients',[]))];reg[name]=sorted(hits,key=lambda x:x[1]);\n   print({k:v[:2] for k,v in reg.items() if v});print('no matches for',sorted(k for k,v in reg.items() if not v));open('allscreen.json','w').write(json.dumps(reg))\n  elif k=='freg':\n   j=r.json();print('withdraw',[(s,j.get(s)) for s in ('effective_on','dates','html_url','raw_text_url')]);open('fr.json','w').write(r.text)\n  else:\n   t=BS(r.text,'html.parser').get_text(' ',strip=True);print(k,re.findall(r'.{0,28}ORIG.{0,50}',t)[-10:],t[t.find('Drug Name'):t.find('Drug Name')+280]);open(k+'.html','w').write(r.text)\n except Exception as e:print(k,str(e)[:300])\nwith cf.ThreadPoolExecutor(6) as ex:list(ex.map(go,urls.items()))\nPY\npython finish.py; python - <<'PY'\nexec(open('screen.py').read().split('cand=df[')[0]);mols={m['molecule_chembl_id']:m['pref_name'] for m in json.load(open('mols.json'))['molecules']};print(egfr.query('act!=\"INHIBITOR\"').assign(name=lambda d:d.par.map(mols)))\nPY",
+   "returncode": 0,
+   "output_chars": 3153,
+   "output_preview": "freg 4269\nwithdraw [('effective_on', None), ('dates', 'Approval is withdrawn as of July 15, 2024.'), ('html_url', 'https://www.federalregister.gov/documents/2024/07/15/2024-15371/takeda-pharmaceuticals-usa-inc-withdrawal-of-approval-of-new-drug-application-for-exkivity'), ('raw_text_url', 'https://www.federalregister.gov/documents/full_text/text/2024/07/15/2024-15371.txt')]\nlaz 36304\nlaz ['Insert Notes Url 08/19/2024 ORIG-1 Approval Type 1 - New Molecular Entity PRIORITY', '19008s003lbl.pdf 08/19/2024 ORIG-1 Approval Label (PDF) https://www.accessdata.fda'] Drug Name Active Ingredients Strengt"
+  }
+ ],
+ "n_steps": 11,
+ "final_answer": "**Osimertinib and lazertinib** were the only small-molecule parent drugs that met all criteria. After grouping alternate forms by parent and counting each target ID only once across variant-specific mechanism rows, both had exactly one ChEMBL 35 mechanism target: human EGFR (CHEMBL203; UniProt **P00533**). [1](https://ftp.ebi.ac.uk/pub/databases/RDF/chembl/35.0/)\n\n| Parent drug | Parent ChEMBL ID | Target UniProt ID | First FDA approval |\n|---|---|---|---|\n| Osimertinib (Tagrisso) | **CHEMBL3353410** | **P00533** | November 13, 2015 [2](https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=208065) |\n| Lazertinib (Lazcluze) | **CHEMBL4558324** | **P00533** | August 19, 2024 [3](https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=219008) |\n\nBoth remained FDA-approved on December 31, 2024. Mobocertinib did not qualify: FDA withdrew its approval effective July 15, 2024. [4](https://www.federalregister.gov/documents/2024/07/15/2024-15371/takeda-pharmaceuticals-usa-inc-withdrawal-of-approval-of-new-drug-application-for-exkivity)\n\n## References\n1. ChEMBL 35 RDF archive — drug mechanisms and molecule hierarchy — https://ftp.ebi.ac.uk/pub/databases/RDF/chembl/35.0/\n2. Drugs@FDA: Tagrisso, NDA 208065 — https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=208065\n3. Drugs@FDA: Lazcluze, NDA 219008 — https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=219008\n4. FDA: Withdrawal of approval for Exkivity (mobocertinib succinate) — https://www.federalregister.gov/documents/2024/07/15/2024-15371/takeda-pharmaceuticals-usa-inc-withdrawal-of-approval-of-new-drug-application-for-exkivity",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 87.5,
+  "solved": false
+ }
+}

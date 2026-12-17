@@ -1,0 +1,47 @@
+{
+ "task": "DD64",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0177",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how 9L3Q records the inhibitor in author chain T, including its sequence and ring closure.",
+   "command": "curl -Ls https://files.rcsb.org/download/9L3Q.cif -o e.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('e.cif').sole_block()\nfor c in ['entity','entity_poly','struct_conn','citation']:\n t=b.get_mmcif_category('_'+c+'.');print(c); print([(k,str(v)[:700]) for k,v in t.items() if k not in ('pdbx_seq_one_letter_code_can','pdbx_seq_one_letter_code')]);\nt=b.get_mmcif_category('_atom_site.'); print(set((t['label_entity_id'][i],t['label_asym_id'][i],t['label_seq_id'][i],t['label_comp_id'][i]) for i,a in enumerate(t['auth_asym_id']) if a=='T'))\nPY",
+   "args": {
+    "}": ""
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "entity\n[('id', \"['1', '2', '3', '4']\"), ('type', \"['polymer', 'polymer', 'branched', 'non-polymer']\"), ('src_method', \"['man', 'syn', 'man', 'syn']\"), ('pdbx_description', \"['Spike glycoprotein', 'TYR-ASP-PRO-28J-LEU-THR-PRO-LEU-GLY-PHE-LYS-CCS-GLY-NH2', '2-acetamido-2-deoxy-beta-D-glucopyranose-(1-4)-2-acetamido-2-deoxy-beta-D-glucopyranose', '2-acetamido-2-deoxy-beta-D-glucopyranose']\"), ('formula_weight', \"['132334.469', '1480.727', '424.401', '221.208']\"), ('pdbx_number_of_molecules', \"['3', '3', '15', '22']\"), ('pdbx_ec', '[None, None, None, None]'), ('pdbx_mutation', '[None, None, None, "
+  },
+  {
+   "step": 2,
+   "t_s": 5.9,
+   "tool": "bash",
+   "intent": "I’ll verify the two nonstandard residues and the atoms that close the macrocycle before generating the SMILES.",
+   "command": "grep -E '^covale.* D |^28J |^CCS |prd_' e.cif |head -35; for a in 28J CCS; do curl -Ls https://files.rcsb.org/ligands/download/$a.cif -o $a.cif; grep SMILES $a.cif; done; grep -i PRD_ e.cif | head",
+   "returncode": 0,
+   "output_chars": 2977,
+   "output_preview": "28J 'D-peptide linking'          . D-alloisoleucine                         ? 'C6 H13 N O2'    131.173 \nCCS 'L-peptide linking'          n 'CARBOXYMETHYLATED CYSTEINE'             ? 'C5 H9 N O4 S'   179.194 \ncovale3  covale one  ? A ASN 136  ND2 ? ? ? 1_555 G  NAG .    C1 ? ? A ASN 149  D NAG 1    1_555 ? ? ? ? ? ? ? 1.448 ? \ncovale38 covale one  ? D TYR 1    N   ? ? ? 1_555 D  CCS 12   CE ? ? T TYR 1    T CCS 12   1_555 ? ? ? ? ? ? ? 1.333 ? ? \ncovale39 covale both ? D PRO 3    C   ? ? ? 1_555 D  28J 4    N  ? ? T PRO 3    T 28J 4    1_555 ? ? ? ? ? ? ? 1.329 ? ? \ncovale40 covale both ? D 28J"
+  },
+  {
+   "step": 3,
+   "t_s": 12.9,
+   "tool": "bash",
+   "intent": "I’ll canonicalize the neutral peptide with RDKit and check its stereochemistry, net charge and molecular mass.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors, rdMolDescriptors\ns='N1[C@@H](Cc2ccc(O)cc2)C(=O)N[C@@H](CC(=O)O)C(=O)N2CCC[C@H]2C(=O)N[C@H]([C@@H](C)CC)C(=O)N[C@@H](CC(C)C)C(=O)N[C@@H]([C@H](O)C)C(=O)N2CCC[C@H]2C(=O)N[C@@H](CC(C)C)C(=O)NCC(=O)N[C@@H](Cc2ccccc2)C(=O)N[C@@H](CCCCN)C(=O)N[C@@H](CSCC1=O)C(=O)NCC(N)=O'\nm=Chem.MolFromSmiles(s);print(Chem.FindMolChiralCenters(m));print(Descriptors.MolWt(m),rdMolDescriptors.CalcMolFormula(m),Chem.GetFormalCharge(m));print(Chem.MolToSmiles(m))\nPY",
+   "returncode": 0,
+   "output_chars": 418,
+   "output_preview": "[(1, 'S'), (13, 'S'), (24, 'S'), (28, 'R'), (29, 'S'), (36, 'S'), (44, 'S'), (45, 'R'), (54, 'S'), (58, 'S'), (70, 'S'), (81, 'S'), (90, 'R')]\n1462.7370000000005 C69H103N15O18S 0\nCC[C@H](C)[C@H]1NC(=O)[C@@H]2CCCN2C(=O)[C@H](CC(=O)O)NC(=O)[C@H](Cc2ccc(O)cc2)NC(=O)CSC[C@@H](C(=O)NCC(N)=O)NC(=O)[C@H](CCCCN)NC(=O)[C@H](Cc2ccccc2)NC(=O)CNC(=O)[C@H](CC(C)C)NC(=O)[C@@H]2CCCN2C(=O)[C@H]([C@@H](C)O)NC(=O)[C@H](CC(C)C)NC1=O\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "`CC[C@H](C)[C@H]1NC(=O)[C@@H]2CCCN2C(=O)[C@H](CC(=O)O)NC(=O)[C@H](Cc2ccc(O)cc2)NC(=O)CSC[C@@H](C(=O)NCC(N)=O)NC(=O)[C@H](CCCCN)NC(=O)[C@H](Cc2ccccc2)NC(=O)CNC(=O)[C@H](CC(C)C)NC(=O)[C@@H]2CCCN2C(=O)[C@H]([C@@H](C)O)NC(=O)[C@H](CC(C)C)NC1=O`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

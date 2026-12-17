@@ -1,0 +1,114 @@
+{
+ "task": "DD04",
+ "dataset_task_id": "69b03699a937c74c3ac4222b",
+ "capability": "sar_affinity",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll identify D and its binding-site residues in 7K6O so all five comparisons use the same crystal pose.",
+   "command": "curl -s https://files.rcsb.org/download/7K6O.cif -o ref.cif; grep -Ei '^(_struct.title|.*covale.*|.*sulfonamide.*|.*sulfamide.*|_citation.title)' ref.cif |head -20; cat /vecura/docs/apis/kb-cocrystal-analogs.md|head -65; python - <<'PY'\nimport gemmi\ns=gemmi.read_structure('ref.cif');print([(c.name,[(r.name,str(r.seqid)) for r in c if r.het_flag=='H' and r.name!='HOH'][:50]) for c in s[0]])\nPY",
+   "returncode": 0,
+   "output_chars": 651,
+   "output_preview": "[platform documentation omitted: kb-cocrystal-analogs.md]\n_citation.title                     'Structure-Based Drug Design and Synthesis of PI3K alpha-Selective Inhibitor (PF-06843195).' \n'(3S)-3-[4-(2-aminopyrimidin-5-yl)-2-(morpholin-4-yl)-5,6-dihydro-7H-pyrrolo[2,3-d]pyrimidin-7-yl]-N-methylpyrrolidine-1-sulfonamide' \n'(3S)-3-[4-(2-aminopyrimidin-5-yl)-2-(morpholin-4-yl)-5,6-dihydro-7H-pyrrolo[2,3-d]pyrimidin-7-yl]-N-methylpyrrolidine-1-sulfonamide' \n'(3S)-3-[4-(2-aminopyrimidin-5-yl)-2-(morpholin-4-yl)-5,6-dihydro-7H-pyrrolo[2,3-d]pyrimidin-7-yl]-N-methylpyrrolidine-1-sulfonamide' \n_struct.title                        'Crystal structure of PI3Kal"
+  },
+  {
+   "step": 2,
+   "t_s": 9.2,
+   "tool": "bash",
+   "intent": "I’ll check which charged and polar groups surround the pyrrolidine substituent, where the five inhibitors differ.",
+   "command": "curl -s https://files.rcsb.org/ligands/download/VY1.cif -o lig.cif; grep -E 'SMILES| VY1 ' lig.cif|tail -12; python - <<'PY'\nimport gemmi\ns=gemmi.read_structure('ref.cif');c=s[0][0];l=c['9001'][0];print([(a.name,[(r.name,r.seqid.num,b.name,round(b.pos.dist(a.pos),1)) for r in c if r!=l for b in r if b.pos.dist(a.pos)<4][:16]) for a in l][-35:]);print([(r.seqid.num,r.name) for r in c][:5])\nPY",
+   "returncode": 0,
+   "output_chars": 5023,
+   "output_preview": "VY1  H10  H21  H  0  1  N  N  N  -20.839  10.608  26.913   1.203   2.250  -0.220  H10  VY1  53  \nVY1  H36  H22  H  0  1  N  N  N  -20.836  15.096  28.908   4.850  -1.071   1.257  H36  VY1  54  \nVY1  H34  H23  H  0  1  N  N  N  -20.703  14.843  30.682   5.257  -2.120  -0.122  H34  VY1  55  \nVY1  H35  H24  H  0  1  N  N  N  -19.843  13.744  29.550   6.482  -1.768   1.120  H35  VY1  56  \nVY1  H49  H25  H  0  1  N  N  N  -13.464   4.847  22.514  -8.146   2.050  -1.010  H49  VY1  57  \nVY1  H50  H26  H  0  1  N  N  N  -13.534   3.784  23.752  -7.361   3.431  -1.559  H50  VY1  58  \nVY1  H37  H27  H  "
+  },
+  {
+   "step": 3,
+   "t_s": 18.2,
+   "tool": "bash",
+   "intent": "I’ll map the common scaffold and check the deposited hydrogens before calculating clashes and electrostatic energies.",
+   "command": "python - <<'PY'\nimport gemmi\ns=gemmi.read_structure('ref.cif'); c=s[0][0];print([(a.name,a.element.name) for a in c['770'][0]]);print([(a.name,a.element.name) for a in c['9001'][0]][:34]);\nPY\nwhich pdb2pqr || true; grep '^VY1 ' lig.cif|grep -E ' S3 | N6 ' |tail -12; grep '^_citation.pdbx_database_id' ref.cif; grep 'amber' /dev/null || true",
+   "returncode": 0,
+   "output_chars": 1206,
+   "output_preview": "[('N', 'N'), ('CA', 'C'), ('C', 'C'), ('O', 'O'), ('CB', 'C'), ('CG', 'C'), ('CD', 'C'), ('NE', 'N'), ('CZ', 'C'), ('NH1', 'N'), ('NH2', 'N')]\n[('C22', 'C'), ('C27', 'C'), ('C21', 'C'), ('C15', 'C'), ('C20', 'C'), ('C16', 'C'), ('C18', 'C'), ('C24', 'C'), ('C14', 'C'), ('C8', 'C'), ('C13', 'C'), ('C7', 'C'), ('C29', 'C'), ('C33', 'C'), ('C11', 'C'), ('C30', 'C'), ('C32', 'C'), ('C9', 'C'), ('C1', 'C'), ('N23', 'N'), ('N26', 'N'), ('N19', 'N'), ('N17', 'N'), ('N12', 'N'), ('N28', 'N'), ('N6', 'N'), ('N25', 'N'), ('N2', 'N'), ('O4', 'O'), ('O5', 'O'), ('O31', 'O'), ('S3', 'S'), ('H48', 'H'), ('H"
+  },
+  {
+   "step": 4,
+   "t_s": 24.7,
+   "tool": "bash",
+   "intent": "I’ll assign receptor charges at pH 7.4 and prepare the crystal coordinates for the torsion scan.",
+   "command": "pip -q install pdb2pqr >install.log 2>&1; which pdb2pqr; python - <<'PY'\nimport gemmi\ns=gemmi.read_structure('ref.cif');s.remove_ligands_and_waters();s.remove_hydrogens();s.remove_alternative_conformations();s.write_pdb('prot.pdb')\nPY\npdb2pqr --ff=AMBER --with-ph=7.4 --keep-chain prot.pdb prot.pqr >prep.log 2>&1; tail -8 prep.log; head -3 prot.pqr; grep '^VY1  .*  .*  \\(SING\\|DOUB\\)' lig.cif|head -44",
+   "returncode": 0,
+   "output_chars": 1517,
+   "output_preview": "bash: line 5: pdb2pqr: command not found\nhead: cannot open 'prot.pqr' for reading: No such file or directory\nVY1  N25  C24  SING  N  N   1  \nVY1  N23  C24  DOUB  Y  N   2  \nVY1  N23  C22  SING  Y  N   3  \nVY1  C24  N26  SING  Y  N   4  \nVY1  C22  C21  DOUB  Y  N   5  \nVY1  N26  C27  DOUB  Y  N   6  \nVY1  C21  C27  SING  Y  N   7  \nVY1  C21  C20  SING  N  N   8  \nVY1  C14  C15  SING  N  N   9  \nVY1  C14  C13  SING  N  N  10  \nVY1  C20  C15  DOUB  Y  N  11  \nVY1  C20  N19  SING  Y  N  12  \nVY1  C15  C16  SING  Y  N  13  \nVY1  C13  N12  SING  N  N  14  \nVY1  N19  C18  DOUB  Y  N  15  \nVY1  C16  N"
+  },
+  {
+   "step": 5,
+   "t_s": 44.6,
+   "tool": "bash",
+   "intent": "I’ll use standard protein protonation states and explicit hydrogens to calculate the electrostatic field around D.",
+   "command": "cat > prot.py <<'PY'\nfrom pdbfixer import PDBFixer\nfrom openmm import app,unit,Platform\nimport xml.etree.ElementTree as X, numpy as np,os,random\nrandom.seed(53);f=PDBFixer(filename='prot.pdb',platform=Platform.getPlatformByName('CPU'));f.findMissingResidues();f.missingResidues={};f.findMissingAtoms();f.addMissingAtoms();f.addMissingHydrogens(7.4);ff=X.parse(os.path.join(os.path.dirname(app.__file__),'data/amber14/protein.ff14SB.xml'));d={r.get('name'):{a.get('name'):float(a.get('charge')) for a in r.findall('Atom')} for r in ff.findall('.//Residues/Residue')}; xyz=f.positions.value_in_unit(unit.angstrom);p=[]\nfor r in f.topology.residues():\n n=r.name;ats={a.name for a in r.atoms()}; n=('HIE' if 'HE2' in ats else 'HID') if n=='HIS' else n;n=('N'+n if 'H3' in ats else 'C'+n if 'OXT' in ats else n); \n for a in r.atoms():p.append([*xyz[a.index],d.get(n,{}).get(a.name,0),a.element.atomic_number]);\nnp.save('prot.npy',p)\nPY\nOPENMM_CPU_THREADS=2 python prot.py >prot.log 2>&1 &\ncat install.log|tail -4; ls -lh prot.pdb",
+   "returncode": 0,
+   "output_chars": 279,
+   "output_preview": "  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.\n\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip install --upgrade pip\n-rw-r--r-- 1 10033 10033 515K Dec  1 14:03 prot.pdb\n"
+  },
+  {
+   "step": 6,
+   "t_s": 70.6,
+   "tool": "bash",
+   "intent": "I’ll scan the substituent orientations on the fixed scaffold and compare Coulomb energies among the least-clashing poses.",
+   "command": "ls -l prot.npy; cat prot.log|tail; cat > rank.py <<'PY'\nimport gemmi, numpy as np,itertools\nfrom rdkit import Chem\nfrom rdkit.Chem import AllChem as ac,rdMolTransforms as rt\nfrom scipy.spatial.distance import cdist\nb=gemmi.cif.read('lig.cif').sole_block();s=gemmi.read_structure('ref.cif');l=s[0][0]['9001'][0];pos={a.name:list(a.pos) for a in l};p=np.load('prot.npy');cen=np.array(pos['N6']);p=p[np.linalg.norm(p[:,:3]-cen,axis=1)<35];tab=Chem.GetPeriodicTable();vd=lambda z:tab.GetRvdw(int(z));\nfor k in 'ABCDE':\n m=Chem.RWMol();mp={};coords={};\n def add(n,e):\n  a=Chem.Atom(e);mp[n]=m.AddAtom(a);return mp[n]\n def bond(u,v,t=1):m.AddBond(mp[u],mp[v],[0,Chem.BondType.SINGLE,Chem.BondType.DOUBLE][t]);\n for a in l:\n  n=a.name\n  if a.element.name=='H' or (k!='D' and n in ('C1','S3','O4','O5','N2')):continue\n  add(n,a.element.name);coords[mp[n]]=pos[n]\n for u,v,t in b.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order']):\n  if u in mp and v in mp:bond(u,v,2 if t=='DOUB' else 1)\n if k=='A':m.GetAtomWithIdx(mp['N6']).SetFormalCharge(1)\n if k in 'BCE':\n  for n,e in [('X','C'),('Y','O'),('Z',dict(B='C',C='N',E='O')[k])]:add(n,e)\n  bond('N6','X');bond('X','Y',2);bond('X','Z');\n  if k!='B':add('Me','C');bond('Z','Me');\n  if k=='E':\n   for j in '123':add('t'+j,'C');bond('Me','t'+j)\n m=m.GetMol();Chem.SanitizeMol(m);m=Chem.AddHs(m);ac.EmbedMolecule(m,randomSeed=10);c=m.GetConformer();\n for i,x in coords.items():c.SetAtomPosition(i,x)\n prop=ac.MMFFGetMoleculeProperties(m);ff=ac.MMFFGetMoleculeForceField(m,prop,ignoreInterfragInteractions=False)\n for i in coords:ff.AddFixedPoint(i)\n # initialize center on reference substituent vector before minimization\n if k in 'BCE':\n  for n,rn in [('X','S3'),('Y','O4'),('Z','N2'),('Me','C1')]:\n   if n in mp:c.SetAtomPosition(mp[n],pos[rn]);\n ff.Minimize(maxIts=1500);q=np.array([prop.GetMMFFPartialCharge(i) for i in range(m.GetNumAtoms())]);z=np.array([a.GetAtomicNum() for a in m.GetAtoms()]);pp=p[(np.linalg.norm(p[:,:3]-cen,axis=1)<9)&(p[:,4]>1)];idx=[i for n,i in mp.items() if n in ('X','Y','Z','Me','t1','t2','t3','C1','S3','O4','O5','N2')];rads=.8*(np.array([vd(z[i]) for i in idx])[:,None]+np.array([vd(v) for v in pp[:,4]]));results=[];base=c.GetPositions();\n for a,h,j in itertools.product(range(0,360,5) if k!='A' else [0],([0,180] if k in 'CE' else range(0,360,30) if k=='D' else [0]),(range(0,120,15) if k=='E' else [0])):\n  if k!='A':\n   for i,x in enumerate(base):c.SetAtomPosition(i,x)\n   di=lambda names,t:rt.SetDihedralDeg(c,*[mp[n] for n in names.split()],t)\n   di('C7 N6 S3 O4' if k=='D' else 'C7 N6 X Y',a)\n   if k in 'CE':di('N6 X Z Me',h)\n   if k=='D':di('N6 S3 N2 C1',h)\n   if k=='E':di('X Z Me t1',j)\n  x=c.GetPositions();cl=np.maximum(rads-cdist(x[idx],pp[:,:3]),0); clash=np.sum(cl**2);results.append((clash,a,h,j,x.copy()))\n mc=min(v[0] for v in results);best=[]\n for cl,a,h,j,x in results:\n  if cl>mc+1.e-6:continue\n  energy=np.sum(q[:,None]*p[:,3]/cdist(x,p[:,:3]))*332;best.append((energy,cl,a,h,j))\n print(k,min(best),flush=True)\nPY\nOPENBLAS_NUM_THREADS=1 python rank.py",
+   "returncode": 1,
+   "output_chars": 893,
+   "output_preview": "ls: cannot access 'prot.npy': No such file or directory\nTraceback (most recent call last):\n  File \"/work/[id]/rank.py\", line 5, in <module>\n    b=gemmi.cif.read('lig.cif').sole_block();s=gemmi.read_structure('ref.cif');l=s[0][0]['9001'][0];pos={a.name:list(a.pos) for a in l};p=np.load('prot.npy');cen=np.array(pos['N6']);p=p[np.linalg.norm(p[:,:3]-cen,axis=1)<35];tab=Chem.GetPeriodicTable();vd=lambda z:tab.GetRvdw(int(z));\n                                                                                                                                          ^^^^"
+  },
+  {
+   "step": 7,
+   "t_s": 77.2,
+   "tool": "bash",
+   "intent": "I’ll verify the receptor charge assignment and complete the five-way energy comparison.",
+   "command": "which python; ls ~/.local/bin/pdb2pqr*; cat prot.log; ps aux|grep '[p]rot.py'|cut -c1-140; ~/.local/bin/pdb2pqr --ff=AMBER --with-ph=7.4 --keep-chain prot.pdb prot.pqr >prep.log 2>&1; tail -5 prep.log; head -1 prot.pqr; python - <<'PY'\nimport numpy as np\np=[]\nfor l in open('prot.pqr'):\n if l.startswith(('ATOM','HETATM')):\n  t=l.split();p.append([*map(float,t[-5:-1]),{'C':6,'N':7,'O':8,'S':16,'H':1}[t[2].strip('123')[0]]]);\nnp.save('prot.npy',p)\nPY\nOPENBLAS_NUM_THREADS=1 python rank.py",
+   "returncode": 0,
+   "output_chars": 792,
+   "output_preview": "/usr/local/bin/python\n/work/[id]/.local/bin/pdb2pqr\n/work/[id]/.local/bin/pdb2pqr30\n10033      17096  197  0.0 2277728 126156 ?      Sl   14:04   1:04 python prot.py\nINFO:Optimizing hydrogen bonds\nINFO:Applying force field to biomolecule states.\nINFO:Regenerating headers.\nINFO:Regenerating PDB lines.\nWARNING:Ignoring 391 header lines in output.\nATOM      1  N   GLU A 109      15.466 -11.442  48.873  0.0017 1.8240\nA (np.float64(30.560877301335545), np.float64(0.0), 0, 0, 0)\nB (np.float64(-52.393318044929), np.float64(0.0), 65, 0, 0"
+  },
+  {
+   "step": 8,
+   "t_s": 91.8,
+   "tool": "bash",
+   "intent": "I’ll recheck the ordering with hydrogens rebuilt from the crystal geometry, so arbitrary hydrogen starting positions don’t bias the comparison.",
+   "command": "cp rank.py check.py; python - <<'PY'\np='check.py';s=open(p).read().replace('ff.Minimize(maxIts=1500);q=', '''ff.Minimize(maxIts=1500);m=Chem.AddHs(Chem.RemoveHs(m),addCoords=True);c=m.GetConformer();prop=ac.MMFFGetMoleculeProperties(m);ff=ac.MMFFGetMoleculeForceField(m,prop)\n for i in coords:ff.AddFixedPoint(i)\n ff.Minimize(maxIts=1500);q=''');open(p,'w').write(s)\nPY\nOPENBLAS_NUM_THREADS=1 python check.py",
+   "returncode": 0,
+   "output_chars": 314,
+   "output_preview": "A (np.float64(46.84670817895962), np.float64(0.0), 0, 0, 0)\nB (np.float64(-35.805534800842345), np.float64(0.0), 65, 0, 0)\nC (np.float64(-39.830209523039336), np.float64(0.0), 70, 0, 0)\nD (np.float64(-36.30024257347753), np.float64(0.0), 165, 330, 0)\nE (np.float64(-36.91367884023709), np.float64(0.0), 70, 0, 15)\n"
+  },
+  {
+   "step": 9,
+   "t_s": 103.0,
+   "tool": "bash",
+   "intent": "I’ll check the closest comparisons using the pH-adjusted receptor and the deposited orientation of D as a control.",
+   "command": "python - <<'PY'\nimport numpy as np\np=[]\nfor l in open('prot.pqr'):\n if l.startswith(('ATOM','HETATM')):\n  t=l.split();p.append([*map(float,t[-5:-1]),{'C':6,'N':7,'O':8,'S':16,'H':1}[t[2].strip('123')[0]]]);\nnp.save('ph.npy',p)\nPY\nsed \"s/prot.npy/ph.npy/;s/print(k,min(best),flush=True)/print(k,min(best), [(n,round(q[i],3)) for n,i in mp.items() if i in idx],flush=True)/\" check.py > fixed.py; OPENBLAS_NUM_THREADS=1 python fixed.py",
+   "returncode": 0,
+   "output_chars": 815,
+   "output_preview": "A (np.float64(46.84670817895962), np.float64(0.0), 0, 0, 0) []\nB (np.float64(-35.805534800842345), np.float64(0.0), 65, 0, 0) [('X', np.float64(0.569)), ('Y', np.float64(-0.57)), ('Z', np.float64(0.061))]\nC (np.float64(-39.830209523039336), np.float64(0.0), 70, 0, 0) [('X', np.float64(0.69)), ('Y', np.float64(-0.57)), ('Z', np.float64(-0.73)), ('Me', np.float64(0.3))]\nD (np.float64(-36.30024257347753), np.float64(0.0), 165, 330, 0) [('C1', np.float64(0.356)), ('N2', np.float64(-0.914)), ('O4', np.float64(-0.65)), ('O5', np.float64(-0.65)), ('S3', np.float64(1.576))]\nE (np.float64(-36.913678840"
+  },
+  {
+   "step": 10,
+   "t_s": 116.0,
+   "tool": "bash",
+   "intent": "I’ll exclude conformers that intersect the fixed ligand scaffold or an ordered water before selecting the final order.",
+   "command": "python - <<'PY'\ns=open('fixed.py').read().replace('results=[];base=', '''results=[]; baseidx=[i for i in coords if i not in idx]; top=Chem.GetDistanceMatrix(m); ir=np.array([[.8*(vd(z[i])+vd(z[j])) if top[i,j]>3 else 0 for j in baseidx] for i in idx]).reshape(len(idx),len(baseidx)); waters=np.array([list(at.pos) for res in s[0][0] if res.name=='HOH' for at in res if at.element.name=='O' and np.linalg.norm(np.array(list(at.pos))-cen)<10]);wr=np.array([.8*(vd(z[i])+vd(8)) for i in idx])[:,None];base=''').replace('clash=np.sum(cl**2);','clash=np.sum(cl**2)+np.sum(np.maximum(ir-cdist(x[idx],x[baseidx]),0)**2)+np.sum(np.maximum(wr-cdist(x[idx],waters),0)**2);');open('finalscan.py','w').write(s)\nPY\nOPENBLAS_NUM_THREADS=1 python finalscan.py",
+   "returncode": 0,
+   "output_chars": 819,
+   "output_preview": "A (np.float64(46.84670817895962), np.float64(0.0), 0, 0, 0) []\nB (np.float64(-35.805534800842345), np.float64(0.0), 65, 0, 0) [('X', np.float64(0.569)), ('Y', np.float64(-0.57)), ('Z', np.float64(0.061))]\nC (np.float64(-37.79264615729524), np.float64(0.0), 70, 180, 0) [('X', np.float64(0.69)), ('Y', np.float64(-0.57)), ('Z', np.float64(-0.73)), ('Me', np.float64(0.3))]\nD (np.float64(-36.30024257347753), np.float64(0.0), 165, 330, 0) [('C1', np.float64(0.356)), ('N2', np.float64(-0.914)), ('O4', np.float64(-0.65)), ('O5', np.float64(-0.65)), ('S3', np.float64(1.576))]\nE (np.float64(-33.07549895"
+  }
+ ],
+ "n_steps": 10,
+ "final_answer": "C>D>B>E>A",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 20.0,
+  "solved": false
+ }
+}

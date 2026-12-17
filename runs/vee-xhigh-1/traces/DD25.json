@@ -1,0 +1,54 @@
+{
+ "task": "DD25",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fb",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited structure and identify the inhibitor, nearby waters, and any alternate conformations before counting contacts.",
+   "command": "pwd; curl -fsSL https://files.rcsb.org/download/7K6M.cif -o 7k6m.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7k6m.cif').sole_block()\nfor cat in ['_struct.title','_chem_comp.id','_struct_conn.conn_type_id','_exptl_crystal_grow.pH','_citation.title','_citation.pdbx_database_id_PubMed','_refine.ls_d_res_high']:\n print(cat,list(b.find_values(cat)))\nst=gemmi.make_structure_from_block(b); print(st.spacegroup_hm,len(st),st.cell);\nfor chain in st[0]:\n print(chain.name, len(chain), [(r.name,str(r.seqid),len(r)) for r in chain if r.het_flag=='H' and r.name!='HOH']);print('WAT',sum(r.is_water() for r in chain))\nPY",
+   "returncode": 0,
+   "output_chars": 650,
+   "output_preview": "/work/[id]\n_struct.title [\"'Crystal structure of PI3Kalpha selective Inhibitor PF-06843195'\"]\n_chem_comp.id ['ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH', 'ILE', 'LEU', 'LYS', 'MET', 'PHE', 'PRO', 'SER', 'THR', 'TRP', 'TYR', 'VAL', 'VXY']\n_struct_conn.conn_type_id []\n_exptl_crystal_grow.pH ['?']\n_citation.title [\"'Structure-Based Drug Design and Synthesis of PI3K alpha-Selective Inhibitor (PF-06843195).'\"]\n_citation.pdbx_database_id_PubMed ['33356246']\n_refine.ls_d_res_high ['2.413']\nP 21 21 21 1 <gemmi.UnitCell(59.038, 133.532, 148.324, "
+  },
+  {
+   "step": 2,
+   "t_s": 7.8,
+   "tool": "bash",
+   "intent": "I’ll check the inhibitor’s bond orders and hydrogen positions so nitrogen and oxygen atoms are counted only in chemically valid roles.",
+   "command": "curl -fsSL https://files.rcsb.org/ligands/download/VXY.cif -o vxy.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('vxy.cif').sole_block();print(b.get_mmcif_category('_chem_comp.'));print(b.get_mmcif_category('_pdbx_chem_comp_descriptor.'))\ns=gemmi.read_structure('7k6m.cif');r=next(r for r in s[0][0] if r.name=='VXY');print([(a.name,a.element.name,round(a.occ,2),a.altloc) for a in r]);print('protein sample',[(a.name,a.element.name) for a in s[0][0][1]])\nPY\ncat /vecura/docs/apis/kb-fulltext.md | head -90; grep -Ein 'covale|pH [0-9]' 7k6m.cif | head",
+   "returncode": 0,
+   "output_chars": 3713,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n{'id': ['VXY'], 'name': [\"2,2-difluoroethyl (3S)-3-{[2'-amino-5-fluoro-2-(morpholin-4-yl)[4,5'-bipyrimidin]-6-yl]amino}-3-(hydroxymethyl)pyrrolidine-1-carboxylate\"], 'type': ['non-polymer'], 'pdbx_type': ['HETAIN'], 'formula': ['C20 H25 F3 N8 O4'], 'mon_nstd_parent_comp_id': [None], 'pdbx_synonyms': [None], 'pdbx_formal_charge': ['0'], 'pdbx_initial_date': ['2020-09-21'], 'pdbx_modified_date': ['2021-01-01'], 'pdbx_ambiguous_flag': ['N'], 'pdbx_release_status': ['REL'], 'pdbx_replaced_by': [None], 'pdbx_replaces': [None], 'formula_weight': ['498.459'], 'one_letter_code': [None], 'three_letter_"
+  },
+  {
+   "step": 3,
+   "t_s": 22.6,
+   "tool": "bash",
+   "intent": "I’ll measure the distances and acceptor-side angles for each candidate, including contacts within the inhibitor and with ordered waters.",
+   "command": "cat > contacts.py <<'PY'\nimport gemmi, numpy as np, networkx as nx\nfrom collections import defaultdict\nfrom numpy.linalg import norm\ns=gemmi.read_structure('7k6m.cif'); chain=s[0][0]; l=next(r for r in chain if r.name=='VXY'); b=gemmi.cif.read('vxy.cif').sole_block(); g=nx.Graph();\nfor a1,a2,t in b.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order']): g.add_edge(a1,a2,order=t)\na={k.name:k for k in l};\ndef pos(k):return np.array(list(k.pos))\ndef angle(p,q,r):\n x=pos(p)-pos(q);y=pos(r)-pos(q);return np.rad2deg(np.arccos(np.clip(x@y/(norm(x)*norm(y)),-1,1)))\ndef elem(at):return at.element.name\ndef pol(at):return elem(at) in ('O','N')\ndef ne(k):return [a[t] for t in g[k.name]]\ndef fmt(p,q,nn):return ', '.join('%s:%.1f'%(u.name,angle(p,q,u)) for u in nn)\nfor k in filter(pol,l):\n print('\\nLigand',k.name,list(g[k.name]));\n for qi in filter(pol,l):\n  if qi.name==k.name:continue\n  d=k.pos.dist(qi.pos); n=nx.shortest_path_length(g,k.name,qi.name);\n  if d<=3.6 and n>2:\n   print(f' INT {k.name}..{qi.name} {d:.3f} path {n} ({fmt(qi,k,ne(k))}) ({fmt(k,qi,ne(qi))})')\n for i,r in enumerate(chain):\n  if r.name=='VXY':continue\n  for q in filter(pol,r):\n   d=k.pos.dist(q.pos)\n   if d>3.6:continue\n   nn=[v for v in r if .5<v.pos.dist(q.pos)<1.8];\n   if q.name=='N': nn+=[v for v in chain[i-1] if v.name=='C' and v.pos.dist(q.pos)<1.8]\n   print(f' EXT {k.name}..{r.name} {r.seqid} {q.name} {d:.3f} ({fmt(q,k,ne(k))}) ({fmt(k,q,nn)})')\nns=gemmi.NeighborSearch(s[0],s.cell,3.6).populate(include_h=False); print('SYMMETRY CONTACTS')\nfor k in filter(pol,l):\n for m in ns.find_neighbors(k,0,3.6):\n  q=m.to_cra(s[0]);\n  if m.image_idx and pol(q.atom): print(k.name,str(q),m.image_idx)\nPY\npython contacts.py",
+   "returncode": 0,
+   "output_chars": 1412,
+   "output_preview": "\nLigand N3 ['C2', 'C4']\n EXT N3..LYS 802 NZ 2.717 (C2:133.9, C4:108.4) (CE:115.6)\n\nLigand N7 ['C2', 'C6']\n EXT N7..ASP 810 OD1 3.432 (C2:84.6, C6:160.3) (CG:149.7)\n EXT N7..ASP 933 N 3.306 (C2:122.8, C6:88.6) (CA:77.9, C:151.3)\n EXT N7..HOH 9112 O 2.671 (C2:133.3, C6:111.4) ()\n\nLigand N9 ['C8', 'C10']\n\nLigand N11 ['C10', 'C12']\n\nLigand N30 ['C10', 'C35', 'C31']\n INT N30..O33 2.807 path 3 (C10:168.6, C35:59.4, C31:59.4) (C34:60.9, C32:60.9)\n\nLigand N19 ['C20', 'C18', 'C21']\n\nLigand N1 ['C2', 'H37', 'H36']\n EXT N1..ASP 805 OD2 3.212 (C2:122.0, H37:114.2, H36:17.3) (CG:139.4)\n EXT N1..ASP 810 OD1"
+  },
+  {
+   "step": 4,
+   "t_s": 52.1,
+   "tool": "bash",
+   "intent": "I’ll verify the final tally, checking that close contacts with the wrong geometry aren’t counted as hydrogen bonds.",
+   "command": "cat > tally.py <<'PY'\nexec(open('contacts.py').read().split('for k in filter(pol,l):')[0]); from itertools import combinations\nligdon={k.name for k in l if pol(k) and any(elem(x)=='H' for x in ne(k))}; ligacc={'N3','N7','N9','N11','N13','N30','O22','O33','O16','O23','N1'}\n# Classify N/O partners within 3.6 A of the ligand according to residue chemistry.\nprot_don=lambda r,q:r.is_water() or (r.name!='PRO' and q.name=='N') or (r.name,q.name) in [('LYS','NZ'),('GLN','NE2'),('SER','OG')];prot_acc=lambda r,q:elem(q)=='O';\ndef heavy(nn):return [n for n in nn if elem(n)!='H'];\ndef geom(d,a,nn):return min([angle(d,a,n) for n in heavy(nn)] or [180])>100\npairs={}\nfor k in filter(pol,l):\n for r in chain:\n  if r.name=='VXY':continue\n  for q in filter(pol,r):\n   dis=k.pos.dist(q.pos)\n   if dis>3.6:continue\n   # Waters lack heavy covalent antecedents; hydroxyl role selected using modeled OH hydrogen when possible.\n   qn=[v for v in r if 0.6<v.pos.dist(q.pos)<1.75]; desc=f'{k.name} : {r.name}{r.seqid}.{q.name}';roles=[]\n   if k.name in ligdon and prot_acc(r,q) and geom(k,q,qn):roles.append('ligand donor')\n   if k.name in ligacc and prot_don(r,q) and geom(q,k,ne(k)):roles.append('ligand acceptor')\n   if roles: pairs[desc]=(round(dis,3),roles)\nfor k,q in combinations(filter(pol,l),2):\n if k.pos.dist(q.pos)>3.6 or nx.shortest_path_length(g,k.name,q.name)<3:continue\n if any(d.name in ligdon and acc.name in ligacc and geom(d,acc,ne(acc)) for d,acc in [(k,q),(q,k)]):pairs['internal '+k.name+':'+q.name]=1\nfor key,v in pairs.items():print(key,v)\nprint('unique donor/acceptor atom pairs:',len(pairs))\nPY\npython tally.py",
+   "returncode": 0,
+   "output_chars": 460,
+   "output_preview": "N3 : LYS802.NZ (2.717, ['ligand acceptor'])\nN7 : HOH9112.O (2.671, ['ligand acceptor'])\nN1 : ASP805.OD2 (3.212, ['ligand donor'])\nN1 : ASP810.OD1 (2.78, ['ligand donor'])\nN13 : SER774.OG (3.205, ['ligand donor', 'ligand acceptor'])\nO22 : GLN859.NE2 (3.059, ['ligand acceptor'])\nO33 : VAL851.N (2.765, ['ligand acceptor'])\nO16 : SER919.O (2.772, ['ligand donor'])\nO16 : HOH9141.O (2.814, ['ligand donor', 'ligand acceptor'])\nunique donor/acceptor atom pairs: 9\n"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "9",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

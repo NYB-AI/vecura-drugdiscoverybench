@@ -1,0 +1,54 @@
+{
+ "task": "DD68",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0184",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the ligand assignment in chain A, the deposited charge, and the paper describing the structure.",
+   "command": "pwd; cat /vecura/docs/apis/kb-ligand-charge.md; curl -fsSL 'https://files.rcsb.org/download/2PIY.cif' -o 2piy.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read_file('2piy.cif').sole_block()\nfor cat in ['_struct.','_citation.','_pdbx_entity_nonpoly.','_chem_comp.','_struct_conn.','_exptl_crystal_grow.']:\n print(cat,b.get_mmcif_category(cat))\nPY",
+   "returncode": 0,
+   "output_chars": 7022,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n/work/[id]\n\n_struct. {'entry_id': ['2PIY'], 'title': ['CRYSTAL STRUCTURE OF ACTIVATED PORCINE PANCREATIC CARBOXYPEPTIDASE B (S)-2-(3-Aminomethyl-phenyl)-3-{hydroxy-[(R)-2-methyl-1-(3-phenyl-propane-1-sulfonylamino)-propyl]-phosphinoyl}-propionic acid {ZK 528} COMPLEX'], 'pdbx_model_details': [None], 'pdbx_CASP_flag': ['N'], 'pdbx_model_type_details': [None]}\n_citation. {'id': ['primary', '1', '2', '3'], 'title': ['Structures of potent selective peptide mimetics bound to carboxypeptidase B.', 'Crystal Structures of Potent Thiol-Based Inhibitors Bound to Carboxype"
+  },
+  {
+   "step": 2,
+   "t_s": 18.4,
+   "tool": "bash",
+   "intent": "I’ll compare the chain A ligand coordinates with the chemical dictionary to identify its ionizable groups and their contacts.",
+   "command": "curl -fsSL https://files.rcsb.org/ligands/download/528.cif -o 528.cif; python - <<'PY'\nimport gemmi, pandas as pd, numpy as np\nb=gemmi.cif.read_file('2piy.cif').sole_block(); c=gemmi.cif.read_file('528.cif').sole_block(); print(c.get_mmcif_category('_chem_comp.'));print(c.get_mmcif_category('_pdbx_chem_comp_descriptor.'));a=pd.DataFrame(b.get_mmcif_category('_atom_site.'));a=a[a.auth_asym_id=='A'].copy();lig=a[a.auth_comp_id=='528'];print(lig[['auth_seq_id','label_asym_id','type_symbol','label_atom_id','label_alt_id','pdbx_formal_charge']].to_string(index=False)); pos=['Cartn_x','Cartn_y','Cartn_z']; xyz=lambda df:df[pos].astype(float).to_numpy(); env=a[a.auth_comp_id!='528'].copy();\nfor i, row in lig[lig.type_symbol.isin(['N','O','S','P'])].iterrows():\n env['dist']=np.linalg.norm(xyz(env)-np.array(row[pos],float),axis=1);print(row.label_atom_id,env[(env.dist<4) & env.type_symbol.isin(['N','O','ZN','S'])].sort_values('dist')[['auth_comp_id','auth_seq_id','label_atom_id','dist']].round(2).to_string(index=False, header=False));\nbo=pd.DataFrame(c.get_mmcif_category('_chem_comp_bond.')); lg=lig.set_index('label_atom_id');\nfor r in bo.itertuples():\n if r.atom_id_1 not in lg.index or r.atom_id_2 not in lg.index: continue\n if {lg.loc[r.atom_id_1].type_symbol,lg.loc[r.atom_id_2].type_symbol}=={'C'}:continue\n print(r.atom_id_1,r.atom_id_2,r.value_order, np.linalg.norm(lg.loc[r.atom_id_1,pos].to_numpy(dtype=float)-lg.loc[r.atom_id_2,pos].to_numpy(dtype=float)))\nPY\npython - <<'PY'\nfrom vecura import struct\nprint(struct.ligand_charge('2PIY',ccd='528'))\nPY",
+   "returncode": 0,
+   "output_chars": 6120,
+   "output_preview": "{'id': ['528'], 'name': ['(2S)-2-[3-(AMINOMETHYL)PHENYL]-3-{(R)-HYDROXY[(1R)-2-METHYL-1-{[(3-PHENYLPROPYL)SULFONYL]AMINO}PROPYL]PHOSPHORYL}PROPANOIC ACID'], 'type': ['NON-POLYMER'], 'pdbx_type': ['HETAIN'], 'formula': ['C23 H33 N2 O6 P S'], 'mon_nstd_parent_comp_id': [None], 'pdbx_synonyms': [None], 'pdbx_formal_charge': ['0'], 'pdbx_initial_date': ['2007-04-20'], 'pdbx_modified_date': ['2011-06-04'], 'pdbx_ambiguous_flag': [None], 'pdbx_release_status': ['REL'], 'pdbx_replaced_by': [None], 'pdbx_replaces': [None], 'formula_weight': ['496.557'], 'one_letter_code': [None], 'three_letter_code': "
+  },
+  {
+   "step": 3,
+   "t_s": 18.4,
+   "tool": "bash",
+   "intent": "I’ll check how the crystallographers describe ZK 528 binding to the enzyme.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -120; python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup\nurls={'pubmed':'https://pubmed.ncbi.nlm.nih.gov/18219114/','iucr':'https://doi.org/10.1107/S0907444907057228','idconv':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_json/18219114/unicode'}\ndef f(it):\n k,u=it\n try:\n  r=requests.get(u,timeout=25);print(k,r.status_code,r.url);open(k+'.txt','w').write(BeautifulSoup(r.content,'html.parser').get_text('\\n',strip=True));print(k,open(k+'.txt').read()[:300]);\n except Exception as e: print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 746,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\npubmed 203 https://pubmed.ncbi.nlm.nih.gov/18219114/\npubmed pubmed.ncbi.nlm.nih.gov\nCookies must be enabled\nEnable cookies for\npubmed.ncbi.nlm.nih.gov\nand reload this page to continue.\nHHS Vulnerability Disclosure\nidconv 200 https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_json/18219114/unicode\nidconv [{\"source\": \"PubMed\", \"date\": \"20260206\", \"key\": \"collection.key\", \"infons\": {}, \"documents\": [{\"bioctype\": \"BioCDocument\", \"id\": \"18219114\", \"infons\": {}, \"passages\": [{\"bioctype\": \"BioCPassage\", \"offset\": 0, \"infons\": {\"type\": \"title\"}, \"text\": \"Structures of potent selectiv"
+  },
+  {
+   "step": 4,
+   "t_s": 34.8,
+   "tool": "bash",
+   "intent": "I’ll verify the hydrogen count and net charge against the ionizable groups and the measured bond lengths at pH 6.5.",
+   "command": "python - <<'PY'\nimport json,gemmi,inspect\nfrom rdkit import Chem\nfrom rdkit.Chem.rdMolDescriptors import CalcMolFormula\nfrom dimorphite_dl import protonate_smiles\nprint('PAPER:',[(p['infons'].get('type'),p['text']) for p in json.load(open('idconv.txt'))[0]['documents'][0]['passages']]);\nb=gemmi.cif.read_file('528.cif').sole_block();d=b.get_mmcif_category('_pdbx_chem_comp_descriptor.');s=next(s for t,p,s in zip(d['type'],d['program'],d['descriptor']) if t=='SMILES_CANONICAL' and p=='OpenEye OEToolkits');m=Chem.MolFromSmiles(s);print('Reference',CalcMolFormula(m),s); print(inspect.signature(protonate_smiles));\ntry:\n states=protonate_smiles(s,ph_min=6.5,ph_max=6.5,precision=0);print('pH 6.5',[(x,CalcMolFormula(Chem.MolFromSmiles(x))) for x in states])\nexcept Exception as e:print(e)\n# Assign formal charges to the two acid oxygens and the benzylamine from the CCD structure.\nn=Chem.RWMol(m)\nfor smarts,chg,hs in [('[CX3](=[O])[OH]',-1,0),('[PX4](=[O])[OH]',-1,0),('[c][CH2][NH2]',1,3)]:\n hits=m.GetSubstructMatches(Chem.MolFromSmarts(smarts));print(smarts,hits);assert len(hits)==1;atom=n.GetAtomWithIdx(hits[0][-1]);atom.SetFormalCharge(chg);atom.SetNumExplicitHs(hs);atom.SetNoImplicit(True)\nChem.SanitizeMol(n);print('Assigned bound state',CalcMolFormula(n),Chem.GetFormalCharge(n),Chem.MolToSmiles(n));\nb=gemmi.cif.read_file('2piy.cif').sole_block();table=b.find('_atom_site.',['auth_comp_id','auth_asym_id','pdbx_formal_charge','type_symbol']);ls=[list(row) for row in table if row[0]=='528' and row[1]=='A'];print('raw formal_charge values',set(x[2] for x in ls),'H count',sum(x[3]=='H' for x in ls));\nPY",
+   "returncode": 0,
+   "output_chars": 2481,
+   "output_preview": "PAPER: [('title', 'Structures of potent selective peptide mimetics bound to carboxypeptidase B.'), ('abstract', \"This article reports the crystal structures of inhibitors of the functional form of thrombin-activatable fibrinolysis inhibitor (TAFIa). In vivo experiments indicate that selective inhibitors of TAFIa would be useful in the treatment of heart attacks. Since TAFIa rapidly degrades in solution, the homologous protein porcine pancreatic carboxypeptidase B (pp-CpB) was used in these crystallography studies. Both TAFIa and pp-CpB are zinc-based exopeptidases that are specific for basic r"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "**$\\mathrm{C_{23}H_{32}N_{2}O_{6}PS}^{-}$** is the Hill formula of protein-bound ZK 528 (PDB ligand `528`, residue 401 in author-assigned chain A), excluding counterions. [1](https://www.rcsb.org/structure/2PIY)\n\nAt the crystallization pH of 6.5, the carboxylate bound to Arg145 and the zinc-binding phosphinate each carry a charge of $-1$. The protonated amine forms a salt bridge with Asp255 and contributes $+1$, giving a net charge of $-1$. This protonation state is inferred from the chemistry and binding contacts; the deposited coordinates do not explicitly assign ligand hydrogens or charges. [1](https://www.rcsb.org/structure/2PIY) [2](https://doi.org/10.1107/S0907444907057228)\n\n## References\n1. RCSB PDB 2PIY — https://www.rcsb.org/structure/2PIY\n2. Structures of potent selective peptide mimetics bound to carboxypeptidase B — https://doi.org/10.1107/S0907444907057228",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

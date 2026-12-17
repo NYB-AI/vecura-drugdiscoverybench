@@ -1,0 +1,87 @@
+{
+ "task": "DD42",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c634",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the ligand atom names in both deposited structures and identify the tetrahydroisoquinoline group used to locate the pocket.",
+   "command": "pwd; ls -la; python - <<'PY'\nimport requests,concurrent.futures\nurls={v+s:'https://files.rcsb.org/download/'+v+s for v in ['5V9U','6P8Z'] for s in ['.pdb','.cif']}\ndef f(kv):\n k,u=kv;r=requests.get(u,timeout=30);print(k,r.status_code,len(r.content));r.raise_for_status();open(k,'wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4) as x:list(x.map(f,urls.items()))\nPY\nfor id in 5V9U 6P8Z; do grep -E '^(HEADER|TITLE|JRNL|HET |HETNAM|FORMUL|LINK |DBREF)' $id.pdb | head -100; done",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "/work/[id]\ntotal 4\ndrwx------ 3 10302 10302   26 Dec  9 15:07 .\ndrwx--x--x 1 root  root  4096 Dec  9 15:07 ..\ndrwx------ 2 10302 10302   10 Dec  9 15:07 .tmp\n6P8Z.pdb 200 309015\n6P8Z.cif 200 413695\n5V9U.cif 200 719254\n5V9U.pdb 200 588060\nHEADER    HYDROLASE/HYDROLASE INHIBITOR           23-MAR-17   5V9U              \nTITLE     CRYSTAL STRUCTURE OF SMALL MOLECULE ARS-1620 COVALENTLY BOUND TO K-RAS\nTITLE    2 G12C                                                                 \nJRNL        AUTH   M.R.JANES,J.ZHANG,L.S.LI,R.HANSEN,U.PETERS,X.GUO,Y.CHEN,     \nJRNL  "
+  },
+  {
+   "step": 2,
+   "t_s": 7.3,
+   "tool": "bash",
+   "intent": "I’ll map the ring bonds and check how the crystallographers describe the pocket, so I can compare the right part of inhibitor A with ARS-1620.",
+   "command": "grep ' O5S ' 6P8Z.cif | tail -120; grep '^HETATM.*91S A' 5V9U.pdb; cat /vecura/docs/apis/kb-fulltext.md | head -100; vecura help lit",
+   "returncode": 0,
+   "output_chars": 7064,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md; platform tool help omitted: lit]\n_pdbx_entity_instance_feature.comp_id        O5S \n_pdbx_entity_instance_feature.auth_comp_id   O5S \nF 4 O5S 1   304 701 O5S UNL A . \nJ 4 O5S 1   304 701 O5S UNL B . \ncovale1  covale none ? A CYS 26  SG ? ? ? 1_555 F O5S . C01 ? ? A CYS 12  A O5S 304 1_555 ? ? ? ? ? ? ? 1.812 ? ? \ncovale2  covale none ? B CYS 26  SG ? ? ? 1_555 J O5S . C01 ? ? B CYS 12  B O5S 304 1_555 ? ? ? ? ? ? ? 1.809 ? ? \n1 O5S F . ? CYS A 26 ? O5S A 304 ? 1_555 CYS A 12 ? 1_555 C01 SG CYS 1 O5S None 'Covalent chemical modification' \n2 O5S J . ? CYS B 26 ? O5S B 304 ? 1_555 CYS B 12 ? 1_555 C01 SG CYS 1 O5S None 'Covalent "
+  },
+  {
+   "step": 3,
+   "t_s": 24.9,
+   "tool": "bash",
+   "intent": "I’ll superpose the KRAS backbones and measure which labeled ARS-1620 atom lies nearest the pocket-facing ring in each crystal copy.",
+   "command": "cat > overlay.py <<'PY'\nfrom Bio.PDB import PDBParser, Superimposer\nfrom scipy.spatial.distance import cdist\nimport numpy as np\nmodels=[PDBParser(QUIET=True).get_structure(id,id+'.pdb')[0] for id in ['5V9U','6P8Z']]\nring='N21 C22 C23 C24 C25 C28 C29 C30 C31 C32'.split();ar='C24 C25 C28 C29 C30 C31'.split()\nfor a,b in [('A','A'),('B','B'),('A','B'),('B','A')]:\n m= models[0][a];f=models[1][b]; fixlig= f['H_O5S',304,' ']; movlig=m['H_91S',204,' ']; names=[s.name for s in movlig]\n for loc in ['global','pocket']:\n  match=[(r['CA'],m[r.id]['CA']) for r in f if r.id[0]==' ' and r.id in m and 'CA' in r and 'CA' in m[r.id] and (loc=='global' or np.min(cdist([r['CA'].coord],[s.coord for s in fixlig]))<10)]\n  sup=Superimposer();sup.set_atoms(*zip(*match));R,t=sup.rotran;x=np.array([s.coord@R+t for s in movlig]);target=np.array([fixlig[s].coord for s in ring]);d=cdist(x,target);cent=cdist(x,[target.mean(axis=0)]).ravel();arc=cdist(x,[[fixlig[s].coord for s in ar][0]]) if False else cdist(x,[np.mean([fixlig[s].coord for s in ar],axis=0)]).ravel()\n  print(a,b,loc,len(match),'RMSD',round(sup.rms,2),'nearest',[(names[i],ring[d[i].argmin()],round(d[i].min(),2)) for i in np.argsort(d.min(axis=1))[:6]],'to centroid',[(names[i],round(cent[i],2)) for i in np.argsort(cent)[:4]],'aromatic centroid',[(names[i],round(arc[i],2)) for i in np.argsort(arc)[:4]])\n  if loc=='global' and a=='A' and b=='A':\n   for s,x1 in zip(names,x): print(s,' '.join('%.2f'%v for v in x1))\nPY\npython overlay.py; python - <<'PY'\nimport requests\nj=requests.get('https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/',params={'ids':'31531201,29373830','format':'json'},timeout=20);print(j.status_code,j.text[:1800]);\nPY",
+   "returncode": 0,
+   "output_chars": 4954,
+   "output_preview": "A A global 164 RMSD 0.65 nearest [('F1', 'N21', np.float64(2.12)), ('N1', 'C32', np.float64(2.97)), ('C13', 'N21', np.float64(3.26)), ('C12', 'C32', np.float64(3.41)), ('C11', 'C31', np.float64(3.9)), ('C6', 'N21', np.float64(4.34))] to centroid [('N1', np.float64(3.71)), ('C11', np.float64(4.17)), ('F1', np.float64(4.28)), ('C12', np.float64(4.68))] aromatic centroid [('N1', np.float64(4.26)), ('C11', np.float64(4.36)), ('C12', np.float64(5.3)), ('F1', np.float64(5.33))]\nO1 1.13 -13.23 26.45\nC18 0.60 -14.19 27.06\nC19 -0.25 -15.08 26.22\nC20 -1.28 -14.33 25.46\nN3 0.75 -14.30 28.35\nC15 1.55 -13."
+  },
+  {
+   "step": 4,
+   "t_s": 38.9,
+   "tool": "bash",
+   "intent": "I’ll check the published structural comparison to distinguish the scaffold attachment atom from the fluorine that lies closest to the ring’s edge.",
+   "command": "python - <<'PY'\nimport requests\nurl='https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC6746093/unicode'\nr=requests.get(url,timeout=30);print(r.status_code);data=r.json()[0]['documents'][0]['passages'];open('shin.txt','w').write('\\n\\n'.join(p.get('text','') for p in data));\nfor p in data:\n t=p.get('text','');\n if any(x in t.lower() for x in ['cryptic','superim','growth vector','placement','exploited','tetrahydroisoquinoline','histidine','h95','his95']):print(t[:4500]);\nPY\nvecura lit.search --query 'KRAS G12C ARS-1620 His95 quinazolinone Lanman AMG 510' --size 5",
+   "args": {
+    "command_unused": ""
+   },
+   "returncode": 0,
+   "output_chars": 1665,
+   "output_preview": "200\nTraceback (most recent call last):\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1116, in json\n    return complexjson.loads(self.text, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decoder.py\", line 338, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/json/decode"
+  },
+  {
+   "step": 5,
+   "t_s": 53.5,
+   "tool": "bash",
+   "intent": "I’ll verify which position on the quinazoline scaffold the published KRAS inhibitor series used to reach this pocket.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nfrom lxml import etree\nurls={'shin':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=6746093&retmode=xml','shinweb':'https://pmc.ncbi.nlm.nih.gov/articles/PMC6746093/','lan':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pmc&term=%22AMG+510%22+AND+Lanman%5BAuthor%5D&retmode=json','soto':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=%22Discovery+of+a+Covalent+Inhibitor%22+AND+Lanman&retmode=json'}\ndef f(kv):\n k,u=kv;r=requests.get(u,timeout=30);open(k+'.orig','wb').write(r.content);print(k,r.status_code,len(r.content),r.text[:600]);\n if k=='shin' and len(r.content)>10000:\n  x=etree.fromstring(r.content);ps=[''.join(p.itertext()) for p in x.xpath('//body//p|//body//caption')];open('shin.txt','w').write('\\n'.join(ps));print('\\n'.join(t for t in ps if any(s in t.lower() for s in ['tetrahydroisoquinol','cryptic','unexploited','his95','h95','superimpos','superpos','groove'])))\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:list(ex.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 2125,
+   "output_preview": "shinweb 200 21301 <!doctype html><html lang=\"en-US\" dir=\"ltr\"><head><base href=\"https://www.google.com/recaptcha/challengepage/\"><link rel=\"preconnect\" href=\"//www.gstatic.com\"><meta name=\"referrer\" content=\"origin\"><script nonce=\"1UFkq0jYaT3QepoUK86ogQ\">window['ppConfig'] = {productName: 'RecaptchaChallengePageUi', deleteIsEnforced:  true , sealIsEnforced:  true , heartbeatRate:  0.5 , periodicReportingRateMillis:  60000.0 , disableAllReporting:  false };(function(){'use strict';function k(a){var b=0;return function(){return b<a.length?{done:!1,value:a[b++]}:{done:!0}}}function l(a){var b=typ"
+  },
+  {
+   "step": 6,
+   "t_s": 79.2,
+   "tool": "bash",
+   "intent": "I’ll compare the overlay with the medicinal chemistry papers to check whether the nearest contact and the intended growth vector differ.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup as BS\nfrom lxml import etree\nurls={'sd':'https://pmc.ncbi.nlm.nih.gov/articles/PMC6746093/?report=classic','ss':'https://pubs.acs.org/doi/10.1021/acsmedchemlett.9b00258','lanpub':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=31820981,31666701&retmode=xml','lanacs':'https://pubs.acs.org/doi/10.1021/acs.jmedchem.9b01180','id':'https://api.openalex.org/works/https://doi.org/10.1021/acsmedchemlett.9b00258'}\ndef look(url):\n k,u=url;r=requests.get(u,timeout=15);open(k+'.orig','wb').write(r.content);print(k,r.status_code,len(r.content));\n if k in ['ss','sd','lanacs']:\n  s=BS(r.content,'html.parser');out=[' '.join(q.stripped_strings) for q in s.select('p, figcaption')];print(k,'\\n'.join(x for x in out if any(w in x.lower() for w in ['his95','h95','unexploited','growth vector','cryptic','tetrahydroisoquinoline', 'n1-position']))[:18000]);\n if k=='lanpub':\n  for a in etree.fromstring(r.content).xpath('//PubmedArticle'):print(a.findtext('.//ArticleTitle'),''.join(a.find('.//Abstract').itertext()))\n if k=='id':print(r.json().get('open_access'),r.json().get('locations',[])[:2]);\nwith concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:\n for _ in ex.map(look,urls.items()):pass\nPY",
+   "returncode": 0,
+   "output_chars": 4271,
+   "output_preview": "sd 200 21390\nlanpub 200 36465\nsd \nDiscovery of a Covalent Inhibitor of KRAS KRASG12C has emerged as a promising target in the treatment of solid tumors. Covalent inhibitors targeting the mutant cysteine-12 residue have been shown to disrupt signaling by this long-\"undruggable\" target; however clinically viable inhibitors have yet to be identified. Here, we report efforts to exploit a cryptic pocket (H95/Y96/Q99) we identified in KRASG12C to identify inhibitors suitable for clinical development. Structure-based design efforts leading to the identification of a novel quinazolinone scaffold are d"
+  },
+  {
+   "step": 7,
+   "t_s": 97.9,
+   "tool": "bash",
+   "intent": "I’ll project the available bond directions from the ARS-1620 scaffold toward the center of the tetrahydroisoquinoline ring and verify the best-aligned atom’s PDB label.",
+   "command": "cat > direction.py <<'PY'\nexec(open('overlay.py').read().split('for a,b')[0]);from scipy.spatial.distance import euclidean\nnorm=np.linalg.norm\nfor chain in 'AB':\n m,f=[m[chain] for m in models];p=f['H_O5S',304,' '];lig=m['H_91S',204,' '];match=[(r['CA'],m[r.id]['CA']) for r in f if r.id[0]==' ' and r.id in m and 'CA' in r and 'CA' in m[r.id]];sup=Superimposer();sup.set_atoms(*zip(*match));R,t=sup.rotran;x={s.name:s.coord@R+t for s in lig};c=np.mean([p[s].coord for s in ring],axis=0)\n for an,ns in [('N1',['C12','C11']),('C11',['N1','N']),('N',['C10','C11']),('C13',['C12','C6']),('C8',['C7','C9'])]:\n  origin=x[an];d=-sum((x[n]-origin)/norm(x[n]-origin) for n in ns);d/=norm(d);v=c-origin;dist=norm(v);along=v@d;perp=norm(v-along*d);print(chain,an,'distance to centroid',round(dist,3),'angle to centroid',round(np.degrees(np.arccos(along/dist)),2),'distance of centroid from ray' , round(perp if along>=0 else dist,3));\nPY\npython direction.py;awk '$1==\"HETATM\" && $3==\"N1\" && $4==\"91S\" {print $0}' 5V9U.pdb; python - <<'PY'\nfrom lxml import etree\nprint(' '.join(etree.parse('shin.orig').xpath('//abstract')[0].itertext()))\nPY",
+   "returncode": 0,
+   "output_chars": 2019,
+   "output_preview": "A N1 distance to centroid 3.707 angle to centroid 39.89 distance of centroid from ray 2.377\nA C11 distance to centroid 4.173 angle to centroid 66.74 distance of centroid from ray 3.834\nA N distance to centroid 5.358 angle to centroid 120.01 distance of centroid from ray 5.358\nA C13 distance to centroid 4.97 angle to centroid 53.95 distance of centroid from ray 4.018\nA C8 distance to centroid 6.835 angle to centroid 144.24 distance of centroid from ray 6.835\nB N1 distance to centroid 4.047 angle to centroid 39.46 distance of centroid from ray 2.572\nB C11 distance to centroid 4.305 angle to cent"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "N1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

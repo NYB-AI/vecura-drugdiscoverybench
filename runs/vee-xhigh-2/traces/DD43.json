@@ -1,0 +1,34 @@
+{
+ "task": "DD43",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c637",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how 5J1E depicts the bound inhibitor, distinguishing it from the other molecules in the crystal.",
+   "command": "cat /vecura/docs/apis/kb-ligand-charge.md; curl -fsSL 'https://files.rcsb.org/download/5J1E.cif' -o 5J1E.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('5J1E.cif').sole_block()\nfor cat,cols in [('_struct.',['title']),('_chem_comp.',['id','type','name']),('_exptl_crystal_grow.',['pH','pdbx_details']),('_citation.',['title','pdbx_database_id_DOI'])]:\n print(cat,*[list(r) for r in b.find(cat,cols)],sep='\\n')\nPY\ngrep -in 'covale' 5J1E.cif | head -20",
+   "returncode": 0,
+   "output_chars": 1521,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n_struct.\n[\"'Crystal Structure of a Hydroxypyridone Carboxylic Acid Active-Site RNase H Inhibitor in Complex with HIV Reverse Transcriptase'\"]\n_chem_comp.\n['6FT', 'non-polymer', \";5-hydroxy-4-oxo-1-[(4'-sulfamoyl[1,1'-biphenyl]-4-yl)methyl]-1,4-dihydropyridine-3-carboxylic acid\\n;\"]\n['ALA', \"'L-peptide linking'\", 'ALANINE']\n['ARG', \"'L-peptide linking'\", 'ARGININE']\n['ASN', \"'L-peptide linking'\", 'ASPARAGINE']\n['ASP', \"'L-peptide linking'\", \"'ASPARTIC ACID'\"]\n['CYS', \"'L-peptide linking'\", 'CYSTEINE']\n['GLN', \"'L-peptide linking'\", 'GLUTAMINE']\n['GLU', \"'L-peptide linking'\", \"'GLUTAMIC ACID'\"]\n"
+  },
+  {
+   "step": 2,
+   "t_s": 12.5,
+   "tool": "bash",
+   "intent": "I’ll check the charge annotations and measure the inhibitor’s oxygen bonds to distinguish the carboxylate from the hydroxyl group.",
+   "command": "python - <<'PY'\nfrom vecura import struct\nprint(struct.ligand_charge('5J1E',ccd='6FT'))\nPY\ncurl -fsSL 'https://files.rcsb.org/ligands/download/6FT.cif' -o 6FT.cif\npython - <<'PY'\nimport gemmi, numpy as np\nfrom rdkit import Chem\nfrom dimorphite_dl import protonate_smiles\nb=gemmi.cif.read('5J1E.cif').sole_block(); l=gemmi.cif.read('6FT.cif').sole_block(); print('CCD charge',l.find_value('_chem_comp.pdbx_formal_charge'))\nfor v in l.find('_pdbx_chem_comp_descriptor.',['type','program','descriptor']):\n if v[0]=='SMILES':\n  s=gemmi.cif.as_string(v[2]); print(s); ps=protonate_smiles(s,ph_min=6.1,ph_max=6.1,precision=0); print([(p,Chem.GetFormalCharge(Chem.MolFromSmiles(p))) for p in ps]);break\nrows=[list(r) for r in b.find('_atom_site.',['label_comp_id','label_atom_id','Cartn_x','Cartn_y','Cartn_z','pdbx_formal_charge','auth_asym_id']) if r[0]=='6FT']; print(rows); at={r[1]:np.array(r[2:5],float) for r in rows}; print('C-O distances:')\nfor a,c,order in l.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order']):\n if a in at and c in at and (a.startswith('O') or c.startswith('O')):print(a,c,order,np.linalg.norm(at[a]-at[c]))\nPY",
+   "returncode": 0,
+   "output_chars": 2192,
+   "output_preview": "{'pdb_id': '5J1E', 'ligand': '6FT', 'chain': 'C', 'seq': 603, 'heavy_atoms': 28, 'formal_charge': -1, 'charged_atoms': {'O05': -1}, 'formal_charge_source': \"_atom_site.pdbx_formal_charge, this entry's own per-atom values\"}\nCCD charge 0\nO=C1C(=CN(C=C1C(O)=O)Cc2ccc(cc2)c3ccc(cc3)S(N)(=O)=O)O\n[('NS(=O)(=O)c1ccc(-c2ccc(Cn3cc(O)c(=O)c(C(=O)[O-])c3)cc2)cc1', -1)]\n[['6FT', 'O01', '-62.007', '48.725', '-85.729', '?', 'C'], ['6FT', 'C02', '-62.881', '49.075', '-85.008', '?', 'C'], ['6FT', 'C03', '-62.774', '50.365', '-84.273', '?', 'C'], ['6FT', 'C04', '-61.533', '51.238', '-84.447', '?', 'C'], ['6FT',"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "-1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

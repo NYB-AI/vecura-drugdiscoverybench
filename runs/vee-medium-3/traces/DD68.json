@@ -1,0 +1,44 @@
+{
+ "task": "DD68",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0184",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor the authors assigned to chain A and how its charge is recorded in 2PIY.",
+   "command": "curl -sSL https://files.rcsb.org/download/2PIY.cif -o x.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('x.cif').sole_block()\nfor s in ['_struct.title','_chem_comp.id','_chem_comp.name','_chem_comp.formula','_chem_comp.pdbx_formal_charge','_exptl_crystal_grow.pH','_citation.title','_citation.pdbx_database_id_DOI','_struct_conn.conn_type_id']:\n print(s,list(b.find_values(s)))\nPY\ncat /vecura/docs/apis/kb-ligand-charge.md | head -100",
+   "returncode": 0,
+   "output_chars": 1949,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n_struct.title [';CRYSTAL STRUCTURE OF ACTIVATED PORCINE PANCREATIC CARBOXYPEPTIDASE B (S)-2-(3-Aminomethyl-phenyl)-3-{hydroxy-[(R)-2-methyl-1-(3-phenyl-propane-1-sulfonylamino)-propyl]-phosphinoyl}-propionic acid {ZK 528} COMPLEX\\n;']\n_chem_comp.id ['528', 'ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH', 'ILE', 'LEU', 'LYS', 'MET', 'PHE', 'PRO', 'SER', 'THR', 'TRP', 'TYR', 'VAL', 'ZN']\n_chem_comp.name [\"'(2S)-2-[3-(AMINOMETHYL)PHENYL]-3-{(R)-HYDROXY[(1R)-2-METHYL-1-{[(3-PHENYLPROPYL)SULFONYL]AMINO}PROPYL]PHOSPHORYL}PROPANOIC ACID'\", 'ALANINE', 'ARGININE', 'ASPARAGINE', \"'A"
+  },
+  {
+   "step": 2,
+   "t_s": 8.7,
+   "tool": "bash",
+   "intent": "I’ll check the acid and amine groups against the chain A coordinates and calculate the formula for the inferred bound state.",
+   "command": "curl -sSL https://files.rcsb.org/ligands/download/528.cif -o l.cif; python - <<'PY'\nimport gemmi\nfrom vecura import struct\nprint(struct.ligand_charge('2PIY',ccd='528'))\nb=gemmi.cif.read('l.cif').sole_block(); t=b.find('_pdbx_chem_comp_descriptor.',['type','descriptor']); print([list(x) for x in t if 'SMILES' in x[0]])\ns=gemmi.read_structure('x.cif'); c=s[0]['A']; r=next(r for r in c if r.name=='528'); print(r.seqid)\nfor a in r:\n if a.element.name not in ('O','N'):continue\n hits=sorted((a.pos.dist(z.pos),str(y.seqid)+y.name+':'+z.name) for y in c for z in y if y.seqid!=r.seqid and z.element.name in ('Zn','O','N') and a.pos.dist(z.pos)<3.6); print(a.name,hits[:4],[(z.name,round(a.pos.dist(z.pos),3)) for z in r if z.name!=a.name and a.pos.dist(z.pos)<1.9])\nfrom dimorphite_dl import protonate_smiles\nfrom rdkit import Chem\nfrom rdkit.Chem.rdMolDescriptors import CalcMolFormula\nsm=next(gemmi.cif.as_string(x[1]) for x in t if x[0]=='SMILES_CANONICAL');print(sm)\nfor p in protonate_smiles(sm,ph_min=6.5,ph_max=6.5,precision=0): print(p,CalcMolFormula(Chem.MolFromSmiles(p)))\nPY",
+   "returncode": 0,
+   "output_chars": 1822,
+   "output_preview": "{'pdb_id': '2PIY', 'ligand': '528', 'chain': 'A', 'seq': 401, 'heavy_atoms': 33, 'formal_charge': 0, 'charged_atoms': {}, 'formal_charge_source': \"_atom_site.pdbx_formal_charge, this entry's own per-atom values\"}\n[['SMILES', '\"O=S(=O)(NC(C(C)C)P(=O)(O)CC(c1cccc(c1)CN)C(=O)O)CCCc2ccccc2\"'], ['SMILES_CANONICAL', '\"CC(C)[C@H](N[S](=O)(=O)CCCc1ccccc1)[P@@](O)(=O)C[C@H](C(O)=O)c2cccc(CN)c2\"'], ['SMILES', '\"CC(C)[CH](N[S](=O)(=O)CCCc1ccccc1)[P](O)(=O)C[CH](C(O)=O)c2cccc(CN)c2\"'], ['SMILES_CANONICAL', '\"CC(C)[C@H](NS(=O)(=O)CCCc1ccccc1)[P@@](=O)(C[C@@H](c2cccc(c2)CN)C(=O)O)O\"'], ['SMILES', '\"CC(C)C(N"
+  },
+  {
+   "step": 3,
+   "t_s": 13.9,
+   "tool": "bash",
+   "intent": "I’ll verify whether the deposited atoms have explicit charges or hydrogens, so the answer distinguishes observation from inference.",
+   "command": "python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('x.cif').sole_block(); t=b.find('_atom_site.',['auth_asym_id','auth_comp_id','type_symbol','pdbx_formal_charge']); print(set((r[2],r[3]) for r in t if r[0]=='A' and r[1]=='528'))\nPY",
+   "returncode": 0,
+   "output_chars": 61,
+   "output_preview": "{('P', '?'), ('S', '?'), ('O', '?'), ('N', '?'), ('C', '?')}\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "$\\boxed{\\mathrm{C}_{23}\\mathrm{H}_{32}\\mathrm{N}_{2}\\mathrm{O}_{6}\\mathrm{P}\\mathrm{S}^{-}}$ is the inferred protein-bound formula of **ZK 528** in author chain A, residue 401 of 2PIY, excluding counterions. [1](https://www.rcsb.org/structure/2PIY)\n\nAt the crystallization pH of 6.5, the carboxylic and phosphinic acid groups each lose one proton, while the aminomethyl group gains one. This gives one fewer hydrogen than the neutral reference formula, $\\mathrm{C}_{23}\\mathrm{H}_{33}\\mathrm{N}_{2}\\mathrm{O}_{6}\\mathrm{P}\\mathrm{S}$, and a net charge of $-1$. [2](https://www.rcsb.org/ligand/528)\n\nThe chain A coordinates support this assignment: the two carboxylate C–O bonds are nearly equal (1.247 and 1.255 Å), as are the two phosphinate P–O bonds (1.481 and 1.483 Å), and the amine nitrogen lies 2.79 Å from an Asp255 carboxylate oxygen. The entry does not explicitly assign ligand hydrogens or per-atom charges. [1](https://www.rcsb.org/structure/2PIY)\n\n## References\n1. RCSB PDB 2PIY — https://www.rcsb.org/structure/2PIY\n2. RCSB Chemical Component Dictionary: 528 — https://www.rcsb.org/ligand/528",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

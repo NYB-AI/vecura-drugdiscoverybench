@@ -1,0 +1,137 @@
+{
+ "task": "DD24",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fa",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the ChEMBL release and look for SOS1–KRAS G12C in both target records and assay descriptions.",
+   "command": "pwd; ls -la; cat /srv/shared/MANIFEST.tsv | head -100; vecura help chembl; ls /vecura/docs/apis | grep -i chembl; python - <<'PY'\nimport requests\nu='https://www.ebi.ac.uk/chembl/api/data/status.json';r=requests.get(u,timeout=25);print(r.status_code,r.text[:4000]);\nPY",
+   "returncode": 0,
+   "output_chars": 5790,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.9,
+   "tool": "bash",
+   "intent": "The live API serves ChEMBL 37, so I’ll look for release 36 tables to verify the ranking against the requested version.",
+   "command": "vecura help data; cat /vecura/docs/apis/kb-chembl.md; python - <<'PY'\nimport requests,concurrent.futures\nurls=['https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/','https://huggingface.co/api/datasets?search=chembl_36&limit=80','https://api.github.com/search/repositories?q=chembl_36+sqlite','https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/chembl_36_sqlite.tar.gz'];\ndef get(u):\n try:\n  r=requests.get(u,timeout=20,stream=True);print(r.url,r.status_code, r.headers.get('content-length'),next(r.iter_content(22000)).decode(errors='replace')[:19500] if 'sqlite.tar' not in u else '')\n except Exception as e:print(e)\nwith concurrent.futures.ThreadPoolExecutor(4) as p:list(p.map(get,urls))\nPY",
+   "returncode": 0,
+   "output_chars": 4359,
+   "output_preview": "[platform documentation omitted: kb-chembl.md; platform tool help omitted: data]\nHTTPSConnectionPool(host='ftp.ebi.ac.uk', port=443): Max retries exceeded with url: /pub/databases/chembl/ChEMBLdb/releases/chembl_36/ (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 502 Bad Gateway')))\nhttps://huggingface.co/api/datasets?search=chembl_36&limit=80 200 None [{\"_id\":\"6995cf9ecec10c20e2e0c462\",\"id\":\"alessandronascimento/zinc20_chembl36\",\"author\":\"alessandronascimento\",\"disabled\":false,\"gated\":false,\"lastModified\":\"2026-02-18T15:01:17.000Z\",\"likes\":0,\"trendingScore\":0,\"private\":false,\"sha\":\"ab7826ce19b930d4d1064148b861e3506cf3ed46\",\"descripti"
+  },
+  {
+   "step": 3,
+   "t_s": 23.5,
+   "tool": "bash",
+   "intent": "I’ll check which release 36 tables contain assay descriptions, target identities, and measured activities so I can link the right records.",
+   "command": "vecura data.catalog > cat.json; du -h cat.json; grep -in chembl cat.json | head -30; python - <<'PY'\nimport requests, concurrent.futures\nbase='https://www.ebi.ac.uk/chembl/api/data/'\nurls={'info':'https://huggingface.co/datasets/lukaskim/ChEMBL-36/raw/main/README.md','tree':'https://huggingface.co/api/datasets/lukaskim/ChEMBL-36/tree/main?recursive=true&limit=1000','targ':base+'target.json?target_components__accession=Q07889&limit=200&only=target_chembl_id,pref_name,target_type,target_components','assay':base+'assay.json?description__icontains=SOS1&limit=1000&only=assay_chembl_id,description,target_chembl_id,variant_sequence,document_chembl_id'}\ndef run(tu):\n t,u=tu\n try:\n  r=requests.get(u,timeout=40);print(t,r.status_code);open(t+'.txt','w').write(r.text)\n  if t in ['assay','targ']:print(r.json().get('page_meta'));print(r.text[:500])\n  elif t=='info':print(r.text[:8500])\n  else: print([(x['path'],x.get('size')) for x in r.json()][:55]);\n except Exception as e: print(str(e)[:400]);\nwith concurrent.futures.ThreadPoolExecutor() as p:list(p.map(run,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 7050,
+   "output_preview": "4.0K\tcat.json\ntree 200\n[('molecule_target_pairs', 0), ('molecules', 0), ('targets', 0), ('.gitattributes', 2504), ('README.md', 5068), ('molecule_target_pairs/train-00000-of-00007.parquet', 48564867), ('molecule_target_pairs/train-00001-of-00007.parquet', 20954988), ('molecule_target_pairs/train-00002-of-00007.parquet', 16703979), ('molecule_target_pairs/train-00003-of-00007.parquet', 19290563), ('molecule_target_pairs/train-00004-of-00007.parquet', 45202846), ('molecule_target_pairs/train-00005-of-00007.parquet', 65395477), ('molecule_target_pairs/train-00006-of-00007.parquet', 12578509), ('m"
+  },
+  {
+   "step": 4,
+   "t_s": 42.0,
+   "tool": "bash",
+   "intent": "I’ll identify the SOS1/KRAS target records and distinguish assays that specify G12C from those using wild-type KRAS or another mutant.",
+   "command": "python - <<'PY'\nimport json,re,collections\nfor t in json.load(open('targ.txt'))['targets']:print(t['target_chembl_id'],t['target_type'],t['pref_name'],[(i['component_description'],i['accession']) for i in t['target_components']]);\na=json.load(open('assay.txt'))['assays']; s=[x for x in a if 'g12c' in str(x).lower() or 'gly12cys' in str(x).lower()]; print(len(s),collections.Counter([k['target_chembl_id'] for k in s]));\nfor x in s: print(x['assay_chembl_id'],x['target_chembl_id'],x['document_chembl_id'],x['description'][:470]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "CHEMBL2079846 SINGLE PROTEIN Son of sevenless homolog 1 [('Son of sevenless homolog 1', 'Q07889')]\nCHEMBL5169070 PROTEIN-PROTEIN INTERACTION von Hippel-Lindau disease tumor suppressor/Son of sevenless homolog 1 [('Son of sevenless homolog 1', 'Q07889'), ('von Hippel-Lindau disease tumor suppressor', 'P40337')]\nCHEMBL5169077 PROTEIN-PROTEIN INTERACTION von Hippel-Lindau disease tumor suppressor/Son of sevenless homolog 1/Elongin-B/Elongin-C [('Son of sevenless homolog 1', 'Q07889'), ('von Hippel-Lindau disease tumor suppressor', 'P40337'), ('Elongin-B', 'Q15370'), ('Elongin-C', 'Q15369')]\nCHEMB"
+  },
+  {
+   "step": 5,
+   "t_s": 66.5,
+   "tool": "bash",
+   "intent": "I’ll cross-check the assay matches against release 36 activity data, keeping molecule IDs linked to their measured potencies.",
+   "command": "cat cat.json; python - <<'PY'\nimport requests,concurrent.futures,json\nbase='https://www.ebi.ac.uk/chembl/api/data/assay.json'; tests={'complex':dict(target_chembl_id='CHEMBL5465393'),'sostarget':dict(target_chembl_id='CHEMBL2079846'),'glycys':dict(description__icontains='Gly12Cys'),'sosspace':dict(description__icontains='sos-1'),'exchangefactor':dict(description__icontains='sevenless'),'sosg12':dict(description__iregex='sos.*g12c|g12c.*sos')}\ndef run(tu):\n t,par=tu\n try:\n  par.update(limit=1000,only='assay_chembl_id,description,target_chembl_id,variant_sequence,document_chembl_id');r=requests.get(base,params=par,timeout=50);print(t,r.status_code,r.json().get('page_meta') or r.text[:200]);open(t+'.json','w').write(r.text)\n except Exception as e: print(t,str(e)[:300]);\nwith concurrent.futures.ThreadPoolExecutor(max_workers=6) as p:list(p.map(run,tests.items()))\nPY\npython - <<'PY'\nimport json,re\nfor x in json.load(open('complex.json'))['assays']:print(x['assay_chembl_id'],x['description'][:330], x.get('variant_sequence') and x['variant_sequence']['mutation'])\nPY",
+   "args": {
+    "timeout": 600000
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "{\n \"datasets\": [\n  {\n   \"dataset\": \"disgenet_crawl_state\",\n   \"rows\": 1,\n   \"columns\": [\n    \"id\",\n    \"cursor\",\n    \"day\",\n    \"day_spent\",\n    \"month\",\n    \"month_spent\"\n   ]\n  },\n  {\n   \"dataset\": \"mgi_phenotype\",\n   \"rows\": 181465,\n   \"columns\": [\n    \"gene_set\",\n    \"gene\"\n   ]\n  },\n  {\n   \"dataset\": \"msigdb_hallmark\",\n   \"rows\": 7321,\n   \"columns\": [\n    \"gene_set\",\n    \"gene\"\n   ]\n  },\n  {\n   \"dataset\": \"tabula_sapiens\",\n   \"rows\": 46866,\n   \"columns\": [\n    \"gene_set\",\n    \"gene\"\n   ]\n  },\n  {\n   \"dataset\": \"tdc_ames\",\n   \"rows\": 7278,\n   \"columns\": [\n    \"drug_id\",\n    \"drug_smiles\",\n"
+  },
+  {
+   "step": 6,
+   "t_s": 108.3,
+   "tool": "bash",
+   "intent": "I’ll compare the strongest activity rows across the matched assays and use release 36 data to check which measurements were already present.",
+   "command": "cat > fetchact.py <<'PY'\nimport requests,json,sys,concurrent.futures,re,pandas as pd,os\nfrom pathlib import Path\ns={}\nfor f in ['assay.txt','sosg12.json','complex.json','sostarget.json']:\n for x in json.load(open(f))['assays']:\n  if re.search('g12c|gly.?12.?cys',x['description']+' '+str(x['variant_sequence']),re.I) or x['target_chembl_id']=='CHEMBL5465393':s[x['assay_chembl_id']]=x\njson.dump(s,open('matched.json','w')); keys=sorted(s); print('assays',len(keys));fields='assay_chembl_id,molecule_chembl_id,standard_type,standard_relation,standard_value,standard_units,pchembl_value,target_chembl_id,document_chembl_id,activity_id,activity_comment'\ndef getset(keys):\n p=dict(assay_chembl_id__in=','.join(keys),standard_type='IC50',pchembl_value__gte='7.95',limit=1000,only=fields,order_by='-pchembl_value');base='https://www.ebi.ac.uk/chembl/api/data/activity.json';\n r=requests.get(base,params=p,timeout=90);r.raise_for_status(); d=r.json(); cnt=d['page_meta']['total_count'];print(cnt,keys[:2]); assert cnt<=1000;return d['activities']\nwith concurrent.futures.ThreadPoolExecutor(max_workers=6) as p: blocks=list(p.map(getset,[keys[i:i+15] for i in range(0,len(keys),15)]));\na=sum(blocks,[]);json.dump(a,open('activities.json','w')); df=pd.DataFrame(a);df.pchembl_value=df.pchembl_value.astype(float);df['desc']=[s[n]['description'] for n in df.assay_chembl_id];df.sort_values('pchembl_value',ascending=False,inplace=True); df.to_csv('act.csv',index=False); print(df[['molecule_chembl_id','pchembl_value','target_chembl_id','assay_chembl_id','standard_value','desc']].drop_duplicates(subset='molecule_chembl_id').head(35).to_string(index=False,max_colwidth=130));\nPY\ncat > archive.py <<'PY'\nimport requests,os,json,pyarrow.parquet as pq,pyarrow.compute as pc,concurrent.futures\nids=['CHEMBL5465393','CHEMBL2079846','CHEMBL2189121','CHEMBL612545','CHEMBL5169070','CHEMBL5291681','CHEMBL614135']; base='https://huggingface.co/datasets/lukaskim/ChEMBL-36/resolve/main/'\ndef one(i):\n path=i['path']; fn=path.split('/')[-1];u=base+path\n try:\n  r=requests.get(u,stream=True,timeout=80);r.raise_for_status();\n  with open(fn,'wb') as f:\n   for block in r.iter_content(524288):f.write(block)\n  table=pq.read_table(fn,columns=['chembl_id','target_chembl_id','target_pref_name','standard_type','standard_value','pchembl_value','assay_type'],filters=[('target_chembl_id','in',ids),('standard_type','=','IC50'),('pchembl_value','>=',7.5)]); table.to_pandas().to_csv('r36-'+fn+'.csv',index=False);print(fn,table.num_rows);os.unlink(fn)\n except Exception as e:print(fn,str(e)[:330]);\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4) as p:list(p.map(one,[i for i in json.load(open('tree.txt')) if i['path'].startswith('molecule_target_pairs/')]))\nPY\npython -u archive.py > archived.log 2>&1 & pid=$!; python fetchact.py; wait $pid; cat archived.log",
+   "returncode": 0,
+   "output_chars": 8241,
+   "output_preview": "assays 129\n8 ['CHEMBL5251811', 'CHEMBL5251815']\n35 ['CHEMBL3420007', 'CHEMBL4021569']\n10 ['CHEMBL5160181', 'CHEMBL5160182']\n19 ['CHEMBL5375585', 'CHEMBL5384094']\n4 ['CHEMBL5540286', 'CHEMBL5540287']\n6 ['CHEMBL4881445', 'CHEMBL5036470']\n71 ['CHEMBL5737244', 'CHEMBL5737791']\n101 ['CHEMBL5686011', 'CHEMBL5686012']\n19 ['CHEMBL6137601', 'CHEMBL6139495']\nmolecule_chembl_id  pchembl_value target_chembl_id assay_chembl_id standard_value                                                                                                                               desc\n     CHEMBL4852458           9.29   "
+  },
+  {
+   "step": 7,
+   "t_s": 136.4,
+   "tool": "bash",
+   "intent": "I’ll inspect the readouts for the leading compounds to separate measurements of the SOS1–KRAS G12C interaction from measurements of KRAS activity alone.",
+   "command": "python - <<'PY'\nimport pandas as pd, json, glob\nv=pd.concat([pd.read_csv(f) for f in glob.glob('r36-*.csv')],ignore_index=True);print(v.groupby(['target_chembl_id','target_pref_name']).size());x=pd.read_csv('act.csv'); y=x.merge(v[['chembl_id','pchembl_value','target_chembl_id','standard_value']].drop_duplicates().rename(columns={'chembl_id':'molecule_chembl_id'}),how='inner');print('matched',len(y));y.to_csv('both.csv',index=False);\nfor mask in [y.target_chembl_id.isin(['CHEMBL2079846','CHEMBL5465393']),y.target_chembl_id.eq('CHEMBL2189121')]:\n a=y[mask].copy(); print(a.groupby('assay_chembl_id',sort=False).agg(top=('pchembl_value','max'),num=('molecule_chembl_id','nunique'),target=('target_chembl_id','first'),description=('desc','first')).to_string(max_colwidth=180));\n print(a[~a.assay_chembl_id.isin(['CHEMBL5736013'])][['molecule_chembl_id','pchembl_value','target_chembl_id','assay_chembl_id','standard_value']].drop_duplicates('molecule_chembl_id').head(26).to_string(index=False));\ns=json.load(open('matched.json'));print('not ranked: r36',v[v.target_chembl_id.isin(['CHEMBL2079846','CHEMBL5465393'])].sort_values('pchembl_value',ascending=False).head(60)[['chembl_id','target_chembl_id','pchembl_value']].to_string(index=False));\nfor a in ['CHEMBL5736013','CHEMBL5739299','CHEMBL4825224','CHEMBL4810876','CHEMBL4881444','CHEMBL4881445']:print(a,s[a]['description'][:7000]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "target_chembl_id  target_pref_name          \nCHEMBL2079846     Son of sevenless homolog 1    351\nCHEMBL2189121     GTPase KRas                   526\nCHEMBL5465393     SOS1-KRAS                     235\ndtype: int64\nmatched 206\n                  top  num         target                                                                                                                                                                          description\nassay_chembl_id                                                                                                                                        "
+  },
+  {
+   "step": 8,
+   "t_s": 151.2,
+   "tool": "bash",
+   "intent": "I’ll check the target annotations and original assay descriptions for high-potency SOS1 hits, including records that don’t name the KRAS variant in the target field.",
+   "command": "python - <<'PY'\nimport pandas as pd,json,glob\nv=pd.concat([pd.read_csv(f) for f in glob.glob('r36-*.csv')],ignore_index=True); ss=v.loc[v.target_chembl_id.eq('CHEMBL2079846')].sort_values('pchembl_value',ascending=False);print(ss.head(24).to_string(index=False));\nx=pd.read_csv('act.csv');x=x[x.target_chembl_id.eq('CHEMBL2079846')];print(x.groupby('assay_chembl_id').agg(top=('pchembl_value','max'),num=('pchembl_value','size'),ex=('molecule_chembl_id','first'),desc=('desc','first')).to_string(max_colwidth=150));\ns={x['assay_chembl_id']:x for x in json.load(open('sostarget.json'))['assays']};\nfor k,x in s.items():\n if not 'g12c' in x['description'].lower() and (re:=__import__('re')).search('ras|exchange',x['description'],re.I):print(k, x['description'][:260]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "    chembl_id target_chembl_id           target_pref_name standard_type standard_value pchembl_value assay_type\nCHEMBL5816562    CHEMBL2079846 Son of sevenless homolog 1          IC50           0.73          9.14          B\nCHEMBL4442809    CHEMBL2079846 Son of sevenless homolog 1          IC50            1.0           9.0          B\nCHEMBL5639998    CHEMBL2079846 Son of sevenless homolog 1          IC50            1.1          8.96          B\nCHEMBL5639998    CHEMBL2079846 Son of sevenless homolog 1          IC50            1.6           8.8          B\nCHEMBL6062822    CHEMBL2079846 Son of se"
+  },
+  {
+   "step": 9,
+   "t_s": 164.4,
+   "tool": "bash",
+   "intent": "I’ll trace the highest SOS1-only records to their assays and check whether they measured binding to KRAS G12C specifically.",
+   "command": "python - <<'PY'\nimport requests,pandas as pd,json\nu='https://www.ebi.ac.uk/chembl/api/data/activity.json';p=dict(target_chembl_id='CHEMBL2079846',standard_type='IC50',pchembl_value__gte=8.34,limit=1000,only='molecule_chembl_id,pchembl_value,assay_chembl_id,assay_description,document_chembl_id,standard_value');r=requests.get(u,params=p,timeout=60).json();print(r['page_meta']);df=pd.DataFrame(r['activities']);df.pchembl_value=df.pchembl_value.astype(float);df.to_csv('soshigh.csv',index=False);print(df.sort_values('pchembl_value',ascending=False).groupby('assay_chembl_id',sort=False).agg(n=('molecule_chembl_id','size'),top=('pchembl_value','max'),doc=('document_chembl_id','first'),desc=('assay_description','first')).to_string(max_colwidth=270));\nm=json.load(open('matched.json'))['CHEMBL5736013'];print('complex high',m['document_chembl_id']);s={x['assay_chembl_id']:x for x in json.load(open('sostarget.json'))['assays']};\nfor k in df.assay_chembl_id.unique():\n if k in s and k<'CHEMBL6100000':print(k,s[k]['description'][:1450]);\nPY",
+   "returncode": 0,
+   "output_chars": 6429,
+   "output_preview": "{'limit': 1000, 'next': None, 'offset': 0, 'previous': None, 'total_count': 87}\n                  n   top            doc                                                                                                                                                                                                                                                                           desc\nassay_chembl_id                                                                                                                                                                                                 "
+  },
+  {
+   "step": 10,
+   "t_s": 189.1,
+   "tool": "bash",
+   "intent": "I’ll check the source documents for the AlphaScreen and HTRF records where the ChEMBL description doesn’t identify the KRAS variant.",
+   "command": "python - <<'PY'\nimport requests,json\nb='https://www.ebi.ac.uk/chembl/api/data/document.json';ids='CHEMBL5728094,CHEMBL5634118,CHEMBL5634082';d=requests.get(b,params={'document_chembl_id__in':ids},timeout=30).json();\nfor x in d['documents']:print(x['document_chembl_id'],x['title'],x['doi'],x.get('patent_id'),x['pubmed_id'],x.get('abstract','')[:1000] if x.get('abstract') else '')\nPY\npython - <<'PY'\nimport pandas as pd,json,re\nv=pd.read_csv('both.csv'); m=json.load(open('matched.json'));print('g12c complex ranked');g=v[v.target_chembl_id.eq('CHEMBL5465393')&v.desc.str.contains('g12c',case=False)];print(g[['molecule_chembl_id','standard_value','pchembl_value','assay_chembl_id']].drop_duplicates('molecule_chembl_id').head(15).to_string(index=False));print('KRas rows mentioning SOS1 not SOS');g=v[v.target_chembl_id.eq('CHEMBL2189121') & v.desc.str.contains('sos1',case=False) & v.desc.str.contains('g12c',case=False)];print(g[['molecule_chembl_id','standard_value','pchembl_value','assay_chembl_id','desc']].drop_duplicates('molecule_chembl_id').head(15).to_string(max_colwidth=90));\nPY",
+   "returncode": 0,
+   "output_chars": 5817,
+   "output_preview": "CHEMBL5634082 Recent advances in the development of inhibitors targeting KRAS-G12C and its related pathways. 10.1016/j.ejmech.2023.115698 None 37542991 The RAS gene, also known as the mouse sarcoma virus, includes three genes (KRAS, HRAS, and NRAS) that are associated with human tumors. Among them, KRAS has the highest incidence of mutations in cancer, accounting for around 80% of cases. At the molecular level, the RAS gene plays a regulatory role in transcription and translation, while at the cellular level, it affects cell proliferation and migration, making it crucial for cancer development"
+  },
+  {
+   "step": 11,
+   "t_s": 217.9,
+   "tool": "bash",
+   "intent": "I’ll check which KRAS construct the patent used and verify the final ordering against records that explicitly measure the G12C interaction.",
+   "command": "python - <<'PY'\nimport requests,bs4,re\nu='https://patents.google.com/patent/US10829487B2/en';r=requests.get(u,timeout=35);print(r.status_code,len(r.content));p=bs4.BeautifulSoup(r.content,'lxml');t='\\n'.join(' '.join(x.split()) for x in p.stripped_strings);open('patent.txt','w').write(t);L=t.splitlines();\nfor i,l in enumerate(L):\n if 'KRAS SOS1 GDP' in l or 'TBDAlphaScreen' in l or 'AlphaScreen Binding Assay' in l:print(i,'\\n'.join(L[max(0,i-9):i+11])[:5800]);\nPY\npython - <<'PY'\nimport json,pandas as pd\nv=pd.read_csv('act.csv');gf=v[v.target_chembl_id.eq('CHEMBL5465393')&v.desc.str.contains('g12c',case=False)]; print(gf[['molecule_chembl_id','standard_value','pchembl_value','assay_chembl_id']].drop_duplicates('molecule_chembl_id').head(10)); print(v.groupby('target_chembl_id').size())\nPY",
+   "returncode": 0,
+   "output_chars": 2097,
+   "output_preview": "200 3075460\n23760 ) and concentrated under reduced pressure. Purification by basic reversed phase chromatography (gradient elution: 25% to 85% acetonitrile in water) furnishes the desired product (HPLC method: LCMSBAS1, t\nret.\n=1.27 min; [M+H]\n+\n=429; IC\n50\n=11 nM).\nThe following Examples describe the biological activity of the compounds according to the invention, without restricting the invention to these Examples.\nCompounds of formula (I) are characterized by their many possible applications in the therapeutic field.\nKRAS::SOS1 AlphaScreen Binding Assay\nThis assay can be used to examine the"
+  },
+  {
+   "step": 12,
+   "t_s": 241.7,
+   "tool": "bash",
+   "intent": "I’ll make a final check of the interaction assays filed under SOS1 alone, including whether any have numeric pChEMBL values that change the top five.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures, pandas as pd, json\nassays=['CHEMBL4881444','CHEMBL5739299','CHEMBL5636437','CHEMBL5636432'];base='https://www.ebi.ac.uk/chembl/api/data/activity.json';\ndef get(a):\n r=requests.get(base,params=dict(assay_chembl_id=a,limit=1000,only='molecule_chembl_id,standard_type,standard_value,pchembl_value,standard_relation,standard_units,activity_comment,document_chembl_id',order_by='-pchembl_value'),timeout=40).json();df=pd.DataFrame(r['activities']);print(a,r['page_meta'],df.groupby(['standard_type','standard_units','standard_relation'],dropna=False).size().to_dict(),df[df.pchembl_value.notna()].head(4).to_dict('records'))\nwith concurrent.futures.ThreadPoolExecutor() as p:list(p.map(get,assays));\ng=pd.read_csv('both.csv');s=json.load(open('matched.json'));\nfor a in sorted(g.assay_chembl_id.unique()):\n desc=s[a]['description'];\n if s[a]['target_chembl_id']=='CHEMBL2189121' and ('interaction' in desc.lower() or 'binding' in desc.lower()):print(a,desc[:800]);\nPY",
+   "returncode": 0,
+   "output_chars": 4683,
+   "output_preview": "CHEMBL5739299 {'limit': 1000, 'next': None, 'offset': 0, 'previous': None, 'total_count': 15} {('IC50', 'nM', '<'): 5, ('k_off', 's-1', '='): 5, ('kon', nan, '='): 5} []\nCHEMBL5636432 {'limit': 1000, 'next': None, 'offset': 0, 'previous': None, 'total_count': 4} {('IC50', 'nM', '='): 4} [{'activity_comment': None, 'document_chembl_id': 'CHEMBL5634118', 'molecule_chembl_id': 'CHEMBL4535474', 'pchembl_value': '7.68', 'relation': '=', 'standard_relation': '=', 'standard_type': 'IC50', 'standard_units': 'nM', 'standard_value': '21.0', 'type': 'IC50', 'units': 'nM', 'value': '21.0'}, {'activity_com"
+  }
+ ],
+ "n_steps": 12,
+ "final_answer": "CHEMBL5285694, CHEMBL5570256, CHEMBL5209105, CHEMBL4519023, CHEMBL5283813",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

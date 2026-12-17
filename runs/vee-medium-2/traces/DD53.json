@@ -1,0 +1,64 @@
+{
+ "task": "DD53",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa933c",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the structure and its primary paper to distinguish inhibitor X from the covalent intermediate.",
+   "command": "curl -sL https://files.rcsb.org/download/6NR0.cif -o 6.cif; grep -inE 'inhibitor|coval(e|ent)|doi|pubmed|ADP-ribose' 6.cif | head -60; cat /vecura/docs/apis/kb-fulltext.md | head -70",
+   "returncode": 0,
+   "output_chars": 1040,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n13:_database_2.pdbx_DOI \n59:'A Glycoconjugated SIRT2 Inhibitor with Aqueous Solubility Allows Structure-Based Design of SIRT2 Inhibitors.' \n62:_citation.pdbx_database_id_DOI      10.1021/acschembio.9b00384 \n63:_citation.pdbx_database_id_PubMed   31373792 \n1086:;SIRT2(56-356) with covalent intermediate between mechanism-based inhibitor Glucose-TM-1beta and 1'-SH ADP-ribose\n1095:_struct_keywords.text            'inhibitor, intermediate, deacylase, HYDROLASE, hydrolase-hydrolase inhibitor complex' \n1096:_struct_keywords.pdbx_keywords   'hydrolase/hydrolase inhibitor' \n1215:covale1  covale none ? "
+  },
+  {
+   "step": 2,
+   "t_s": 8.6,
+   "tool": "bash",
+   "intent": "I’ll verify which chemical group belongs to the free inhibitor using the publication and the deposited ligand structure.",
+   "command": "curl -sL 'https://data.rcsb.org/rest/v1/core/pubmed/6NR0' -o paper; head -c 3400 paper; curl -sL 'https://files.rcsb.org/ligands/download/KXJ.cif' -o k.cif; grep -A35 _pdbx_chem_comp_descriptor.type k.cif | head -45; curl -sL 'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=31373792&format=json' | tail -c 700",
+   "returncode": 0,
+   "output_chars": 5551,
+   "output_preview": "{\"rcsb_id\":\"31373792\",\"rcsb_pubmed_container_identifiers\":{\"pubmed_id\":31373792},\"rcsb_pubmed_central_id\":\"PMC6942458\",\"rcsb_pubmed_doi\":\"10.1021/acschembio.9b00384\",\"rcsb_pubmed_abstract_text\":\"Small molecule inhibitors for SIRT2, a member of the sirtuin family of nicotinamide adenine dinucleotide-dependent protein lysine deacylases, have shown promise in treating cancer and neurodegenerative diseases. Developing SIRT2-selective inhibitors with better pharmacological properties is key to further realize the therapeutic potential of targeting SIRT2. One of the best SIRT2-selective inhibitors r"
+  },
+  {
+   "step": 3,
+   "t_s": 19.0,
+   "tool": "bash",
+   "intent": "I’ll check the linker length and glucose attachment, since the crystal ligand record shows only part of the inhibitor.",
+   "command": "curl -sL 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC6942458/unicode' -o full; python - <<'PY'\nimport json\nfor p in json.load(open('full'))[0]['documents'][0]['passages']:\n s=p.get('text','');\n if any(x in s.lower() for x in ['linker','glycosyl','spacer','peg','synthe','density']):print(s[:2500])\nPY\ncurl -Ls 'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facschembio.9b00384' | head -c 2100",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "Small molecule inhibitors for SIRT2, a member of the sirtuin family of nicotinamide adenine dinucleotide-dependent protein lysine deacylases, have shown promise in treating cancer and neurodegenerative diseases. Developing SIRT2-selective inhibitors with better pharmacological properties is key to further realize the therapeutic potential of targeting SIRT2. One of the best SIRT2-selective inhibitors reported is a thiomyristoyl lysine compound called TM, which showed promising anticancer activity in mouse models without much toxicity to normal cells. The main limitations of TM, however, are th"
+  },
+  {
+   "step": 4,
+   "t_s": 25.8,
+   "tool": "bash",
+   "intent": "I’ll read the synthesis details to recover the portion of Glucose-TM not visible in the crystal.​​",
+   "command": "curl -sL 'https://ndownloader.figshare.com/files/16813373' -o si.pdf; pdftotext -layout si.pdf si.txt; grep -inE 'azido|calcd|calculated|PEG|Glucose-TM|tetraoxa|trioxa|dioxa|triazol' si.txt | head -90",
+   "returncode": 0,
+   "output_chars": 3234,
+   "output_preview": "13:in parentheses. Calculated using Phenix suite 1.\n56:\fSupplementary Figure 1. (A) Solubility tests of Glucose-TM and TM at indicated concentrations in\n57:DMEM medium. (B) Solubility tests of Glucose-TM and TM at indicated concentrations in PBS.\n70:SIRT2(56-356)-NAD+-Glucose-TM co-crystal structure from an isomorphous crystal in the presence of\n76:\fof SIRT2 could be occupied by this region from a neighboring molecule, rather than by the Glucose-TM.\n84:as the myristoyl could only come from Glucose-TM (see Figure 3B).\n86:the electron density at carbons 4-5 of the lysine in the Glucose-TM at the"
+  },
+  {
+   "step": 5,
+   "t_s": 33.3,
+   "tool": "bash",
+   "intent": "I’ll calculate Crippen LogP for the complete neutral inhibitor and check its molecular formula against the synthesis record.",
+   "command": "sed -n '323,345p' si.txt; python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import Crippen,rdMolDescriptors\ns='CCCCCCCCCCCCCC(=S)NCCCC[C@H](NC(=O)CCOCCOCCOCCn1nnc(CCO[C@@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@H]2O)c1)C(=O)Nc1ccccc1'; m=Chem.MolFromSmiles(s); print(rdMolDescriptors.CalcMolFormula(m),Crippen.MolLogP(m),format(Crippen.MolLogP(m),'.2f'))\nPY",
+   "returncode": 0,
+   "output_chars": 2228,
+   "output_preview": "3.75 – 3.64 (m, 2H), 3.36 (s, 2H), 3.29 (d, J = 5.4 Hz, 1H), 3.18 (dd, J = 9.1, 7.8 Hz, 1H), 2.52 (td, J = 7.3,\n\f2.7 Hz, 2H), 2.28 (t, J = 2.7 Hz, 1H). 13C NMR (126 MHz, CD3OD) δ 102.99, 80.34, 76.61, 76.58, 73.60,\n70.17, 69.21, 67.60, 61.31, 19.18, 19.15.\n(S)-N-phenyl-6-tetradecanethioamido-2-(3-(2-(2-(2-(4-(2-(((2S,3S,4R,5R,6S)-3,4,5-trihydroxy-6-\n(hydroxymethyl)tetrahydro-2H-pyran-2-yl)oxy)ethyl)-1H-1,2,3-triazol-1-\nyl)ethoxy)ethoxy)ethoxy)propanamido)hexanamide (Glucose-TM)\nTo 2 (.0581 g, .250 mmol) and S6 (.169 g, .250 mmol) dissolved in water (1 mL) and methanol (1 mL),\nNaHCO3 (.0631 g.7"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "3.99",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

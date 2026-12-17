@@ -1,0 +1,104 @@
+{
+ "task": "DD80",
+ "dataset_task_id": "6a1d2459970e88cd7cd5b556",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll read your PDF to identify the papers and locate the evidence each gives for its kinase boundaries.",
+   "command": "pdfinfo uploads/domain_boundaries.pdf | grep Pages; pdftotext -layout uploads/domain_boundaries.pdf boundaries.txt; cat boundaries.txt; vecura platform.info routing |head -c 800",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "Pages:           91\n                               NIH Public Access\n                               Author Manuscript\n                               Biochem J. Author manuscript; available in PMC 2013 September 03.\n                           Published in final edited form as:\nNIH-PA Author Manuscript\n\n\n\n\n                            Biochem J. ; 424(1): 47–60. doi:10.1042/BJ20091035.\n\n\n\n                           Substrate specificity and inhibitors of LRRK2, a protein kinase\n                           mutated in Parkinson’s disease\n                           R. Jeremy Nichols*,1, Nicolas Dzamk"
+  },
+  {
+   "step": 2,
+   "t_s": 8.5,
+   "tool": "bash",
+   "intent": "I’ll index the figures and methods by PDF page and check which AlphaFold model versions are available for Q5S007.",
+   "command": "python - <<'PY'\nimport re\nfor i,p in enumerate(open('boundaries.txt').read().split('\\f')[:-1],1):\n l=[' '.join(s.split()) for s in p.splitlines() if s.strip()]; print(i,' '.join(l[:2])[:100], '|', ';'.join(x[:110] for x in l if re.search(r'(18|19)\\d\\d.{1,15}2[01]\\d\\d|Figure \\d\\.|^Fig\\. \\d',x))[:300])\nPY\ncurl -sSL https://alphafold.ebi.ac.uk/api/prediction/Q5S007 -o af.json; head -c 1500 af.json; echo; jq '.[0]|del(.uniprotSequence)' af.json|tail -40",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "1 NIH Public Access Author Manuscript | \n2 Nichols et al. Page 2 proposed substrate moesin. The findings of the present study will aid with the | kinase domain (residues 1875–2132) and a WD40 repeat (residues 2231–2276) [4]. Over 40\n3 Nichols et al. Page 3 inhibitors. We also develop the first robust assay that allows the protein kin | \n4 Nichols et al. Page 4 ROCK2-(2–543)] in 50 mM Tris/HCl (pH 7.5), 0.1 mM EGTA, 10 mM MgCl2 and 0.1 mM | \n5 Nichols et al. Page 5 buffers, cell culture, purification of recombinant proteins, the specificity k | \n6 Nichols et al. Page 6 phosphothreonine or phosp"
+  },
+  {
+   "step": 3,
+   "t_s": 16.8,
+   "tool": "bash",
+   "intent": "I’ll check the domain diagrams as well as the text, since a figure can specify boundaries that the methods do not.",
+   "command": "python - <<'PY'\nimport re,fitz\nP=open('boundaries.txt').read().split('\\f');D=fitz.open('uploads/domain_boundaries.pdf');\nfor i,p in enumerate(P[29:91],30):\n l=[' '.join(s.split()) for s in p.splitlines() if s.strip()]; print(i,' '.join(l[:2])[:85],' | ', ';'.join(x[:100] for x in l if re.search(r'18[3-9]\\d|21[1-6]\\d|Figure 1\\.|Figure 1 |^Fig\\. 1',x))[:290], 'images:',len(D[i-1].get_images()))\nPY\njq '.[0]|{modelCreatedDate,latestVersion}' af.json; curl -Ls $(jq -r '.[0].plddtDocUrl' af.json) -o scores.json; head -c 150 scores.json;grep -i 'doi:' boundaries.txt|grep -v 'doi: 10.*\\['|head -30",
+   "returncode": 0,
+   "output_chars": 8168,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.\n  warnings.warn(\n30 Role of the LRRK2 C-terminal tail in domain crosstalk Pallavi Kaila Sharma1, Jui-Hung  |   images: 2\n31 Introduction Biochemical Journal. This is an Accepted Manuscript. You are encouraged   |   images: 0\n32 In the present study, we focus on one of the most overlooked features of LRRK2, the C  |   images: 0\n33 downstream signaling. The Gβγ are never seen dissociated from each other and function  |   images: 0\n3"
+  },
+  {
+   "step": 4,
+   "t_s": 24.8,
+   "tool": "bash",
+   "intent": "I’ll extract the printed figure labels and retrieve the versioned AlphaFold coordinates so each score can be tied to a residue number.",
+   "command": "for n in 51 54 83; do pdftoppm -f $n -l $n -r 400 -png -singlefile uploads/domain_boundaries.pdf p$n; tesseract p$n.png stdout --psm 11 2>/dev/null|head -100; done; for ext in cif pdb;do curl -Ls $(jq -r \".[0].${ext}Url\" af.json) -o model.$ext; wc -c model.$ext; head -c 130 model.$ext;echo; done; pdftotext -f 51 -l 51 -layout uploads/domain_boundaries.pdf -|head -70; pdftotext -f 44 -l 44 -layout uploads/domain_boundaries.pdf -|tail -25",
+   "returncode": 0,
+   "output_chars": 7988,
+   "output_preview": "N-terminus\n\nC-terminus\n\nRegulatory domains\n\nCatalytic domains\n\nRCKW\n\nag\n\nGi\n\n2527\n\nCORB-Kinase\n\nlinker\n\nT2524\n\nN-Lobe\n\nS\n\nes\n\nr\n\nae \\\n\nuF\n\nth\n\n~~\n\nnp Vs On)\n\nir 7\n\nLey\n\nAY\n\ns @r2483)\n\n+\n\n~~\"\n\nJa\n\n,\n\n\\4\n\nYY\n\n\\\n\nSgt\n\nang\n\nq)\n\nee\n\nCX)\n\nol\n\nXY\n\n&y\n\n5\n\nIS,\n\nKo\n\n2)\n\n(\n\nrs)\n\nne\n\nID\n\nFigure 1 Domain organization of LRRK2.\n1706\n\nSRL\n\nR\n\nL\n\nP\n\nR 1723\n\nRL\n\nP\n\nG\n\nE 1724\n\nA\n\n4\n\n2\n\n10\n\nToren\n\nue\n\nu\n\n1s\n\n1738\n\nr\n\n20\n\nFs\n\nz\n\nPa) a\n\neee |\n\n2m 2\n\nG\n\nR 1725\n\nR\n\nL\n\nP\n\nG\n\nA 1726\n\n&\n\n7\n\n7\n\np|e\\el*\n\n+\n\nome)\n\n=\n\nCe\n\n=\n\n7\n\nar\n\nT\n\na Oe\n\nTyr\n\nal”\n\nR\n\nL\n\nMyasnikov et al.\n\nPage 17\n\n— 400\n\nlof\n\nPeak2\n\n282 kDa\n\nPeak1\n\nvoid\n"
+  },
+  {
+   "step": 5,
+   "t_s": 47.6,
+   "tool": "bash",
+   "intent": "I’ll check the public AlphaFold archive and compare the domain diagrams with the residue ranges used in the experiments.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls=['https://storage.googleapis.com/public-datasets-deepmind-alphafold-v4/AF-Q5S007-F1-model_v4.cif','https://alphafold.ebi.ac.uk/files/AF-Q5S007-F1-model_v6.cif?download=1','https://www.alphafold.ebi.ac.uk/files/AF-Q5S007-F1-model_v6.cif','https://storage.googleapis.com/alphafold-v6/AF-Q5S007-F1-model_v6.cif','https://ftp.ebi.ac.uk/pub/databases/alphafold/','https://www.ebi.ac.uk/pdbe/model-server/v1/AF-Q5S007-F1/full?encoding=cif','https://alphafold.ebi.ac.uk/files/AF-Q5S007-F1-model_v6.bcif','https://www.ebi.ac.uk/pdbe/coordinates/files/AF-Q5S007-F1-model_v6.cif'];\ndef get(el):\n i,u=el\n try:\n  r=requests.get(u,timeout=20);print(i,r.status_code,len(r.content),r.text[:70] if len(r.content)<90000 else 'big'); open('url'+str(i),'wb').write(r.content)\n except Exception as e:print(e)\nwith concurrent.futures.ThreadPoolExecutor(8) as ex:list(ex.map(get,enumerate(urls)))\nPY\npython - <<'PY'\nimport fitz\np=fitz.open('uploads/domain_boundaries.pdf');\nfor k in [51,54,83]:\n for j,img in enumerate(p[k-1].get_images()):\n  d=p.extract_image(img[0]);print(k,j,d['width'],d['height'],p[k-1].get_image_rects(img[0])[0]);open(f'im{k}-{j}.'+d['ext'],'wb').write(d['image'])\nPY\ngrep -inE '214[0-9]|213[0-9]|WD40.{0,30}(start|residues)|kinase.{0,20}WD40 linker' boundaries.txt |cut -c1-350|head -70; ls /vecura/docs/apis/*alpha*; cat /srv/shared/MANIFEST.tsv|grep -i alpha|cut -c1-140|head",
+   "returncode": 0,
+   "output_chars": 2966,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 6,
+   "t_s": 59.0,
+   "tool": "bash",
+   "intent": "I’ll magnify the domain maps to resolve their endpoint labels and check how each paper treats the interdomain linkers.",
+   "command": "ls im*;python - <<'PY'\nfrom PIL import Image,ImageOps,ImageEnhance\nimport glob\nfor key in ['51-0','83-0','54-1']:\n im=Image.open(glob.glob('im'+key+'.*')[0]).convert('RGB');\n if key=='83-0':im=im.crop((0,220,710,400))\n for cha,ch in enumerate([ImageOps.grayscale(im),*im.split()]):\n  ch=ImageOps.autocontrast(ch.resize((im.width*4,im.height*4)));ch.save(f'z{key}-{cha}.png')\nPY\nfor f in z51-0-{0,1,2,3} z83-0-{0,2} z54-1-0;do echo $f;tesseract $f.png stdout --psm 6 2>/dev/null |head -25;done; sed -n '1620,1660p;1730,1763p' boundaries.txt|sed 's/^ *//';grep -n -e 'ma_qa_metric_local' -e revision_date url1|head -12; cat /vecura/docs/apis/kb-alphafold.md|head -40",
+   "returncode": 0,
+   "output_chars": 8950,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 7,
+   "t_s": 73.5,
+   "tool": "bash",
+   "intent": "I’ll verify which ends of the kinase block the figure numbers mark, then calculate the means using one confidence value per residue.",
+   "command": "for k in 0 1 2 3;do echo channel$k; tesseract z83-0-$k.png stdout --psm 11 2>/dev/null|tail -45; done; grep -iE 'WD40 \\(residues|WD40 domain \\(|kinase domain \\(' boundaries.txt|sed 's/^ *//'|head -40; sed -n '5410,5425p;2794,2805p' url1\npython - <<'PY'\nimport gemmi,json,textwrap\nfrom fractions import Fraction as F\nb=gemmi.cif.read_file('url1').sole_block(); seq=json.load(open('af.json'))[0]['sequence']; d={int(n):F(v) for n,v in b.find('_ma_qa_metric_local.',['label_seq_id','metric_value'])};print(len(d));\nfor a,z in [(1875,2132),(1884,2140),(1879,2138),(1878,2138),(1880,2138)]:\n m=sum(d[i] for i in range(a,z+1))/(z-a+1);print(a,z,z-a+1,m,float(m)); print(textwrap.fill(seq[a-1:z],60))\nPY",
+   "returncode": 0,
+   "output_chars": 3225,
+   "output_preview": "channel0\n2\n\n4\n\n6\n\n8\n\n10\n\n12\n\nctrl\n\nLRRK2 LRRK2\n\nVolume (ml)\n\n+inhibitor\n\n834\n\n852\n\nhinge helix\n\n'\n\nee oc\nchannel1\n4\n\n6\n\n8\n\n10\n\n12\n\nctri\n\nLRRK2 LRRK2\n\nVolume (ml)\n\n+inhibitor\n\n, 85\n\nhinge helix\n\naati\n\n2527\n\nARM\n\nlanuce\n\nIRR\n\n; | ry\nchannel2\n4\n\n6\n\n8\n\n10\n\n12\n\nctrl\n\nLRRK2 LRRK2\n\nVolume (ml)\n\n+inhibitor\n\n852\n\nail\n\n2527\n\nee...\n\nIRR\n\nlesa COR | wn |e\nchannel3\n4\n\n6\n\n8\n\n10\n\n12\n\nctri\n\nLRRK2 LRRK2\n\nVolume (ml)\n\n+inhibitor\n\nC\n\n8\n\n34\n\n852\n\n2527\n\nKIN ] Wih4n |\nkinase domain (residues 1875–2132) and a WD40 repeat (residues 2231–2276) [4]. Over 40\nof the αC-β4 loop and the β7-8 loop of the kinase domain (Figu"
+  },
+  {
+   "step": 8,
+   "t_s": 82.2,
+   "tool": "bash",
+   "intent": "I’ll cross-check the sequence against the model and save the residue-level scores so the three averages are reproducible.",
+   "command": "python - <<'PY'\np=open('boundaries.txt').read().split('\\f');\nfor i in [57,58,64,67,83]:print(i,' '.join(p[i-1].split())[:1300])\nimport gemmi,json,csv\nb=gemmi.cif.read_file('url1').sole_block(); s=json.load(open('af.json'))[0]['sequence']; f=open('LRRK2_kinase_pLDDT_v6.csv','w'); w=csv.writer(f);w.writerow(['Q5S007_position','amino_acid','pLDDT','Nichols','Sharma_inferred','Myasnikov']);\nfor n,aa,v in b.find('_ma_qa_metric_local.',['label_seq_id','label_comp_id','metric_value']):\n i=int(n);assert gemmi.find_tabulated_residue(aa).one_letter_code==s[i-1];\n if 1875<=i<=2140:w.writerow([i,s[i-1],v,int(1875<=i<=2132),int(1884<=i<=2140),int(1879<=i<=2138)])\nf.close()\nPY\nvecura files.stage --path LRRK2_kinase_pLDDT_v6.csv",
+   "returncode": 0,
+   "output_chars": 4697,
+   "output_preview": "57 Downloaded from http://portlandpress.com/biochemj/article-pdf/doi/10.1042/BCJ20230477/953890/bcj-2023-0477.pdf by guest on 04 February 2024 Figure 7. Domain Movements of LRRK2 RCKW revealed by GaMD. A B Biochemical Journal. This is an Accepted Manuscript. You are encouraged to use the Version of Record that, when published, will replace this version. The most up-to-date-version is available at https://doi.org/10.1042/BCJ20230477\n58 Downloaded from http://portlandpress.com/biochemj/article-pdf/doi/10.1042/BCJ20230477/953890/bcj-2023-0477.pdf by guest on 04 February 2024 Pallavi Kaila Sharma1"
+  },
+  {
+   "step": 9,
+   "t_s": 93.9,
+   "tool": "bash",
+   "intent": "I’ll check the kinase-specific supplement for any more explicit endpoint labels before reporting the inferred Sharma range.",
+   "command": "pdftoppm -f 64 -l 64 -r 390 -png -singlefile uploads/domain_boundaries.pdf supp; tesseract supp.png stdout --psm 11 2>/dev/null|head -150; tesseract p83.png stdout --psm 11 2>/dev/null|grep -A14 '1511'",
+   "returncode": 0,
+   "output_chars": 792,
+   "output_preview": "WwD40\n\n—\n\n12\n\nees RCKW\n\n— pT2483\n\nLO) =m pT2524\n\n(\n\nA\n\nRAS.\n\n“\n\n2141\n\n2161\n\n2181\n\n2201\n\n2221\n\n2241\n\n2261\n\n2281\n\n2301\n\n2321\n\n2341\n\n2361\n\n2381\n\n2401\n\n2421\n\n2441\n\n2461\n\n2481\n\nHe \" Ht} an\n\nAdes .\n\nVil\n\n—H\n\n|\n\nIX»\n\nIII\n\nJI\n\nIV\n\nJ\n\n\\\n\nVv\n\nJX\n\nVil\n\n) Ct helix\n\nKinase\n\nee\n\nee\n\neee PT2483\n\newww pT2524\n\nW\n\nLS\n\nXI\n\ny\n\nN\n\n\\Y\n\na\n\n\"IETS 1885 1805 1505 1515 ISR 1585 1945 1SSS 1SES 1575 158s 159s DUOS 21S DUNS DGaS DUAS DOSE\n\n$<\n\n1865,1875 ib 1895 1905 D-@—D 1935 ie. 1955 1965 1975 1985 1995 2005 a 2025 2035 2045 2055 2088 2075 2085 2095 2105 2115 2125 =\n\nG- T\n\nActivation\n\nsegment\n\nCORB\n\nC-terminal\n\nGm RCKVW\n"
+  }
+ ],
+ "n_steps": 9,
+ "final_answer": "**Human LRRK2 residues 1884–2140 (Leu1884–Leu2140) have the highest mean pLDDT of the three paper-based ranges.** This interval contains **257 residues**, and its exact mean from the deposited scores is $\\frac{516561}{6425}$, or **80.39859922178988** rounded. The range is inferred from Sharma et al.; the authors do not state both kinase endpoints together. [1](https://doi.org/10.1042/BCJ20230477) [2](https://alphafold.ebi.ac.uk/entry/Q5S007)\n\n| Paper | Kinase residues, inclusive | Residue count | Mean pLDDT | Boundary evidence in `domain_boundaries.pdf` |\n|---|---:|---:|---:|---|\n| Sharma et al. [1](https://doi.org/10.1042/BCJ20230477) | **1884–2140** | **257** | **80.39859922** | **Inferred.** The CORB–kinase linker ends at 1883, so the first post-linker residue is 1884. The combined CORB–kinase peptide array ends at 2140 (p. 35; Fig. 4 legend, p. 45), and the WD40 plot starts at 2141 (Fig. S6A, p. 64). |\n| Myasnikov et al. [3](https://doi.org/10.1016/j.cell.2021.05.004) | 1879–2138 | 260 | 80.31615385 | **Figure-defined.** The domain schematic labels the kinase block with 1879 and 2138; 2142 belongs to the adjacent WD40 block (Fig. 1C, p. 83). |\n| Nichols et al. [4](https://doi.org/10.1042/BJ20091035) | 1875–2132 | 258 | 80.20763566 | **Explicit.** The introduction specifies “kinase domain (residues 1875–2132)” (p. 2). |\n\n**Sequence of the highest-scoring interval**, in canonical human LRRK2 numbering:\n\n```fasta\n>Q5S007|LRRK2_HUMAN|1884-2140|257_aa\nLLGDGSFGSVYRAAYEGEEVAVKIFNKHTSLRLLRQELVVLCHLHHPSLISLLAAGIRPR\nMLVMELASKGSLDRLLQQDKASLTRTLQHRIALHVADGLRYLHSAMIIYRDLKPHNVLLF\nTLYPNAAII[secret removed]\nYDILTTGGRIVEGLKFPNEFDELEIQGKLPDPVKEYGCAPWPMVEKLIKQCLKENPQERP\nTSAQVFDILNSAELVCL\n```\n\nI used AlphaFold DB model **AF-Q5S007-F1 v6**, dated **August 1, 2025**, the version available by June 1, 2026. I verified the modeled residue identities against the Q5S007 sequence and averaged one deposited pLDDT value per residue, including both endpoints, with no confidence filtering or atom weighting. [2](https://alphafold.ebi.ac.uk/entry/Q5S007) [Download the per-residue scores and range assignments (CSV)]([internal storage link removed])\n\nFor the liraglutide hypothesis, the key result is that **local model confidence is nearly unchanged by the boundary choice**. The highest mean identifies the highest-confidence average of these three intervals—not a preferred binding site. None of the three scores tests whether liraglutide binds LRRK2 directly.\n\n## References\n1. Sharma et al. *Role of the LRRK2 C-terminal tail in domain crosstalk* — https://doi.org/10.1042/BCJ20230477\n2. AlphaFold Protein Structure Database. *Human LRRK2, AF-Q5S007-F1* — https://alphafold.ebi.ac.uk/entry/Q5S007\n3. Myasnikov et al. *Structural analysis of the full-length human LRRK2* — https://doi.org/10.1016/j.cell.2021.05.004\n4. Nichols et al. *Substrate specificity and inhibitors of LRRK2, a protein kinase mutated in Parkinson’s disease* — https://doi.org/10.1042/BJ20091035",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 76.2,
+  "solved": false
+ }
+}

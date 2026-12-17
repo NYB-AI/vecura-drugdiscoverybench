@@ -1,0 +1,34 @@
+{
+ "task": "DD54",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa934c",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the UniProt B-chain coordinates and digest the full precursor before filtering peptides by those boundaries.",
+   "command": "python - <<'PY'\nimport requests,re\nj=requests.get('https://rest.uniprot.org/uniprotkb/P01308.json').json(); s=j['sequence']['value']; f=next(f for f in j['features'] if f['type']=='Chain' and 'B chain' in f['description'].replace('-',' ')); lo=f['location']['start']['value']; hi=f['location']['end']['value']; print(s,lo,hi); print(sorted([m.group() for m in re.finditer('[^KR]*[KR]|[^KR]+$',s) if m.start()+1>=lo and m.end()<=hi],key=len,reverse=True))\nPY",
+   "returncode": 1,
+   "output_chars": 87,
+   "output_preview": "Traceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\nStopIteration\n"
+  },
+  {
+   "step": 2,
+   "t_s": 6.5,
+   "tool": "bash",
+   "intent": "I’ll check how UniProt labels the B chain and use its exact coordinates to select the longest peptide.",
+   "command": "python - <<'PY'\nimport requests,re\nj=requests.get('https://rest.uniprot.org/uniprotkb/P01308.json').json();s=j['sequence']['value'];print(s)\nfor f in j['features']:\n if 'B chain' in f.get('description','').replace('-',' '):\n  print(f);l=f['location']; print(sorted([m.group() for m in re.finditer('[^KR]*[KR]|[^KR]+$',s) if m.start()+1>=l['start']['value'] and m.end()<=l['end']['value']],key=len,reverse=True))\nPY",
+   "returncode": 0,
+   "output_chars": 310,
+   "output_preview": "MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAEDLQVGQVELGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSLYQLENYCN\n{'type': 'Peptide', 'location': {'start': {'value': 25, 'modifier': 'EXACT'}, 'end': {'value': 54, 'modifier': 'EXACT'}}, 'description': 'Insulin B chain', 'featureId': 'PRO_0000015819'}\n['GFFYTPK']\n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "```json\n{\n  \"longest_b_chain_tryptic_peptide\": \"GFFYTPK\"\n}\n```",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

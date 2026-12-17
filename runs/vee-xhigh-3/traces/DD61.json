@@ -1,0 +1,47 @@
+{
+ "task": "DD61",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9371",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which atoms and hydrogen positions are present for ligand 7OE in chain A of 7RT5.",
+   "command": "curl -fsSL https://files.rcsb.org/download/7RT5.cif -o 7RT5.cif & curl -fsSL https://files.rcsb.org/ligands/download/7OE.cif -o 7OE.cif & wait; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7RT5.cif').sole_block();print(b.find_value('_struct.title'));print(b.get_mmcif_category('_struct_conn.').get('conn_type_id')); print(b.get_mmcif_category('_exptl_crystal_grow.')); t=b.find_mmcif_category('_atom_site.'); print(list(t.tags)); print('\\n'.join(' '.join(r) for r in t if r['_atom_site.label_comp_id']=='7OE' and r['_atom_site.auth_asym_id']=='A'))\nPY\nsed -n '1,240p' 7OE.cif",
+   "args": {
+    "reasoning_unused": ""
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": ";Crystal structure of KRAS G12D with compound 36 (4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-7-(8-ethynyl-7-fluoronaphthalen-1-yl)-8-fluoro-2-{[(4s,7as)-tetrahydro-1H-pyrrolizin-7a(5H)-yl]methoxy}pyrido[4,3-d]pyrimidine) bound\n;\n['metalc', 'metalc', 'metalc', 'metalc', 'metalc', 'metalc']\n{'apparatus': [None], 'atmosphere': [None], 'crystal_id': ['1'], 'details': [None], 'method': ['VAPOR DIFFUSION'], 'method_ref': [None], 'pH': [None], 'pressure': [None], 'pressure_esd': [None], 'seeding': [None], 'seeding_ref': [None], 'temp': ['293'], 'temp_details': [None], 'temp_esd': [None], 'time': ["
+  },
+  {
+   "step": 2,
+   "t_s": 23.7,
+   "tool": "bash",
+   "intent": "I’ll test each intraligand N/O contact against both cutoffs, including a check of how amine protonation affects the count.",
+   "command": "cat > hb.py <<'PY'\nimport gemmi, numpy as np,itertools,networkx as nx\nfrom rdkit import Chem\ns=gemmi.read_structure('7RT5.cif');r=next(r for r in s[0]['A'] if r.name=='7OE');v={a.name:np.array(list(a.pos)) for a in r};d=gemmi.cif.read('7OE.cif').sole_block();at=d.get_mmcif_category('_chem_comp_atom.');b=d.get_mmcif_category('_chem_comp_bond.');vc={a:np.array([float(at['model_Cartn_'+j][i]) for j in 'xyz']) for i,a in enumerate(at['atom_id'])};print('Maximum discrepancy between CCD model and bound heavy atoms',max(np.linalg.norm(vc[a]-p) for a,p in v.items()));\nnames=list(v); polar=[x for x in v if x[0] in 'NO'];mol=Chem.RWMol();graph=nx.Graph()\nfor n in names:mol.AddAtom(Chem.Atom(n[0]))\nfor a1,a2,o in zip(b['atom_id_1'],b['atom_id_2'],b['value_order']):\n graph.add_edge(a1,a2)\n if a1 in v and a2 in v: mol.AddBond(names.index(a1),names.index(a2),{'SING':Chem.BondType.SINGLE,'DOUB':Chem.BondType.DOUBLE,'TRIP':Chem.BondType.TRIPLE}[o])\nmol=mol.GetMol();Chem.SanitizeMol(mol);conf=Chem.Conformer(len(names))\nfor i,n in enumerate(names):conf.SetAtomPosition(i,v[n]);\nmol.AddConformer(conf)\ndef angle(d,h,a):\n u,w=d-h,a-h;return np.degrees(np.arccos(np.clip(np.dot(u,w)/np.linalg.norm(u)/np.linalg.norm(w),-1,1)))\nprint('CCD valence / CCD hydrogen coords:'); good=[]\nfor d,a in itertools.permutations(polar,2):\n dist=np.linalg.norm(v[d]-v[a]); sep=nx.shortest_path_length(graph,d,a)\n if dist>=3.5: continue\n for h in graph[d]:\n  if h[0]=='H':\n   ang=angle(v[d],vc[h],v[a]);print(d,h,a,sep,dist,ang);good+= [(d,h,a)] if ang>90 else []\nprint('CCD count:',len(good));print('all heavy pairs:');print([(d,a,round(np.linalg.norm(v[d]-v[a]),2),nx.shortest_path_length(graph,d,a)) for d,a in itertools.combinations(polar,2) if np.linalg.norm(v[d]-v[a])<3.5]);\nfor prot in [[],['N05','N06']]:\n m=Chem.Mol(mol)\n for n in prot:m.GetAtomWithIdx(names.index(n)).SetFormalCharge(1)\n Chem.SanitizeMol(m);mh=Chem.AddHs(m,addCoords=True);coord=mh.GetConformer().GetPositions();good=[]\n for d,a in itertools.permutations(polar,2):\n  if a in prot:continue\n  dist=np.linalg.norm(v[d]-v[a]);sep=nx.shortest_path_length(graph,d,a)\n  if dist<3.5:\n   for h in mh.GetAtomWithIdx(names.index(d)).GetNeighbors():\n    if h.GetSymbol()!='H':continue\n    ang=angle(v[d],coord[h.GetIdx()],v[a]);print(prot,d,h.GetIdx(),a,sep,dist,ang);good+= [(d,h.GetIdx(),a)] if ang>90 else []\n print('protonated',prot,'count',len(good));\nPY\npython hb.py",
+   "returncode": 0,
+   "output_chars": 699,
+   "output_preview": "Maximum discrepancy between CCD model and bound heavy atoms 0.0\nCCD valence / CCD hydrogen coords:\nN05 H32 N04 3 2.889218233363482 72.39026088276438\nCCD count: 0\nall heavy pairs:\n[('N01', 'N02', np.float64(2.4), 2), ('N01', 'O01', np.float64(2.23), 2), ('N02', 'N04', np.float64(2.31), 2), ('N02', 'O01', np.float64(2.28), 2), ('N04', 'N05', np.float64(2.89), 3), ('N06', 'O01', np.float64(2.82), 3)]\n[] N05 73 N04 3 2.889218233363482 71.84717937303776\nprotonated [] count 0\n['N05', 'N06'] N05 73 N04 3 2.889218233363482 71.84717937303776\n['N05', 'N06'] N05 74 N04 3 2.889218233363482 9.7976882302049"
+  },
+  {
+   "step": 3,
+   "t_s": 41.0,
+   "tool": "bash",
+   "intent": "The count changes if the pyrrolizidine nitrogen carries a proton, so I’ll check the crystal conditions and its local binding environment.",
+   "command": "python - <<'PY'\nimport gemmi,dimorphite_dl as di,inspect\nb=gemmi.cif.read('7RT5.cif').sole_block();print(b.get_mmcif_category('_citation.'));s=gemmi.read_structure('7RT5.cif');r=next(i for i in s[0]['A'] if i.name=='7OE');\nfor n in ['N06','N05','N01','N02','N04']:\n p=r[n][0].pos;print(n,[(str(aa.seqid),aa.name,a.name,round(a.pos.dist(p),2)) for aa in s[0]['A'] if aa.name!='7OE' for a in aa if a.pos.dist(p)<3.55]);\nprint(inspect.signature(di.protonate_smiles));c=gemmi.cif.read('7OE.cif').sole_block();row=next(i for i in c.find_mmcif_category('_pdbx_chem_comp_descriptor.') if i[1]=='SMILES_CANONICAL');smi=row[4].strip('\"');print(smi);print(di.protonate_smiles(smi,ph_min=4.5,ph_max=4.5,precision=0));print(di.protonate_smiles(smi,ph_min=7.4,ph_max=7.4,precision=0));\nPY",
+   "returncode": 0,
+   "output_chars": 1780,
+   "output_preview": "{'abstract': [None], 'abstract_id_CAS': [None], 'book_id_ISBN': [None], 'book_publisher': [None], 'book_publisher_city': [None], 'book_title': [None], 'coordinate_linkage': [None], 'country': ['US'], 'database_id_Medline': [None], 'details': [None], 'id': ['primary'], 'journal_abbrev': ['J.Med.Chem.'], 'journal_id_ASTM': ['JMCMAR'], 'journal_id_CSD': ['0151'], 'journal_id_ISSN': ['0022-2623'], 'journal_full': [None], 'journal_issue': [None], 'journal_volume': ['65'], 'language': [None], 'page_first': ['3123'], 'page_last': ['3133'], 'title': ['Identification of MRTX1133, a Noncovalent, Potent,"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

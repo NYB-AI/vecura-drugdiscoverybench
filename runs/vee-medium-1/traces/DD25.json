@@ -1,0 +1,64 @@
+{
+ "task": "DD25",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fb",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll identify the inhibitor and check its deposited coordinates, including waters and crystal contacts.",
+   "command": "curl -sS https://files.rcsb.org/download/7K6M.cif -o x.cif; grep -E '^(_struct.title|covale|_exptl_crystal_grow.pH|[A-Z0-9]{3} +non-polymer)' x.cif |head -80; python - <<'PY'\nimport gemmi as g\ns=g.read_structure('x.cif');print(s.spacegroup_hm);print([(c.name,[(r.name,r.seqid.num) for r in c if r.het_flag=='H' and r.name!='HOH']) for c in s[0]])\nPY",
+   "returncode": 0,
+   "output_chars": 267,
+   "output_preview": "HOH non-polymer         . WATER ? 'H2 O'             18.015  \nVXY non-polymer         . \n_exptl_crystal_grow.pH              ? \n_struct.title                        'Crystal structure of PI3Kalpha selective Inhibitor PF-06843195' \nP 21 21 21\n[('A', [('VXY', 9001)])]\n"
+  },
+  {
+   "step": 2,
+   "t_s": 8.7,
+   "tool": "bash",
+   "intent": "I’ll assign donors and acceptors from the ligand chemistry and list nearby nitrogen and oxygen atoms before applying the angle test.",
+   "command": "curl -sS https://files.rcsb.org/ligands/download/VXY.cif -o l.cif; grep '^VXY ' l.cif|tail -110; cat > calc.py <<'PY'\nimport gemmi as g,numpy as np\ns=g.read_structure('x.cif'); c=s[0][0]; l=c['9001'][0];\ndef pol(a):return a.element.name in ['N','O']\nfor a in l:\n if not pol(a):continue\n print(a.name,[(r.name,r.seqid.num,b.name,round(a.pos.dist(b.pos),2)) for r in c for b in r if pol(b) and 2<a.pos.dist(b.pos)<=3.6])\nPY\npython calc.py",
+   "returncode": 0,
+   "output_chars": 7962,
+   "output_preview": "VXY  N30  N5   N  0  1  N  N  N  -16.360  11.618  30.257   2.439  -2.695   0.776  N30  VXY  25  \nVXY  N19  N6   N  0  1  N  N  N  -21.734  11.507  32.954  -3.769   0.036  -0.725  N19  VXY  26  \nVXY  N1   N7   N  0  1  N  N  N  -14.592   5.057  25.281   6.853   4.622   0.542  N1   VXY  27  \nVXY  N13  N8   N  0  1  N  N  N  -20.388   9.132  30.587  -0.568   0.377  -1.107  N13  VXY  28  \nVXY  O22  O1   O  0  1  N  N  N  -22.733  13.078  34.335  -5.523   0.773  -1.869  O22  VXY  29  \nVXY  O33  O2   O  0  1  N  N  N  -14.738  13.693  31.232   3.794  -5.156   0.758  O33  VXY  30  \nVXY  O16  O3   O  "
+  },
+  {
+   "step": 3,
+   "t_s": 19.0,
+   "tool": "bash",
+   "intent": "I’ll measure the angle at each candidate acceptor, including both possible donor directions for hydroxyl contacts.",
+   "command": "cat >>calc.py <<'PY'\nns=g.NeighborSearch(s[0],s.cell,4).populate();print('symmetry',[(a.name,m.image_idx) for a in l if pol(a) for m in ns.find_neighbors(a,0.01,3.6) if m.image_idx and pol(m.to_cra(s[0]).atom)])\ndef atom(i,n): return c[str(i)][0].find_atom(n,'*').pos\ndef test(di,d,ai,a,*ants):\n u=atom(di,d);v=atom(ai,a);print(d,di,'->',a,ai,[(n,round(np.degrees(g.calculate_angle(u,v,atom(ai,n))),1)) for n in ants])\nL=9001\nfor i,n,acc,ants in [(802,'NZ','N3',['C2','C4']),(933,'N','N7',['C2','C6']),(9112,'O','N7',['C2','C6']),(859,'NE2','O22',['C21']),(851,'N','O33',['C32','C34']),(9141,'O','O16',['C15']),(774,'OG','N13',['C12','C14'])]:test(i,n,L,acc,*ants)\nfor i,a,d,ants in [(805,'OD2','N1',['CG']),(810,'OD1','N1',['CG']),(933,'OD1','N1',['CG']),(774,'OG','N13',['CB']),(919,'O','O16',['C']),(L,'O16','N13',['C15']),(L,'N13','O16',['C14','C12'])]:test(L,d,i,a,*ants)\nPY\npython calc.py|tail -15",
+   "returncode": 0,
+   "output_chars": 835,
+   "output_preview": "symmetry []\nNZ 802 -> N3 9001 [('C2', np.float64(133.9)), ('C4', np.float64(108.4))]\nN 933 -> N7 9001 [('C2', np.float64(122.8)), ('C6', np.float64(88.6))]\nO 9112 -> N7 9001 [('C2', np.float64(133.3)), ('C6', np.float64(111.4))]\nNE2 859 -> O22 9001 [('C21', np.float64(122.5))]\nN 851 -> O33 9001 [('C32', np.float64(117.0)), ('C34', np.float64(130.6))]\nO 9141 -> O16 9001 [('C15', np.float64(156.4))]\nOG 774 -> N13 9001 [('C12', np.float64(128.6)), ('C14', np.float64(105.2))]\nN1 9001 -> OD2 805 [('CG', np.float64(139.4))]\nN1 9001 -> OD1 810 [('CG', np.float64(117.9))]\nN1 9001 -> OD1 933 [('CG', np"
+  },
+  {
+   "step": 4,
+   "t_s": 27.7,
+   "tool": "bash",
+   "intent": "I’ll check the deposited hydrogen positions for borderline contacts so that a close approach isn’t counted as a bond on distance alone.",
+   "command": "grep '^HETATM' x.cif|grep ' VXY '|tail -30; grep '^ATOM' x.cif|grep -E ' ASP A 1 933 | SER A 1 774 ' | head -40; grep -E 'resolution_high|ls_d_res_high' x.cif|head",
+   "returncode": 0,
+   "output_chars": 2774,
+   "output_preview": "HETATM 6938 O O16 . VXY B 2 .   ? -21.895 10.546  28.743  1   61.42  ? 9001 VXY A O16 1 \nHETATM 6939 O O23 . VXY B 2 .   ? -20.472 12.957  34.176  1   70.5   ? 9001 VXY A O23 1 \nHETATM 6940 F F29 . VXY B 2 .   ? -19.211 7.147   29.026  1   58.27  ? 9001 VXY A F29 1 \nHETATM 6941 F F26 . VXY B 2 .   ? -18.161 14.918  34.52   1   74.29  ? 9001 VXY A F26 1 \nHETATM 6942 F F27 . VXY B 2 .   ? -19.582 14.88   32.949  1   74.43  ? 9001 VXY A F27 1 \nHETATM 6943 H H38 . VXY B 2 .   ? -17.527 5.603   28.493  1   66.58  ? 9001 VXY A H38 1 \nHETATM 6944 H H39 . VXY B 2 .   ? -15.224 9.043   27.054  1   66.2"
+  },
+  {
+   "step": 5,
+   "t_s": 38.8,
+   "tool": "bash",
+   "intent": "I’ll tally the distinct contacts that pass the distance and acceptor-angle tests.",
+   "command": "cat >>calc.py <<'PY'\nvalid=[]\nfor i,d,j,a,ants in [(802,'NZ',L,'N3',['C2','C4']),(933,'N',L,'N7',['C2','C6']),(9112,'O',L,'N7',['C2','C6']),(859,'NE2',L,'O22',['C21']),(851,'N',L,'O33',['C32','C34']),(9141,'O',L,'O16',['C15']),(L,'N1',805,'OD2',['CG']),(L,'N1',810,'OD1',['CG']),(L,'N1',933,'OD1',['CG']),(L,'N13',774,'OG',['CB']),(L,'O16',919,'O',['C']),(L,'N13',L,'O16',['C15']),(L,'O16',L,'N13',['C12','C14'])]:\n if min(np.degrees(g.calculate_angle(atom(i,d),atom(j,a),atom(j,n))) for n in ants)>100 and atom(i,d).dist(atom(j,a))<=3.6:valid.append([i,d,j,a])\nprint(valid,len(valid))\nPY\npython calc.py|tail -1",
+   "returncode": 0,
+   "output_chars": 234,
+   "output_preview": "[[802, 'NZ', 9001, 'N3'], [9112, 'O', 9001, 'N7'], [859, 'NE2', 9001, 'O22'], [851, 'N', 9001, 'O33'], [9141, 'O', 9001, 'O16'], [9001, 'N1', 805, 'OD2'], [9001, 'N1', 810, 'OD1'], [9001, 'N13', 774, 'OG'], [9001, 'O16', 919, 'O']] 9\n"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "9",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,74 @@
+{
+ "task": "DD69",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0192",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the June 6 publication itself for the CVF-Bb assay values and the structures assigned to the numbered examples.",
+   "command": "pwd; ls -la; cat /vecura/docs/apis/kb-patent-chemistry.md; curl -LsS --max-time 90 https://patents.google.com/patent/US20240182503A1/en -o patent.html; wc -c patent.html; head -c 1600 patent.html",
+   "returncode": 0,
+   "output_chars": 4074,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.1,
+   "tool": "bash",
+   "intent": "I’ll locate the assay table and check how the publication labels numbered compounds, comparators, and qualified values.",
+   "command": "mv patent.html patent.html.gz; gunzip patent.html.gz; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');print(s.title.get_text());print([(a.get_text(strip=True),a.get('href')) for a in s.find_all('a',href=True) if 'pdf' in a['href'].lower()][:6]);print([(n.get('scheme'),n.get('content')) for n in s.select('meta') if '2024-06-06' in str(n)][:5]);\nfor e in s.select('.description-paragraph, .heading, table'):\n t=e.get_text(' ',strip=True)\n if 'CVF' in t or 'CVF' in str(e.get('id','')): print(e.get('id'),t[:1200]);\nprint('tables',len(s.select('table')))\nopen('text.txt','w').write(s.get_text('\\n',strip=True));\nPY\nrg -in -m 28 'CVF|cobra venom' text.txt | cut -c 1-600",
+   "returncode": 0,
+   "output_chars": 266,
+   "output_preview": "US20240182503A1 - Macrocycle complement factor b inhibitors \n        - Google Patents\n[('Download PDF', 'https://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf')]\n[(None, '2024-06-06')]\ntables 17\nbash: line 10: rg: command not found\n"
+  },
+  {
+   "step": 3,
+   "t_s": 14.5,
+   "tool": "bash",
+   "intent": "I’ll check the original PDF for the assay pages so the ranking uses the values printed in this publication.",
+   "command": "curl --compressed -LsS --max-time 120 https://patentimages.storage.googleapis.com/32/d1/42/43e32bc98a9efd/US20240182503A1.pdf -o original.pdf; file original.pdf; ls -lh original.pdf; pdftotext -layout original.pdf original.txt; pdfinfo original.pdf | head -18; grep -inE 'CVF|cobra venom' text.txt | cut -c 1-650 | tail -40; grep -inE 'CVF|cobra venom' original.txt |cut -c 1-550 |tail -36; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');\nfor i,t in enumerate(s.find_all('table')): print(i,len(t.find_all('tr')),t.get_text(' ',strip=True)[:400])\nPY",
+   "returncode": 0,
+   "output_chars": 5657,
+   "output_preview": "original.pdf: PDF document, version 1.1, 106 page(s)\n-rw-r--r-- 1 10544 10544 5.7M Dec 10 06:04 original.pdf\nTitle:           US020240182503A120240606\nSubject:         01060001\nProducer:        libtiff / tiff2pdf - 20170521\nCreationDate:    Mon May 20 15:47:22 2024 UTC\nModDate:         Mon May 20 15:47:22 2024 UTC\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           106\nEncrypted:       no\nPage size:       612 x 792 pts (letter)\nPage rot:        0\nFile size:       5959702 bytes\nOptimized: "
+  },
+  {
+   "step": 4,
+   "t_s": 22.3,
+   "tool": "bash",
+   "intent": "I’ll rank the eligible Table 1 rows by exact IC50 and look up the chemical descriptions for the lowest values.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom decimal import Decimal\nimport re\ns=BeautifulSoup(open('patent.html'),'lxml');ts=s.find_all('table'); winner=[]\nfor row in ts[3].find_all('tr'):\n v=[x.get_text(' ',strip=True) for x in row.find_all('td')]; print(v)\n if len(v)==4 and v[0].startswith('Ex.') and all(re.fullmatch('[0-9]+(?:[.][0-9]+)?',n) for n in v[1:]):winner.append((Decimal(v[1]),v))\nprint('lowest',sorted(winner)[:8]);best={i[1][0].split()[-1] for i in sorted(winner)[:8]};\nfor row in ts[1].find_all('tr'):\n v=[x.get_text(' ',strip=True) for x in row.find_all('td')];\n if v and v[0] in best:print(v);print('img',row.find('img'))\nPY\nwc -c original.txt; grep -n -i 'Ex\\. 65\\|Ex\\. 50' text.txt | tail -10",
+   "returncode": 0,
+   "output_chars": 4795,
+   "output_preview": "['Compar. Ex. 1', '0.135', '0.73', '480']\n['Compar. Ex. 2', '0.395', '1.15', '571']\n['Ex. 3', '0.263', '1.37', '453']\n['Ex. 4', '3.55', '1.23', '453']\n['Ex. 5', '0.262', '1.64', '493']\n['Ex. 6', '0.313', '1.24', '524']\n['Ex. 7', '0.384', '1.86', '507']\n['Ex. 8', '0.397', '1.44', '479']\n['Ex. 9', '0.342', '1.41', '477']\n['Ex. 10', '0.384', '1.72', '505']\n['Ex. 11', '1.2', '1.58', '491']\n['Ex. 12', '0.28', '0.97', '518']\n['Ex. 13', '1.11', '1.00', '532']\n['Ex. 30', '4.91', '2.20', '535']\n['Ex. 31', '2.87', '2.34', '549']\n['Ex. 32', '>10', '2.45', '563']\n['Ex. 33', '0.096', '1.75', '570']\n['Ex. 3"
+  },
+  {
+   "step": 5,
+   "t_s": 30.7,
+   "tool": "bash",
+   "intent": "Example 48 has the lowest exact value. I’ll check how its structure and stereochemistry are shown in the original application.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');ts=s.find_all('table')\nfor i,row in enumerate(ts[1].find_all('tr')):\n v=[x.get_text(' ',strip=True) for x in row.find_all('td')];imgs=[x.get('id') for x in row.select('img')];print(i,v[:1],imgs, v[2:] if (26<=i<=46 or not v[:1]) else '')\nprint('48:')\nfor tag in s.find_all(string=lambda st:st and ('Example 48' in st or st.strip() in {'48','Ex. 48'})):\n print(str(tag.parent)[:1000]);\nPY\ngrep -inE 'Example 48|^48$|Example 4[5-9]|4808' text.txt |cut -c 1-900 |tail -40\ncurl --compressed -LsS --max-time 30 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20240182503%2C%20Example%2048/property/SMILES,MolecularFormula,IUPACName/JSON' |head -c 1400",
+   "returncode": 0,
+   "output_chars": 5016,
+   "output_preview": "0 ['14'] ['EMI-C00070'] \n1 [''] [] \n2 ['15'] ['EMI-C00071'] \n3 [''] [] \n4 ['16'] ['EMI-C00072'] \n5 [''] [] \n6 ['17'] ['EMI-C00073'] \n7 [''] [] \n8 ['18'] ['EMI-C00074'] \n9 [''] [] \n10 ['19'] ['EMI-C00075'] \n11 [''] [] \n12 ['20'] ['EMI-C00076'] \n13 [''] [] \n14 ['21'] ['EMI-C00077'] \n15 [''] [] \n16 ['22'] ['EMI-C00078'] \n17 [''] [] \n18 ['23'] ['EMI-C00079'] \n19 [''] [] \n20 ['24'] ['EMI-C00080'] \n21 [''] [] \n22 ['25'] ['EMI-C00081'] \n23 [''] [] \n24 ['26'] ['EMI-C00082'] \n25 [''] [] \n26 ['27'] ['EMI-C00083'] ['4-((1 2 S,1 4 S)-2-(5-methoxy-7-methyl-1H- indol-4-yl)-3,11-dioxa-1- azabicyclo[10.2.2]he"
+  },
+  {
+   "step": 6,
+   "t_s": 40.4,
+   "tool": "bash",
+   "intent": "I’ll canonicalize the Example 48 structure with RDKit and check its stereocentres, alkene geometry, and mass against the patent.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml');\nfor n in ['p-0372','p-0373','p-0374','p-0375','p-0376']:\n e=s.find(id=n);print(n, e.get_text('',strip=False)[:2500] if e else None)\nfrom rdkit import Chem, rdBase\nfrom rdkit.Chem import Descriptors,rdMolDescriptors\nfrom rdkit.Chem.rdCIPLabeler import AssignCIPLabels\nsm='CC1=CC(=C(C2=C1NC=C2)CN3CC[C@H]4C[C@H]3C5=C6C=C(C=CC6=C(C=C5)C(=O)O)OCCC/C=C/CO4)OC'\nm=Chem.MolFromSmiles(sm); can=Chem.MolToSmiles(m); print(rdBase.rdkitVersion,can, 'validated',Chem.MolToSmiles(Chem.MolFromSmiles(can))==can);AssignCIPLabels(m); print('formula, [M+H]+, heavy atom count:',rdMolDescriptors.CalcMolFormula(m),round(Descriptors.ExactMolWt(m)+1.007276,4),m.GetNumHeavyAtoms()); print(Chem.FindMolChiralCenters(m)); print([(b.GetIdx(),b.GetStereo(),b.GetProp('_CIPCode') if b.HasProp('_CIPCode') else '-') for b in m.GetBonds() if b.GetStereo()!=Chem.BondStereo.STEREONONE]);\nPY",
+   "returncode": 0,
+   "output_chars": 4765,
+   "output_preview": "p-0372 Step 19: methyl (12S,14S,E)-3,10-dioxa-1(2,4)-piperidina-2(1,7)-naphthalenacyclodecaphan-7-ene-24-carboxylate hydrochloride (20): A mixture of 11-(tert-butyl) 24-methyl (12,14S,E)-3,10-dioxa-1(2,4)-piperidina-2(1,7)-naphthalenacyclodecaphan-7-ene-11,24-dicarboxylate (120 mg, 0.25 mmol) in HCl/1,4-dioxane (1 mL, 4.0 mmol) was stirred at 25° C. for 1 hour. The mixture was concentrated to dryness to give methyl (12,14S,E)-3,10-dioxa-1(2,4)-piperidina-2(1,7)-naphthalenacyclodecaphan-7-ene-24-carboxylate hydrochloride (110 mg, yield 100%) as white solid, which was used directly without purif"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "`COc1cc(C)c2[nH]ccc2c1CN1CC[C@H]2C[C@H]1c1ccc(C(=O)O)c3ccc(cc13)OCCC/C=C/CO2`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

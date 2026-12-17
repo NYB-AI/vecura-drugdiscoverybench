@@ -1,0 +1,34 @@
+{
+ "task": "DD50",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9335",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the 9PZY record to identify the inhibitor and see whether it was modeled as an intact molecule or a covalent adduct.",
+   "command": "curl -fsSL https://files.rcsb.org/download/9PZY.cif -o 9pzy.cif; grep -Ei '^_struct.title|covale|^_citation.title' 9pzy.cif | head -30; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9pzy.cif').sole_block()\nfor x in ['_struct.title','_citation.title','_citation.pdbx_database_id_DOI','_pdbx_entity_nonpoly.name','_pdbx_entity_nonpoly.comp_id']: print(x,list(b.find_values(x)))\nPY",
+   "returncode": 0,
+   "output_chars": 1517,
+   "output_preview": "_citation.title \n'Discovery and Characterization of Divarasib (GDC-6036), a Potent Covalent Inhibitor of KRAS G12C.' 2026 ? \n_struct.title                        'Structure of KRAS G12C bound to Divarasib (GDC6036)' \ncovale1  covale one ? A CYS 27 SG  ? ? ? 1_555 L A1AWR . C17 ? ? A CYS 12  A A1AWR 210 1_555 ? ? ? ? ? ? ? 1.845 ? ? \ncovale2  covale one ? B CYS 27 SG  ? ? ? 1_555 V A1AWR . C17 ? ? B CYS 12  B A1AWR 210 1_555 ? ? ? ? ? ? ? 1.935 ? ? \ncovale ? ? \n1 A1AWR L . ? CYS A 27 ? A1AWR A 210 ? 1_555 CYS A 12 ? 1_555 C17 SG CYS 1 A1AWR None 'Covalent chemical modification' \n2 A1AWR V . ? C"
+  },
+  {
+   "step": 2,
+   "t_s": 9.2,
+   "tool": "bash",
+   "intent": "I’ll verify the free divarasib structure and calculate the three descriptors from it, rather than from the reacted ligand in the crystal.",
+   "command": "curl -fsSL 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/divarasib/property/SMILES,MolecularFormula/JSON' -o d.json; cat d.json; curl -sL 'https://api.crossref.org/works/10.1021/acs.jmedchem.5c02272' | python -c \"import json,sys; d=json.load(sys.stdin)['message']; print(d['title'],d.get('abstract','')[:1500])\"; python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,rdMolDescriptors\nfrom collections import Counter\nimport json\np=json.load(open('d.json'))['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(p['SMILES']);a=Counter(x.GetSymbol() for x in Chem.AddHs(m).GetAtoms());print(a,Descriptors.ExactMolWt(m),1+a['C']+(a['N']-a['H']-sum(a[e] for e in ('Cl','Br','F','I')))/2,rdMolDescriptors.CalcFractionCSP3(m))\nPY",
+   "returncode": 0,
+   "output_chars": 460,
+   "output_preview": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 146624881,\n        \"MolecularFormula\": \"C29H32ClF4N7O2\",\n        \"SMILES\": \"C[C@H]1CN(CCN1C2=NC(=NC3=C(C(=C(C=C32)Cl)C4=C(C(=CC(=N4)N)C)C(F)(F)F)F)OC[C@@H]5CCCN5C)C(=O)C=C\"\n      }\n    ]\n  }\n}\n['Discovery and Characterization of Divarasib (GDC-6036), a Potent Covalent Inhibitor of KRAS G12C'] \nCounter({'H': 32, 'C': 29, 'N': 7, 'F': 4, 'O': 2, 'Cl': 1}) 621.224213824 15.0 0.4482758620689655\n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "`621.2242`, `15`, `0.45`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "task": "DD50",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9335",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor 9PZY contains and whether the deposited ligand represents the intact compound.",
+   "command": "pwd; curl -fsSL https://files.rcsb.org/download/9PZY.cif -o 9pzy.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9pzy.cif').sole_block()\nfor k in ['_struct.title','_chem_comp.id','_chem_comp.name','_chem_comp.formula','_entity.pdbx_description','_citation.title','_citation.pdbx_database_id_DOI','_citation.pdbx_database_id_PubMed','_struct_conn.conn_type_id']:\n print(k,list(b.find_values(k)))\nPY\ngrep -i 'covale' 9pzy.cif | cut -c1-240 | head -15",
+   "returncode": 0,
+   "output_chars": 2858,
+   "output_preview": "/work/[id]\n_struct.title [\"'Structure of KRAS G12C bound to Divarasib (GDC6036)'\"]\n_chem_comp.id ['A1AWR', 'ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'DMS', 'EDO', 'GDP', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH', 'ILE', 'LEU', 'LYS', 'MET', 'MG', 'PEG', 'PHE', 'PRO', 'SER', 'THR', 'TYR', 'VAL']\n_chem_comp.name [';1-{(3S)-4-[(7M)-7-[6-amino-4-methyl-3-(trifluoromethyl)pyridin-2-yl]-6-chloro-8-fluoro-2-{[(2S)-1-methylpyrrolidin-2-yl]methoxy}quinazolin-4-yl]-3-methylpiperazin-1-yl}propan-1-one\\n;', 'ALANINE', 'ARGININE', 'ASPARAGINE', \"'ASPARTIC ACID'\", 'CYSTEINE', \"'DIMETHYL SUL"
+  },
+  {
+   "step": 2,
+   "t_s": 7.8,
+   "tool": "bash",
+   "intent": "I’ll verify the structure of free divarasib against the discovery paper and compound record so the calculation excludes the cysteine adduct.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures\nfrom bs4 import BeautifulSoup\nurls={'paper':'https://pubmed.ncbi.nlm.nih.gov/41766690/','pubchem':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/divarasib/property/SMILES,MolecularFormula,InChIKey,MonoisotopicMass/JSON','ccd':'https://files.rcsb.org/ligands/download/A1AWR.cif'}\ndef get(it):\n k,u=it;r=requests.get(u,timeout=30);open(k+('.cif' if k=='ccd' else '.txt'),'wb').write(r.content);print(k,r.status_code,(BeautifulSoup(r.content,'html.parser').select_one('#enc-abstract') if k=='paper' else r.text[:1000]))\nwith concurrent.futures.ThreadPoolExecutor(3) as ex:list(ex.map(get,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 1390,
+   "output_preview": "paper 203 None\nccd 200 data_A1AWR\n# \n_chem_comp.id                                    A1AWR \n_chem_comp.name                                  \"1-{(3S)-4-[(7M)-7-[6-amino-4-methyl-3-(trifluoromethyl)pyridin-2-yl]-6-chloro-8-fluoro-2-{[(2S)-1-methylpyrrolidin-2-yl]methoxy}quinazolin-4-yl]-3-methylpiperazin-1-yl}propan-1-one\" \n_chem_comp.type                                  non-polymer \n_chem_comp.pdbx_type                             HETAIN \n_chem_comp.formula                               \"C29 H34 Cl F4 N7 O2\" \n_chem_comp.mon_nstd_parent_comp_id               ? \n_chem_comp.pdbx_synonyms       "
+  },
+  {
+   "step": 3,
+   "t_s": 17.1,
+   "tool": "bash",
+   "intent": "I’ll calculate the three descriptors from the verified free-inhibitor structure and check the carbon count used for the fraction.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as d\nfrom collections import Counter\nimport json\nr=json.load(open('pubchem.txt'))['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(r['SMILES']);at=Counter(a.GetSymbol() for a in Chem.AddHs(m).GetAtoms());db=(2*at['C']+2+at['N']-at['H']-sum(at[k] for k in ['F','Cl','Br','I']))//2\nprint(at,Counter(str(a.GetHybridization()) for a in m.GetAtoms() if a.GetSymbol()=='C'));print(f'{d.CalcExactMolWt(m):.4f}, {db}, {d.CalcFractionCSP3(m):.2f}'); print('validation by rings + pi bonds',d.CalcNumRings(m)+sum(1 for b in Chem.MolFromSmiles(Chem.MolToSmiles(m,kekuleSmiles=True),sanitize=False).GetBonds() if b.GetBondTypeAsDouble()==2));\nPY\npython - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=41766690&retmode=xml';r=requests.get(u,timeout=20);s=BeautifulSoup(r.content,'xml');print(r.status_code, ' '.join(x.get_text(' ',strip=True) for x in s.select('AbstractText'))[:2600]);\nPY",
+   "returncode": 0,
+   "output_chars": 709,
+   "output_preview": "Counter({'H': 32, 'C': 29, 'N': 7, 'F': 4, 'O': 2, 'Cl': 1}) Counter({'SP2': 16, 'SP3': 13})\n621.2242, 15, 0.45\nvalidation by rings + pi bonds 15\n200 KRAS G12C is one of the most prevalent oncogenic mutations in nonsmall cell lung cancer. Herein we describe the discovery and optimization of divarasib (GDC-6036), an orally available, highly potent, and selective covalent KRAS G12C inhibitor. We demonstrate a significant noncovalent binding component of divarasib that contributes to its potency and rapid kinetics. Divarasib has greater potency and kinetics of alkylation compared with other KRAS "
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "`621.2242`, `15`, `0.45`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "task": "DD33",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c615",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the 6UL5 coordinates for QAG, the nearby waters, and the protein atoms they could bridge.",
+   "command": "pwd; curl -fsSL https://files.rcsb.org/download/6UL5.cif -o 6UL5.cif; curl -fsSL https://files.rcsb.org/ligands/download/QAG.cif -o QAG.cif; grep -E 'covale|_struct.title|_citation.title|_refine.ls_d_res_high|_exptl_crystal_grow.pH' 6UL5.cif | head -30; grep -A28 '_chem_comp.id' QAG.cif | head -28; python - <<'PY'\nimport gemmi\ns=gemmi.read_structure('6UL5.cif'); print(s.resolution); print([(c.name,len(c),sum(r.is_water() for r in c), [(r.name,r.seqid.num) for r in c if r.name=='QAG']) for c in s[0]]); b=gemmi.cif.read('6UL5.cif').sole_block();print(b.find_values('_struct.title')[0]); print(list(b.find_values('_citation.title')));print(list(b.find_values('_citation.pdbx_database_id_DOI')))\nPY",
+   "returncode": 0,
+   "output_chars": 789,
+   "output_preview": "/work/[id]\n_citation.title                     \n_exptl_crystal_grow.pH              6.3 \n_refine.ls_d_res_high                            2.23 \n_struct.title                        \n4  2 'Structure model' '_citation.title'                           \n2.23\n[('A', 744, 177, [('QAG', 601)]), ('B', 560, 140, [])]\n;Crystal structure of HIV-1 reverse transcriptase (RT) in complex with 4-[(4-{4-[(E)-2-cyanoethenyl]-2,6-dimethylphenoxy}thieno[3,2-d]pyrimidin-2-yl)amino]-2-fluorobenzonitrile (24b), a non-nucleoside RT inhibitor\n;\n[';Discovery and Characterization of Fluor"
+  },
+  {
+   "step": 2,
+   "t_s": 18.3,
+   "tool": "bash",
+   "intent": "I’ll trace the ordered-water paths from QAG and check which protein donors meet the angle cutoff.",
+   "command": "ls -lh *.cif; head -65 QAG.cif; cat > analyze.py <<'PY'\nimport gemmi, numpy as np, networkx as nx, itertools as it\nfrom scipy.spatial.distance import cdist\ns=gemmi.read_structure('6UL5.cif'); m=s[0]; atoms={}\nfor c in m:\n for r in c:\n  for a in r:\n   k=(c.name,r.seqid.num,r.name,a.name,a.altloc.strip('\\0'))\n   atoms[k]=np.array(a.pos.tolist())\n\ndef el(k):return k[3].lstrip('0123456789')[0]\nL=[k for k in atoms if k[2]=='QAG']; W=[k for k in atoms if k[2]=='HOH' and el(k)=='O'];P=[k for k in atoms if k[2] not in ('QAG','HOH') and el(k) in 'ONFS']; print('ligand',L); print('other residues',set(k[2] for k in P));print('H atoms',sum(el(k)=='H' for k in atoms)); dist=lambda i,j:np.linalg.norm(atoms[i]-atoms[j]);\ndef neighbors(k,group,d=3.5):return [(j,round(dist(k,j),3)) for j in group if 0.0<dist(k,j)<d];\nG=nx.Graph(); G.add_nodes_from(W)\nfor i,j in it.combinations(W,2):\n if dist(i,j)<3.5: G.add_edge(i,j)\nfor l in L:\n if el(l) not in 'ONFS':continue\n print('\\nLigand',l, neighbors(l,W))\n for w,d in neighbors(l,W):\n  print('   ',w,d,'network size',len(nx.node_connected_component(G,w)))\n  for v in sorted(nx.node_connected_component(G,w),key=lambda j:nx.shortest_path_length(G,w,j)):\n   print('    ',nx.shortest_path_length(G,w,v)+1,v,'next water',neighbors(v,W),'protein',neighbors(v,P))\nPY\npython analyze.py",
+   "returncode": 0,
+   "output_chars": 5230,
+   "output_preview": "-rw-r--r-- 1 10532 10532 974K Dec 10 05:11 6UL5.cif\n-rw-r--r-- 1 10532 10532 3.2K Dec 10 05:11 QAG.cif\n\u001f�\b\\x00\u0000\\x00\u0000\\x00\u0000��Zmo��\u0011��_!�_,��q��几�)v��NnΗ\u0016�� �\u0012�GT\u0012\rIN�\u0004�o��,�$E�\u0006Z4�P\u0012gw�ݙyffi.�������N�NNf���z�(׏a�\u001c��\u001fNk������sNu��\\\u0007����8���0ߔ��k�9�>\u0007�\"\u000e��\u001a~\u001fV�p������k\u0001_>�\u000b\u0019,??\u001e�źX\u0016\u001b�zX���bS´����ܖ����rS���*?m�mx|ym�r\u0013<���:�6�>.���� ��xy3mN�Rn�O��\u000b��H=�D<�\u001eM��vt�Z����6��r�8���=ݜu]�磵�\u000e���z7\u0004z<\u0003�:_�����o��ь\u0002�\\���|�k\u0017\u0019�4\u0010Q\u0010�GS����R�ˡ�2�0O\u0004J\u001cM����i7���?\u001cO�\u001e����|��g��|��c�\u000fW�z�<��\u000bX�����s3^gq\u0017\u0018�������\f�E�m���&����>����@4���_���s:,�\\�C8��\u0016�\u0006^�͖�~^�v}(\u00033��nWl\u001e���=S,��s\u0018�r\u000b�_1�%����7�\u0011���\u001cs��\u001e�́w�b��ӱ"
+  },
+  {
+   "step": 3,
+   "t_s": 32.8,
+   "tool": "bash",
+   "intent": "I’ll check the Ile180 backbone hydrogen and the rotatable Thr139 hydroxyl before averaging the qualifying distances.",
+   "command": "cat > measure.py <<'PY'\nexec(open('analyze.py').read().split('G=nx.Graph()')[0]);\ndef atom(c,r,n):return next(k for k in atoms if k[:2]==(c,r) and k[3]==n)\ndef unit(v):return v/np.linalg.norm(v)\ndef angle(a,b):return np.degrees(np.arccos(np.clip(np.dot(unit(a),unit(b)),-1,1)))\nl=atom('A',601,'O'); distances=[dist(l,atom(c,r,'CA')) for c,r in [('B',138),('B',139),('A',180)]];print('Glu138,Thr139,Ile180',distances,'mean all',np.mean(distances),'without Ile',np.mean(distances[:2]),'without Thr',np.mean(distances[::2])); p=lambda c,r,k:atoms[atom(c,r,k)]; n=p('A',180,'N'); ca=p('A',180,'CA'); c=p('A',179,'C'); w=p('A',853,'O'); h=n-unit(unit(ca-n)+unit(c-n))*1.01; print('Ile180 N to W',np.linalg.norm(n-w),'DHA',angle(n-h,w-h)); og=p('B',139,'OG1'); cb=p('B',139,'CB'); w=p('B',647,'O');print('THR CB, OG1, W angle',angle(cb-og,w-og));axis=unit(cb-og);x=unit((w-og)-axis*np.dot(w-og,axis));y=np.cross(axis,x);a=np.deg2rad(109.5)\nfor offset in [0,0.25]:\n hs=[og+0.97*(np.cos(a)*axis+np.sin(a)*(x*np.cos(t)+y*np.sin(t))) for t in np.deg2rad(np.arange(0,360,1)+offset)];print('THR best D-H...O',max(angle(og-h,w-h) for h in hs));\nw=p('B',647,'O');s=p('A',601,'S');o=p('B',138,'O');print('QAG S ... water ... Glu138 O',angle(s-w,o-w)); w2=p('A',853,'O');print('Ile N ... water853 ... water647',angle(n-w2,w-w2));\nPY\npython measure.py | tail -10; gzip -dc QAG.cif | grep -E '^QAG +S ' | head",
+   "returncode": 0,
+   "output_chars": 1688,
+   "output_preview": "ligand [('A', 601, 'QAG', 'N', ''), ('A', 601, 'QAG', 'C', ''), ('A', 601, 'QAG', 'O', ''), ('A', 601, 'QAG', 'C1', ''), ('A', 601, 'QAG', 'C10', ''), ('A', 601, 'QAG', 'C11', ''), ('A', 601, 'QAG', 'C12', ''), ('A', 601, 'QAG', 'C13', ''), ('A', 601, 'QAG', 'C14', ''), ('A', 601, 'QAG', 'C15', ''), ('A', 601, 'QAG', 'C16', ''), ('A', 601, 'QAG', 'C17', ''), ('A', 601, 'QAG', 'C18', ''), ('A', 601, 'QAG', 'C19', ''), ('A', 601, 'QAG', 'C2', ''), ('A', 601, 'QAG', 'C20', ''), ('A', 601, 'QAG', 'C21', ''), ('A', 601, 'QAG', 'C22', ''), ('A', 601, 'QAG', 'C23', ''), ('A', 601, 'QAG', 'C3', ''), ("
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "7.2 Å",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

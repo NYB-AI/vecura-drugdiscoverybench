@@ -1,0 +1,164 @@
+{
+ "task": "DD47",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c63f",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the publication history and find the version of the paper that was public by February 2025.",
+   "command": "pwd; ls -la; cat /vecura/docs/apis/kb-fulltext.md | head -150; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_xml/40951569/unicode'\nr=requests.get(u);print(r.status_code,BeautifulSoup(r.content,'xml').get_text(' ',strip=True)[:8000]); open('pmid.xml','wb').write(r.content)\nPY\nvecura platform.info --topic routing | head -c 3300; printf '\\n'; vecura platform.status | head -c 1500",
+   "returncode": 0,
+   "output_chars": 4529,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n/work/[id]\ntotal 4\ndrwx------ 3 10220 10220   26 Dec  7 08:09 .\ndrwx--x--x 1 root  root  4096 Dec  7 08:09 ..\ndrwx------ 2 10220 10220   10 Dec  7 08:09 .tmp\n\n200 BioC-API 20261207 collection.key 40951569 title 0 Mechanisms of miRNAs (MicroRNAs) and Their Expression in Gastric Cancer. abstract 73 Gastric cancer is the fourth most prevalent form of cancer globally and the second leading cause of cancer-related fatalities worldwide. It was responsible for approximately 768,000 deaths. MicroRNAs (miRNAs), as short non-coding RNAs, undoubtedly play a central and dec"
+  },
+  {
+   "step": 2,
+   "t_s": 9.5,
+   "tool": "bash",
+   "intent": "I’ll check the online publication date and article identifiers so I can read the actual protein list in context.",
+   "command": "python - <<'PY'\nimport requests\nfrom lxml import etree as E\nu='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi';r=requests.get(u,params={'db':'pubmed','id':'40951569','retmode':'xml'});print(r.status_code);open('pm.xml','wb').write(r.content);x=E.fromstring(r.content)\nfor t in ['ArticleId','PubDate','ArticleDate','MedlineDate','PublicationStatus','PubMedPubDate','ELocationID','Journal','ArticleTitle']:\n for q in x.xpath('//'+t): print(E.tostring(q,encoding='unicode')[:800]);\nPY\ncommand -v RNAfold; python - <<'PY'\nimport importlib.util\nprint('RNA',importlib.util.find_spec('RNA'))\nPY\nnproc; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max; free -h",
+   "returncode": 0,
+   "output_chars": 4014,
+   "output_preview": "200\n<ArticleId IdType=\"pubmed\">40951569</ArticleId>\n<ArticleId IdType=\"pmc\">PMC12426424</ArticleId>\n<ArticleId IdType=\"doi\">10.32592/ARI.2025.80.1.217</ArticleId>\n<ArticleId IdType=\"pii\">ARI-80-1</ArticleId>\n<ArticleId IdType=\"pubmed\">26043902</ArticleId>\n<ArticleId IdType=\"pubmed\">28782785</ArticleId>\n<ArticleId IdType=\"pubmed\">27031864</ArticleId>\n<ArticleId IdType=\"pmc\">PMC10783342</ArticleId>\n<ArticleId IdType=\"pubmed\">38222721</ArticleId>\n<ArticleId IdType=\"pmc\">PMC4744583</ArticleId>\n<ArticleId IdType=\"pubmed\">26586766</ArticleId>\n<ArticleId IdType=\"pmc\">PMC9012916</ArticleId>\n<ArticleId"
+  },
+  {
+   "step": 3,
+   "t_s": 17.5,
+   "tool": "bash",
+   "intent": "I’ll read the review’s tables and surrounding text to distinguish downregulated proteins from downregulated microRNAs and their targets.",
+   "command": "python - <<'PY'\nimport requests\nfrom lxml import etree as E\nu='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi';r=requests.get(u,params={'db':'pmc','id':'12426424','retmode':'xml'});print(r.status_code,r.text[:250]);open('article.xml','wb').write(r.content);x=E.fromstring(r.content)\ndef txt(x):return ' '.join(''.join(x.itertext()).split())\nfor q in x.xpath('//body//p[not(ancestor::table-wrap)]'):\n s=txt(q)\n if 'proliferat' in s.lower() or 'downregulat' in s.lower() or 'down-regulat' in s.lower():print(s+'\\n')\nfor q in x.xpath('//table-wrap'): print('TABLE',txt(q)[:6000])\nPY\npip -q install ViennaRNA",
+   "returncode": 0,
+   "output_chars": 366,
+   "output_preview": "200 <?xml version=\"1.0\"  ?><!DOCTYPE pmc-articleset PUBLIC \"-//NLM//DTD ARTICLE SET 2.0//EN\" \"https://dtd.nlm.nih.gov/ncbi/pmc/articleset/nlm-articleset-2.0.dtd\"><pmc-articleset><article xml:lang=\"en\" article-type=\"research-article\" dtd-version=\"1.4\"><!-\n\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip install --upgrade pip\n"
+  },
+  {
+   "step": 4,
+   "t_s": 28.3,
+   "tool": "bash",
+   "intent": "I’ll cross-check the archived full text and locate the passage that explicitly links the proteins to cell proliferation.",
+   "command": "wc -c article.xml; head -c 3900 article.xml; echo; python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup\nurls={'bioc':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC12426424/unicode','html':'https://pmc.ncbi.nlm.nih.gov/articles/PMC12426424/','doi':'https://doi.org/10.32592/ARI.2025.80.1.217'}\ndef f(i):\n k,u=i\n try:\n  r=requests.get(u,timeout=22);open(k+'.out','wb').write(r.content);s=BeautifulSoup(r.content,'html.parser').get_text(' ',strip=True);print(k,r.status_code,r.url,len(r.content),s[:350]);\n  import re\n  for m in re.finditer('proliferation',s,re.I):print(k,s[max(0,m.start()-300):m.end()+310])\n except Exception as e:print(k,str(e))\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "9137 article.xml\n<?xml version=\"1.0\"  ?><!DOCTYPE pmc-articleset PUBLIC \"-//NLM//DTD ARTICLE SET 2.0//EN\" \"https://dtd.nlm.nih.gov/ncbi/pmc/articleset/nlm-articleset-2.0.dtd\"><pmc-articleset><article xml:lang=\"en\" article-type=\"research-article\" dtd-version=\"1.4\"><!--The publisher of this article does not allow downloading of the full text in XML form.--><front><journal-meta><journal-id journal-id-type=\"nlm-ta\">Arch Razi Inst</journal-id><journal-id journal-id-type=\"iso-abbrev\">Arch Razi Inst</journal-id><journal-id journal-id-type=\"pmc-domain-id\">4081</journal-id><journal-id journal-id-type=\""
+  },
+  {
+   "step": 5,
+   "t_s": 37.4,
+   "tool": "bash",
+   "intent": "I’ll inspect the original table layout, including shared cells, to see exactly which targets the authors group under “Cell proliferation.”",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('doi.out').read(),'html.parser');\nfor tab in s.find_all('table'):\n print('TABLE')\n for tr in tab.find_all('tr'):\n  print([(t.get('rowspan',''),t.get('colspan',''),' '.join(t.stripped_strings)) for t in tr.find_all(['td','th'],recursive=False)])\nprint('\\nPARAGRAPHS');\nfor p in s.select('p'):\n t=' '.join(p.stripped_strings)\n if ('downregulat' in t.lower() or 'proliferat' in t.lower()) and len(t)>90 and not p.find_parent('table'):print(t[:3800]+'\\n')\nprint([a.get('href') for a in s.select('a[href]') if '.pdf' in a['href']])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "TABLE\n[('1', '1', 'Chemotherapy agents'), ('1', '1', '5-FU sensitivity'), ('1', '1', 'CPT sensitivity'), ('1', '1', 'CDDP sensitivity')]\n[('1', '1', 'miRNAs'), ('1', '1', 'let-7g, miR-133b, miR-143, miR-144, miR-145, miR-181b, miR-190, miR-197, miR-200c, miR-204, miR-210, miR-335, miR-501, miR-501-5p, miR-532, miR-615, miR-615-5p, miR-766, miR-877, miR-1224-3p, miR-1229, miR-3131, miR-3149, miR-3162-3p, miR-4763-3p'), ('1', '1', 'let-7g, miR-7, miR-31, miR-98, miR-126, miR-196a, miR-200, miR-338'), ('1', '1', 'let-7g, miR-1, miR-16, miR-21, miR-34, miR-181, miR-181b, miR-342, miR-497')]\nTABLE\n"
+  },
+  {
+   "step": 6,
+   "t_s": 52.8,
+   "tool": "bash",
+   "intent": "I’ll verify the six Table 2 targets against NCBI’s human RefSeq records and check which transcripts carry the exact “transcript variant 1” label.",
+   "command": "cat > records.py <<'PY'\nimport requests\nfrom lxml import etree as ET\nfrom bs4 import BeautifulSoup\nfrom pathlib import Path\nfrom concurrent.futures import ThreadPoolExecutor\nimport json\nU='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/'\nG=['PTEN','PDCD4','IRF1','IL6R','PHB1','EGR2']\nterm='('+' OR '.join(g+'[Gene Name]' for g in G)+') AND Homo sapiens[Organism] AND biomol_mrna[prop] AND srcdb_refseq[prop] AND NM_000000:NM_999999999[PACC]'\ndef fetch_rs():\n p=dict(db='nuccore',term=term,retmode='json',retmax=700);r=requests.get(U+'esearch.fcgi',params=p);r.raise_for_status(); d=r.json()['esearchresult'];print(d['count'],d.get('errorlist'),d.get('warninglist'));print(d.get('querytranslation','')[:2000]);\n if not d['idlist'] or len(d['idlist'])>220:\n  p['term']=term.split(' AND NM_')[0];r=requests.get(U+'esearch.fcgi',params=p);d=r.json()['esearchresult'];print('new count',d['count']);\n ids=d['idlist'];r=requests.get(U+'esummary.fcgi',params={'id':','.join(ids),'db':'nuccore','retmode':'json'});r.raise_for_status();x=r.json()['result'];Path('rs.json').write_text(json.dumps(x));\n for id in x['uids']:\n  v=x[id];n=v['accessionversion'];\n  if n.startswith('NM_'): print(n,v['slen'],v['createdate'],v['title'])\ndef fetch_pdf():\n u='https://archrazi.areeo.ac.ir/article_132281_2387106124cc3ce78e62a073f1aba19a.pdf';r=requests.get(u,timeout=25);print('pdf',r.status_code,len(r.content));open('paper.pdf','wb').write(r.content)\nwith ThreadPoolExecutor() as e:list(e.map(lambda f:f(),[fetch_rs,fetch_pdf]))\nPY\npython records.py; pdftotext -layout paper.pdf paper.txt; grep -inE 'Figure |Table 2|IRF1|prohibitin|down.?regula' paper.txt | head -80; python - <<'PY'\nimport RNA\nprint(RNA.__version__,RNA.md());print(RNA.params_load_RNA_Turner2004.__doc__[:500])\nPY",
+   "returncode": 0,
+   "output_chars": 5696,
+   "output_preview": "28 None None\n(PTEN[Gene Name] OR PDCD4[Gene Name] OR IRF1[Gene Name] OR IL6R[Gene Name] OR PHB1[Gene Name] OR EGR2[Gene Name]) AND \"Homo sapiens\"[Organism] AND biomol_mrna[prop] AND srcdb_refseq[prop] AND NM_000000[PACC] : NM_999999999[PACC]\nNM_001281715.2 1926 2013/07/31 Homo sapiens prohibitin 1 (PHB1), transcript variant 4, mRNA\nNM_001281496.2 1929 2013/07/30 Homo sapiens prohibitin 1 (PHB1), transcript variant 1, mRNA\nNM_001281497.2 1483 2013/07/30 Homo sapiens prohibitin 1 (PHB1), transcript variant 3, mRNA\nNM_001136178.2 2851 2008/10/25 Homo sapiens early growth response 2 (EGR2), transc"
+  },
+  {
+   "step": 7,
+   "t_s": 65.5,
+   "tool": "bash",
+   "intent": "I’ll compare the network figure with Table 2 and check that each selected RefSeq sequence version was already available by the cutoff.",
+   "command": "sed -n '135,240p' paper.txt; pdfinfo paper.pdf | grep -E 'Pages|Page size'; pdftoppm -f 4 -l 4 -scale-to 2400 -png paper.pdf figpage >/dev/null; ls -lh figpage*; tesseract figpage-4.png stdout 2>/dev/null | head -110; cat > fetch.py <<'PY'\nfrom Bio import SeqIO\nimport io,json,requests\nfrom lxml import etree as E\nfrom concurrent.futures import ThreadPoolExecutor\nimport pathlib\nfrom bs4 import BeautifulSoup\nD=json.load(open('rs.json'));chosen=[D[k]['accessionversion'] for k in D['uids'] if 'transcript variant 1,' in D[k]['title'] and D[k]['accessionversion'].startswith('NM_')];print('chosen',chosen)\nU='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi'\nr=requests.get(U,params={'db':'nuccore','id':','.join(chosen),'rettype':'gbwithparts','retmode':'text'},timeout=40);r.raise_for_status();open('selected.gb','wb').write(r.content)\nfor q in SeqIO.parse(io.StringIO(r.text),'genbank'):\n print(q.id,q.annotations['date'],len(q.seq),q.description, set(str(q.seq)),q.annotations['comment'][:450]);\n# NCBI sequence revision history, legacy nav, one bulk fetch group\nfrom vecura import http\nimport inspect\nprint(inspect.signature(http.get_many)); print(http.get_many.__doc__[:900]);\nPY\npython fetch.py",
+   "returncode": 1,
+   "output_chars": 10005,
+   "output_preview": "epirubicin, CDDP (cis-diaminodichloroplatinum II) and 5-                  transformations and drug resistance. Conversely, another\nFU (5-fluorouracil), taxanes and irinotecan are utilised to               group of miRNAs has been found to enhance cancer\nhalt cellular processes and cell division. These                          treatment and improve the effectiveness of chemotherapy.\npharmaceuticals have been extensively utilised as                         Pargol et al. (30) demonstrated in 2021 that miR-20a\ntherapeutic agents and integral components of standard                    functions as a"
+  },
+  {
+   "step": 8,
+   "t_s": 87.6,
+   "tool": "bash",
+   "intent": "I’ll start full-length folds of the six variant-1 mRNAs with the requested salt, temperature, Turner 2004 parameters, and no isolated pairs.",
+   "command": "cat > fold_all.py <<'PY'\nimport os\nos.environ['OMP_NUM_THREADS']='1'\nimport RNA\nfrom Bio import SeqIO\nfrom Bio.Seq import Seq\nfrom Bio.SeqRecord import SeqRecord\nfrom pathlib import Path\nimport json,re,sys,time,concurrent.futures\nrecords=list(SeqIO.parse('selected.gb','genbank')); jobs=[];fa=[]\nfor q in sorted(records,key=lambda x: -len(x)):\n g=re.search(r'\\(([A-Z0-9]+)\\), transcript variant 1, mRNA',q.description).group(1);seq=str(q.seq.transcribe());assert set(seq)<=set('ACGU');fa.append(SeqRecord(Seq(seq),id=q.id,description=f'Homo sapiens {g}, transcript variant 1, full-length mRNA'));jobs.append((g,q.id,seq));\nSeqIO.write(fa, 'human_proliferation_mRNAs.fasta','fasta');os.makedirs('folds',exist_ok=True)\ndef fold(j):\n g,acc,s=j; start=time.time();assert RNA.params_load_RNA_Turner2004()==1\n md=RNA.md();md.temperature=37.;md.salt=1.;md.noLP=1; md.compute_bpp=0\n c=RNA.fold_compound(s, md, RNA.OPTION_MFE);print('start',g,acc,len(s),RNA.__version__,c.params.model_details.noLP,c.params.model_details.salt,flush=True);\n b,e=c.mfe(); ev=c.eval_structure(b); assert len(b)==len(s) and abs(e-ev)<0.02, (g,e,ev);pairs=RNA.ptable(b);lp=[i for i,k in enumerate(pairs) if i>0 and i<k and not (i+1<k and pairs[i+1]==k-1) and not (i>1 and k<len(s) and pairs[i-1]==k+1)];print('done',g,acc,len(s),round(e,2),round(ev,2),len(lp),round(time.time()-start,2),flush=True);d=dict(gene=g,accession=acc,length=len(s),mfe=round(e,2),structure=b,isolated_pairs=lp,version=RNA.__version__);Path('folds/'+g+'.json').write_text(json.dumps(d));Path('folds/'+g+'.dbn').write_text(f'>{acc} {g}\\n{s}\\n{b} ({e:.2f})\\n')\nif __name__=='__main__':\n with concurrent.futures.ProcessPoolExecutor(max_workers=6) as ex:list(ex.map(fold,jobs))\nPY\nnohup env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -u fold_all.py > folds.log 2>&1 < /dev/null & echo $! > pid.txt\nsed -n '199,218p' paper.txt; sed -n '27,75p' <(tesseract figpage-4.png stdout 2>/dev/null); cat folds.log; python - <<'PY'\nimport RNA\nprint('ViennaRNA',RNA.__version__)\nPY",
+   "returncode": 0,
+   "output_chars": 4544,
+   "output_preview": "\n                                            Table 2. Upstream miRNAs and their target genes.\n                 Upregulated miRNAs                                Functions                                           Targets\n                   miR-15b, miR-16                                Cell survival                                         BCL2\n                                                                                                                        PTEN\n                        miR-21                             Cell proliferation, invasion\n                                         "
+  },
+  {
+   "step": 9,
+   "t_s": 96.4,
+   "tool": "bash",
+   "intent": "I’ll check the figure labels alongside the table and confirm which human gene the paper means by “PROHIBITIN.”",
+   "command": "python - <<'PY'\nimport fitz\np=fitz.open('paper.pdf');page=p[3];print(page.rect);print(page.get_images());print(page.get_image_info());\nfor i,im in enumerate(page.get_images()):\n x=p.extract_image(im[0]);name=f'fig2im{i}.'+x['ext'];open(name,'wb').write(x['image']); print(name,x['width'],x['height']);\nPY\nfor f in fig2im*; do echo $f; tesseract \"$f\" stdout --psm 11 2>/dev/null | head -160; done\ncat folds.log; ps -o pid,etime,pcpu,rss,s,args -C python | tail -12; df -h .\npython - <<'PY'\nfrom Bio import SeqIO\nfrom bs4 import BeautifulSoup\nfor q in SeqIO.parse('selected.gb','genbank'):\n for f in q.features:\n  if f.type=='gene' and 'gene' in f.qualifiers:\n   print(q.id,f.qualifiers)\nPY",
+   "returncode": 0,
+   "output_chars": 3021,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/fitz/__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.\n  warnings.warn(\nRect(0.0, 0.0, 595.3200073242188, 842.0399780273438)\n[(42, 0, 809, 889, 8, 'DeviceRGB', '', 'Image42', 'DCTDecode')]\n[{'number': 14, 'bbox': (119.1500015258789, 199.29998779296875, 497.29998779296875, 460.54998779296875), 'transform': (378.1499938964844, 0.0, -0.0, 261.25, 119.1500015258789, 199.29998779296875), 'width': 809, 'height': 889, 'colorspace': 3, 'cs-name': 'DeviceRGB', 'xres': 96, 'yres': 96, 'bpc': 8,"
+  },
+  {
+   "step": 10,
+   "t_s": 107.0,
+   "tool": "bash",
+   "intent": "I’ll verify the protein aliases and the folding conventions while the two longest transcripts finish.",
+   "command": "sed -n '216,251p' paper.txt; cat folds.log; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nfrom concurrent.futures import ThreadPoolExecutor\nurls={'rna':'https://viennarna.readthedocs.io/en/latest/man/RNAfold.html','phb':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=%22miR-27a%22%20AND%20prohibitin%20AND%20gastric&retmode=json','pmphb':'https://www.ncbi.nlm.nih.gov/gene/5245'}\ndef f(k):\n try:\n  r=requests.get(urls[k],timeout=17);print(k,r.status_code,len(r.content));open(k+'-doc','wb').write(r.content);t=' '.join(BeautifulSoup(r.content,'html.parser').stripped_strings)\n  if k=='rna':\n   for word in ['--noLP','--salt','Turner','--MEA']:\n    p=t.find(word);print(word,t[p:p+480])\n  elif k=='phb': print(t[:600]);\n  else:\n   p=t.find('Official Full Name');print(t[p:p+1000]);\n except Exception as e: print(k,e)\nwith ThreadPoolExecutor() as e:list(e.map(f,urls))\nPY",
+   "returncode": 0,
+   "output_chars": 5308,
+   "output_preview": "                                              Table 3. Downstream miRNAs and their target genes.\n          Downregulated miRNAs                                        Functions                                               Targets\n                 let-7a                                                                                                      RAB40C\n                miR-212                                                                                                       MeCP2\n                miR-451                                                                                  "
+  },
+  {
+   "step": 11,
+   "t_s": 123.3,
+   "tool": "bash",
+   "intent": "I’ll cross-check the six-target interpretation against the archived article and verify the miR-27a–prohibitin link in the primary gastric-cancer study.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nfrom concurrent.futures import ThreadPoolExecutor\nurls={'pmcv1':'https://pmc.ncbi.nlm.nih.gov/articles/PMC12426424.1/','pmctab':'https://pmc.ncbi.nlm.nih.gov/articles/PMC12426424/table/T3/','pmcclassic':'https://pmc.ncbi.nlm.nih.gov/articles/PMC12426424/?report=classic','phbstudy':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=18789835&retmode=xml','rnafold':'https://www.tbi.univie.ac.at/RNA/ViennaRNA/doc/html/man/RNAfold.html','uniprots':'https://rest.uniprot.org/uniprotkb/search'}\ndef f(k):\n try:\n  params={} if k!='uniprots' else {'query':'reviewed:true AND organism_id:9606 AND ('+' OR '.join('gene_exact:'+v for v in ['PTEN','PDCD4','IRF1','IL6R','PHB1','EGR2'])+')','format':'tsv','fields':'accession,gene_primary,protein_name'}\n  r=requests.get(urls[k],params=params,timeout=15);print(k,r.status_code,len(r.content));open(k+'.txt','wb').write(r.content);h=BeautifulSoup(r.content,'html.parser' if k!='phbstudy' else 'xml');t=' '.join(h.stripped_strings)\n  if k=='phbstudy': print(k,h.find('ArticleTitle').text,h.find('Abstract').text[:1600]);\n  elif k=='rnafold':\n   for word in ['--noLP','--salt','Turner']:p=t.find(word);print(k,word,t[p:p+370]);\n  elif k=='uniprots':print(r.text[:2200])\n  else:print(k,t[:70],t[t.find('Downregulated miRNAs'):t.find('Downregulated miRNAs')+1000]);\n except Exception as e:print(k,e)\nwith ThreadPoolExecutor() as e:list(e.map(f,urls))\nPY\ncat folds.log",
+   "returncode": 0,
+   "output_chars": 2660,
+   "output_preview": "pmcclassic 200 21393\npmcclassic Checking your browser - reCAPTCHA Checking your browser before accessi .\npmcv1 200 21308\npmcv1 Checking your browser - reCAPTCHA Checking your browser before accessi .\nphbstudy 200 6891\nphbstudy MicroRNA-27a functions as an oncogene in gastric adenocarcinoma by targeting prohibitin. MicroRNAs (miRNAs) may function as oncogenes or tumor suppressors. Here, we show that miR-27a is up-regulated in human gastric adenocarcinoma. Suppression of miR-27a inhibits gastric cancer cell growth. Subsequently, prohibitin is identified as a potential miR-27a target, combining b"
+  },
+  {
+   "step": 12,
+   "t_s": 155.7,
+   "tool": "bash",
+   "intent": "I’ll verify the transcript-version dates and sequence lengths in the downloadable FASTA, and check the ViennaRNA method reference.",
+   "command": "python - <<'PY'\nfrom Bio import SeqIO\nimport re\nfor x in SeqIO.parse('selected.gb','genbank'):\n print(x.id,len(x),re.search(r'On [A-Z][a-z]+ \\d+, \\d+ this sequence version replaced [^.]+.\\d+\\.',x.annotations['comment'])[0]);\nprint('FASTA:')\nfor q in SeqIO.parse('human_proliferation_mRNAs.fasta','fasta'):print(q.id,len(q),q.seq[:12],q.seq[-12:]);\nPY\npython - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nfrom concurrent.futures import ThreadPoolExecutor\nurls={'rnafold-man':'https://viennarna.readthedocs.io/en/latest/man/RNAfold.html','vpub':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=22115189&retmode=xml','saltpub':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=ViennaRNA%20AND%20monovalent%20AND%20salt&retmode=json','rnaweb':'https://rna.tbi.univie.ac.at/cgi-bin/RNAWebSuite/RNAfold.cgi'}\ndef f(k):\n try:\n  r=requests.get(urls[k],timeout=15);print(k,r.status_code,len(r.content));open(k+'-ref.txt','wb').write(r.content);h=BeautifulSoup(r.content,'html.parser' if k!='vpub' else 'xml');t=' '.join(h.stripped_strings)\n  if k=='vpub':print(h.find('ArticleTitle').text,h.find('Abstract').text[:420]);\n  elif k=='rnaweb':\n   for word in ['Salt','MFE','Turner','isolated']:p=t.find(word);print(k,word,t[max(0,p-25):p+170]);\n   for t in h.select('a[href]'):\n    if 'RNAfold' in t.get_text():print(t.get('href'),t.get_text()[:150]);\n  else: print(k,t[:550]);\n except Exception as e:print(k,e)\nwith ThreadPoolExecutor() as e:list(e.map(f,[k for k in urls if k!='rnafold-man']))\nPY\ncat folds.log; date -u; ps -o pid,etime,pcpu,rss,s,args -C python | tail -12",
+   "returncode": 0,
+   "output_chars": 3190,
+   "output_preview": "NM_001281496.2 1929 On Aug 14, 2020 this sequence version replaced NM_001281496.1.\nNM_000399.5 2979 On Nov 22, 2018 this sequence version replaced NM_000399.4.\nNM_000314.8 8515 On Aug 31, 2019 this sequence version replaced NM_000314.7.\nNM_014456.5 3481 On Nov 22, 2018 this sequence version replaced NM_014456.4.\nNM_000565.4 5764 On Nov 24, 2018 this sequence version replaced NM_000565.3.\nNM_002198.3 3554 On Nov 22, 2018 this sequence version replaced NM_002198.2.\nFASTA:\nNM_000314.8 8515 GUUCUCUCCUCU UUAUUUUGACUA\nNM_000565.4 5764 AAAUGUUUUCCU UCUUAAAAAAUA\nNM_002198.3 3554 AGAGCUCGCCAC UGUAAAUAG"
+  },
+  {
+   "step": 13,
+   "t_s": 179.3,
+   "tool": "bash",
+   "intent": "I’ll identify the ViennaRNA release available in February 2025 so I can check whether the folding results depend on the software version.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nfrom concurrent.futures import ThreadPoolExecutor\nurls={'release':'https://api.github.com/repos/ViennaRNA/ViennaRNA/releases?per_page=50','salt':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=37516881&retmode=xml','pypi':'https://pypi.org/pypi/ViennaRNA/json'}\ndef f(item):\n k,u=item\n try:\n  r=requests.get(u,timeout=12);r.raise_for_status();\n  if k=='release':print('releases:',[(v['tag_name'],v['published_at']) for v in r.json()[:13]]);\n  if k=='pypi':\n   j=r.json();print([(v,[f['upload_time'] for f in files][:1]) for v,files in j['releases'].items() if v.startswith(('2.6','2.7','2.8'))][-30:]);\n  if k=='salt':\n   h=BeautifulSoup(r.content,'xml');print(h.find('ArticleTitle').text,h.find('Abstract').text[:600]);\n except Exception as e:print(e)\nwith ThreadPoolExecutor() as e:list(e.map(f,urls.items()))\nPY\ncat folds.log | tail -3; vecura files.stage --path human_proliferation_mRNAs.fasta",
+   "returncode": 0,
+   "output_chars": 1792,
+   "output_preview": "Mono-valent salt corrections for RNA secondary structures in the ViennaRNA package. RNA features a highly negatively charged phosphate backbone that attracts a cloud of counter-ions that reduce the electrostatic repulsion in a concentration dependent manner. Ion concentrations thus have a large influence on folding and stability of RNA structures. Despite their well-documented effects, salt effects are not handled consistently by currently available secondary structure prediction algorithms. Combining Debye-Hückel potentials for line charges and Manning's counter-ion condensation theory, Einer"
+  },
+  {
+   "step": 14,
+   "t_s": 191.0,
+   "tool": "bash",
+   "intent": "I’ll repeat the folds with ViennaRNA 2.7.0, the release current in February 2025, using the same six full-length sequences and settings.",
+   "command": "pip -q install --target=\"$(pwd)/vr_270\" --only-binary=:all: ViennaRNA==2.7.0 && sed 's/\\x27folds\\x27/\\x27folds270\\x27/g;s/\\x27folds\\//\\x27folds270\\//g' fold_all.py > fold_270.py && (nohup env PYTHONPATH=\"$(pwd)/vr_270\" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -u fold_270.py > fold270.log 2>&1 < /dev/null & echo $! > pid270.txt); cat folds.log | tail -4; du -sh vr_270; ls -l folds; head -5 fold270.log",
+   "returncode": 0,
+   "output_chars": 987,
+   "output_preview": "\n[notice] A new release of pip is available: 25.0.1 -> 26.3\n[notice] To update, run: pip install --upgrade pip\ndone IRF1 NM_002198.3 3554 -1338.71 -1338.71 0 13.85\ndone PDCD4 NM_014456.5 3481 -929.76 -929.76 0 14.64\ndone IL6R NM_000565.4 5764 -2066.12 -2066.12 0 40.35\ndone PTEN NM_000314.8 8515 -2185.85 -2185.85 0 103.92\n54M\tvr_270\ntotal 96\n-rw-r--r-- 1 10220 10220  5988 Dec  7 08:11 EGR2.dbn\n-rw-r--r-- 1 10220 10220  3114 Dec  7 08:11 EGR2.json\n-rw-r--r-- 1 10220 10220 11559 Dec  7 08:11 IL6R.dbn\n-rw-r--r-- 1 10220 10220  5900 Dec  7 08:11 IL6R.json\n-rw-r--r-- 1 10220 10220  7139 Dec  7 08:11"
+  },
+  {
+   "step": 15,
+   "t_s": 230.3,
+   "tool": "bash",
+   "intent": "I’ll validate the returned structures against their RefSeq lengths and energies, then package the full sequences and dot-bracket structures for download.",
+   "command": "cat fold270.log; python - <<'PY'\nfrom pathlib import Path\nimport json\nfor p in sorted(Path('folds270').glob('*.json')):\n x=json.loads(p.read_text());y=json.loads((Path('folds')/p.name).read_text());print(p.stem,x['mfe'],y['mfe'],x['structure']==y['structure'])\nPY\ncat > finalize_output.py <<'PY'\nfrom pathlib import Path\nfrom Bio import SeqIO\nimport json,csv,re\nfrom decimal import Decimal\nfasta={r.id:str(r.seq) for r in SeqIO.parse('human_proliferation_mRNAs.fasta','fasta')};prots=['PTEN','PDCD4','IRF1','IL6R','PHB1','EGR2'];out=[];table=[]\nfor g in prots:\n a=json.loads(Path('folds270',g+'.json').read_text()); b=json.loads(Path('folds',g+'.json').read_text());h,seq,dbn=Path('folds270',g+'.dbn').read_text().splitlines();assert h.startswith('>'+a['accession']); assert fasta[a['accession']]==seq;assert len(seq)==len(a['structure'])==a['length'];assert a['structure'].count('(')==a['structure'].count(')');assert not a['isolated_pairs'];print(g,a['accession'],a['length'],'MFE (2.7.0)',a['mfe'],'MFE (2.8.0)',b['mfe'], 'diff', round(a['mfe']-b['mfe'],2),'no isolated pairs',not a['isolated_pairs']);out.extend([h,seq,dbn]);table.append([g,a['accession'],a['length'],format(a['mfe'],'.2f')]);\nPath('proliferation_mRNA_structures.dbn').write_text('\\n'.join(out)+'\\n')\nwith open('proliferation_mRNA_folds.tsv','w') as f:\n w=csv.writer(f,delimiter='\\t');w.writerow(['Protein','RefSeq ID','Sequence length (nt)','MFE (kcal/mol)']);w.writerows(table)\nPY\n# Wait for the local historical-version calculation to complete, then validate all outputs in one pass.\ntimeout 220 tail --pid=$(cat pid270.txt) -f /dev/null & w=$!; while [ ! -f folds270/PTEN.json ] && ! grep -q Traceback fold270.log; do sleep 2; done; kill \"$w\" 2>/dev/null || true; cat fold270.log; python finalize_output.py && vecura files.stage --path proliferation_mRNA_structures.dbn",
+   "returncode": 0,
+   "output_chars": 1872,
+   "output_preview": "start PHB1 NM_001281496.2 1929 2.7.0 1 1.0\nstart EGR2 NM_000399.5 2979 2.7.0 1 1.0\nstart IRF1 NM_002198.3 3554 2.7.0 1 1.0\nstart PDCD4 NM_014456.5 3481 2.7.0 1 1.0\nstart IL6R NM_000565.4 5764 2.7.0 1 1.0\nstart PTEN NM_000314.8 8515 2.7.0 1 1.0\ndone PHB1 NM_001281496.2 1929 -745.94 -745.94 0 2.47\ndone EGR2 NM_000399.5 2979 -985.75 -985.75 0 7.65\ndone IRF1 NM_002198.3 3554 -1338.71 -1338.71 0 10.34\ndone PDCD4 NM_014456.5 3481 -929.76 -929.76 0 12.47\nEGR2 -985.75 -985.75 True\nIRF1 -1338.71 -1338.71 True\nPDCD4 -929.76 -929.76 True\nPHB1 -745.94 -745.94 True\nstart PHB1 NM_001281496.2 1929 2.7.0 1 1."
+  }
+ ],
+ "n_steps": 15,
+ "final_answer": "The February 2025 paper lists six protein targets of **upregulated miRNAs** in Table 2 under “Cell proliferation” or “Cell proliferation, invasion.” These are the six targets analyzed below. The paper does not report a measured decrease in abundance for all six proteins; the expression labels in the table refer to the miRNAs. [1](https://archrazi.areeo.ac.ir/article_132281.html)\n\n| Protein | RefSeq ID | Sequence Length (nt) | MFE (kcal/mol) |\n|---|---|---:|---:|\n| Phosphatase and tensin homolog (PTEN) | NM_000314.8 [2](https://www.ncbi.nlm.nih.gov/nuccore/NM_000314.8) | 8,515 | −2,185.85 |\n| Programmed cell death protein 4 (PDCD4) | NM_014456.5 [3](https://www.ncbi.nlm.nih.gov/nuccore/NM_014456.5) | 3,481 | −929.76 |\n| Interferon regulatory factor 1 (IRF1) | NM_002198.3 [4](https://www.ncbi.nlm.nih.gov/nuccore/NM_002198.3) | 3,554 | −1,338.71 |\n| Interleukin-6 receptor (IL6R) | NM_000565.4 [5](https://www.ncbi.nlm.nih.gov/nuccore/NM_000565.4) | 5,764 | −2,066.12 |\n| Prohibitin 1 (PHB1; “PROHIBITIN” in Table 2) | NM_001281496.2 [6](https://www.ncbi.nlm.nih.gov/nuccore/NM_001281496.2) | 1,929 | −745.94 |\n| Early growth response protein 2 (EGR2) | NM_000399.5 [7](https://www.ncbi.nlm.nih.gov/nuccore/NM_000399.5) | 2,979 | −985.75 |\n\nAll six human RefSeq records explicitly identify **transcript variant 1**, and all six sequence versions predate February 2025. I folded each **full-length mRNA**, including both untranslated regions, with ViennaRNA 2.7.0 at **37 °C and 1.00 M salt**, using Turner 2004 parameters and MFE-only folding. I verified that none of the six predicted structures contains an isolated base pair.\n\n[Download all six full-length mRNA sequences (FASTA)]([internal storage link removed]) · [Download the predicted structures and energies (dot-bracket)]([internal storage link removed])\n\n## References\n1. Eslammanesh et al. *Mechanisms of miRNAs (MicroRNAs) and Their Expression in Gastric Cancer*, Table 2 — https://archrazi.areeo.ac.ir/article_132281.html\n2. NCBI RefSeq: human PTEN, transcript variant 1 — https://www.ncbi.nlm.nih.gov/nuccore/NM_000314.8\n3. NCBI RefSeq: human PDCD4, transcript variant 1 — https://www.ncbi.nlm.nih.gov/nuccore/NM_014456.5\n4. NCBI RefSeq: human IRF1, transcript variant 1 — https://www.ncbi.nlm.nih.gov/nuccore/NM_002198.3\n5. NCBI RefSeq: human IL6R, transcript variant 1 — https://www.ncbi.nlm.nih.gov/nuccore/NM_000565.4\n6. NCBI RefSeq: human PHB1, transcript variant 1 — https://www.ncbi.nlm.nih.gov/nuccore/NM_001281496.2\n7. NCBI RefSeq: human EGR2, transcript variant 1 — https://www.ncbi.nlm.nih.gov/nuccore/NM_000399.5",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

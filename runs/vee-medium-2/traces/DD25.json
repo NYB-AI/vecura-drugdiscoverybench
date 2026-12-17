@@ -1,0 +1,54 @@
+{
+ "task": "DD25",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fb",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited inhibitor, its atom types, and nearby protein and water atoms before applying the geometry cutoffs.",
+   "command": "curl -sS https://files.rcsb.org/download/7K6M.cif -o s.cif; python - <<'PY'\nimport gemmi as g\nb=g.cif.read('s.cif').sole_block();print(b.find_value('_struct.title')); print(list(b.find_values('_chem_comp.id')));print(list(b.find_values('_struct_conn.conn_type_id')));s=g.read_structure('s.cif'); print([(c.name,len(c),[(r.name,r.seqid.num) for r in c if r.het_flag=='H' and r.name!='HOH']) for c in s[0]])\nPY",
+   "returncode": 0,
+   "output_chars": 254,
+   "output_preview": "'Crystal structure of PI3Kalpha selective Inhibitor PF-06843195'\n['ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH', 'ILE', 'LEU', 'LYS', 'MET', 'PHE', 'PRO', 'SER', 'THR', 'TRP', 'TYR', 'VAL', 'VXY']\n[]\n[('A', 1141, [('VXY', 9001)])]\n"
+  },
+  {
+   "step": 2,
+   "t_s": 16.0,
+   "tool": "bash",
+   "intent": "I’ll enumerate all nitrogen and oxygen contacts within 3.6 Å and use the ligand bond table to distinguish donors from acceptors.",
+   "command": "curl -sS https://files.rcsb.org/ligands/download/VXY.cif -o l.cif; cat > check.py <<'PY'\nimport gemmi as g,itertools,math\nb=g.cif.read('l.cif').sole_block(); print(list(b.find_values('_pdbx_chem_comp_descriptor.descriptor'))[-6:]); bonds={};\nfor a,z,o in b.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order']):\n bonds.setdefault(a,[]).append(z);bonds.setdefault(z,[]).append(a)\ns=g.read_structure('s.cif');c=s[0][0];l=next(r for r in c if r.name=='VXY');pol=lambda a:a.element.name in ('N','O');print([(a.name,bonds[a.name]) for a in l if pol(a)]);ang=lambda a,z,t:round(math.degrees(g.calculate_angle(a.pos,z.pos,t.pos)),1)\nfor a in l:\n if not pol(a):continue\n for r in c:\n  for z in r:\n   if not pol(z) or a.pos.dist(z.pos)>3.6:continue\n   if r==l and (z.name<=a.name or z.name in bonds[a.name] or set(bonds[a.name])&set(bonds[z.name])):continue\n   adj=[t for t in r if t.element.name!='H' and 0.5<z.pos.dist(t.pos)<1.85];print(a.name,r.name,r.seqid,z.name,round(a.pos.dist(z.pos),2),'at protein/2',[(t.name,ang(a,z,t)) for t in adj],'at lig/1',[(t.name,ang(z,a,t)) for t in l if t.name in bonds[a.name]])\nPY\npython check.py",
+   "returncode": 0,
+   "output_chars": 2125,
+   "output_preview": "['\"InChI=1S/C20H25F3N8O4/c21-13(22)9-35-19(33)31-2-1-20(10-31,11-32)29-16-14(23)15(12-7-25-17(24)26-8-12)27-18(28-16)30-3-5-34-6-4-30/h7-8,13,32H,1-6,9-11H2,(H2,24,25,26)(H,27,28,29)/t20-/m0/s1\"', 'RTOREZYNLPQUKM-FQEVSTJZSA-N', '\"Nc1ncc(cn1)c2nc(nc(N[C@@]3(CO)CCN(C3)C(=O)OCC(F)F)c2F)N4CCOCC4\"', '\"Nc1ncc(cn1)c2nc(nc(N[C]3(CO)CCN(C3)C(=O)OCC(F)F)c2F)N4CCOCC4\"', '\"c1c(cnc(n1)N)c2c(c(nc(n2)N3CCOCC3)N[C@]4(CCN(C4)C(=O)OCC(F)F)CO)F\"', '\"c1c(cnc(n1)N)c2c(c(nc(n2)N3CCOCC3)NC4(CCN(C4)C(=O)OCC(F)F)CO)F\"']\n[('N3', ['C2', 'C4']), ('N7', ['C2', 'C6']), ('N9', ['C8', 'C10']), ('N11', ['C10', 'C12']), ('N30'"
+  },
+  {
+   "step": 3,
+   "t_s": 24.9,
+   "tool": "bash",
+   "intent": "I’ll verify the borderline contacts against the modeled hydrogen positions and check whether any intramolecular contact qualifies.",
+   "command": "python - <<'PY'\nexec(open('check.py').read().split('for a in l:\\n')[0]);\nfor r in c:\n if r.seqid.num in (774,919,933,9112,9141,9001):print(r.name,r.seqid,[a.name for a in r]);\nfor a in l:\n if pol(a):print(a.name,[(z.name,round(z.pos.dist(a.pos),2)) for z in l if pol(z) and z!=a and z.pos.dist(a.pos)<4])\nPY",
+   "returncode": 0,
+   "output_chars": 1872,
+   "output_preview": "['\"InChI=1S/C20H25F3N8O4/c21-13(22)9-35-19(33)31-2-1-20(10-31,11-32)29-16-14(23)15(12-7-25-17(24)26-8-12)27-18(28-16)30-3-5-34-6-4-30/h7-8,13,32H,1-6,9-11H2,(H2,24,25,26)(H,27,28,29)/t20-/m0/s1\"', 'RTOREZYNLPQUKM-FQEVSTJZSA-N', '\"Nc1ncc(cn1)c2nc(nc(N[C@@]3(CO)CCN(C3)C(=O)OCC(F)F)c2F)N4CCOCC4\"', '\"Nc1ncc(cn1)c2nc(nc(N[C]3(CO)CCN(C3)C(=O)OCC(F)F)c2F)N4CCOCC4\"', '\"c1c(cnc(n1)N)c2c(c(nc(n2)N3CCOCC3)N[C@]4(CCN(C4)C(=O)OCC(F)F)CO)F\"', '\"c1c(cnc(n1)N)c2c(c(nc(n2)N3CCOCC3)NC4(CCN(C4)C(=O)OCC(F)F)CO)F\"']\n[('N3', ['C2', 'C4']), ('N7', ['C2', 'C6']), ('N9', ['C8', 'C10']), ('N11', ['C10', 'C12']), ('N30'"
+  },
+  {
+   "step": 4,
+   "t_s": 32.7,
+   "tool": "bash",
+   "intent": "I’ll total the donor–acceptor pairs that pass the cutoffs, including contacts with crystallographic waters.",
+   "command": "python - <<'PY'\nexec(open('check.py').read().split('for a in l:\\n')[0]); rows=[]\nfor n,i,z,acc in [('N3',802,'NZ',1),('N7',933,'N',1),('N7',9112,'O',1),('N1',805,'OD2',0),('N1',810,'OD1',0),('N1',933,'OD1',0),('N13',774,'OG',0),('O22',859,'NE2',1),('O33',851,'N',1),('O16',919,'O',0),('O16',9141,'O',1),('O16',9001,'N13',0),('N13',9001,'O16',0)]:\n r=next(r for r in c if r.seqid.num==i); x=l[n][0];y=r[z][0]; d,a,ar=(y,x,l) if acc else (x,y,r); angles=[ang(d,a,t) for t in ar if t.element.name!='H' and .5<a.pos.dist(t.pos)<1.85];\n if d.pos.dist(a.pos)<=3.6 and min(angles)>100: rows.append((n,i,z))\nprint(rows,len(rows))\nPY",
+   "returncode": 0,
+   "output_chars": 993,
+   "output_preview": "['\"InChI=1S/C20H25F3N8O4/c21-13(22)9-35-19(33)31-2-1-20(10-31,11-32)29-16-14(23)15(12-7-25-17(24)26-8-12)27-18(28-16)30-3-5-34-6-4-30/h7-8,13,32H,1-6,9-11H2,(H2,24,25,26)(H,27,28,29)/t20-/m0/s1\"', 'RTOREZYNLPQUKM-FQEVSTJZSA-N', '\"Nc1ncc(cn1)c2nc(nc(N[C@@]3(CO)CCN(C3)C(=O)OCC(F)F)c2F)N4CCOCC4\"', '\"Nc1ncc(cn1)c2nc(nc(N[C]3(CO)CCN(C3)C(=O)OCC(F)F)c2F)N4CCOCC4\"', '\"c1c(cnc(n1)N)c2c(c(nc(n2)N3CCOCC3)N[C@]4(CCN(C4)C(=O)OCC(F)F)CO)F\"', '\"c1c(cnc(n1)N)c2c(c(nc(n2)N3CCOCC3)NC4(CCN(C4)C(=O)OCC(F)F)CO)F\"']\n[('N3', ['C2', 'C4']), ('N7', ['C2', 'C6']), ('N9', ['C8', 'C10']), ('N11', ['C10', 'C12']), ('N30'"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "9",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

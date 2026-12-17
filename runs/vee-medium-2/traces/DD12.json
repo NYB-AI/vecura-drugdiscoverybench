@@ -1,0 +1,97 @@
+{
+ "task": "DD12",
+ "dataset_task_id": "69b34fde93a696047cbf9c78",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which GPR84 modulators reached human trials, including compounds listed under development codes rather than names.",
+   "command": "vecura web.search --query 'GPR84 clinical trials modulators agonists antagonists clinical phase PBI-4050 GLPG1205 PBI-4547 PBI-4425 OX-045 2026 GPR84 table clinical development' > s1; head -c 6500 s1; vecura lit.search --query 'GPR84 AND (clinical trials OR modulators)' > l1; head -c 3000 l1",
+   "returncode": 0,
+   "output_chars": 9458,
+   "output_preview": "{\n \"query\": \"GPR84 clinical trials modulators agonists antagonists clinical phase PBI-4050 GLPG1205 PBI-4547 PBI-4425 OX-045 2026 GPR84 table clinical development\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"Small-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84 as potential therapeutics - ScienceDirect\",\n   \"url\": \"https://www.sciencedirect.com/science/article/pii/S0223523426000061\",\n   \"snippet\": \"As a result, many current GPR84 agonists continue to incorporate lipid-mimetic structural motifs, exemplified by 1 , embelin ( 2 ) [30], and ZQ-"
+  },
+  {
+   "step": 2,
+   "t_s": 11.6,
+   "tool": "bash",
+   "intent": "I’ll compare the review with trial registrations and check whether any newer GPR84 candidates had already entered the clinic.",
+   "command": "for pair in 'a|GPR84 antagonist clinical Phase 1 Liminal LMNL6511 OX-045 AR882 GPR84 antagonist 2025 clinical trial other candidate' 'b|\"PBI-4547\" \"DIM\" GPR84 Table 1 clinical trials indication diindolylmethane phase III indications' 'c|diindolylmethane phase III clinical trial cervical dysplasia prostate breast thyroid recurrent respiratory papillomatosis phase 3'; do k=${pair%%|*}; vecura web.search --query \"${pair#*|}\" > \"$k\" & done; wait; for k in a b c; do jq -r '.results[:7][]|.title+\" \"+.snippet[:650]' $k; done",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "Liminal BioSciences - Selective GPR84 Antagonist ## ****Our GPR84 Antagonist Program – Focused on developing a best-in-class, oral GPR84 antagonist for MASH/MAFLD**** Our lead compound is CBI-6511 is a selective, high-potency, small molecule antagonist of the medium-chain fatty acid receptor GPR84 **.** CBI-6511 has a differentiated but complimentary mechanism of action compared to standard of care therapies. In pre-clinical experiments, GPR84 antagonists are active in high fat diet models of MASH/MAFLD with significant reductions in LDL-c and liver steatosis. CBI-6511 has completed a Phase 1 "
+  },
+  {
+   "step": 3,
+   "t_s": 22.3,
+   "tool": "bash",
+   "intent": "I’ll check the registry’s phase, enrollment, and condition fields so planned trials aren’t mistaken for trials that dosed participants.",
+   "command": "cat > reg.py <<'PY'\nimport requests,concurrent.futures\nqs=['diindolylmethane','PBI-4050 OR fezagepras OR PBI4050','CBI-6511 OR LMNL6511 OR LMNL-6511','GLPG1205','PBI-4547']\ndef get(q):\n d=requests.get('https://clinicaltrials.gov/api/v2/studies',params={'query.intr':q,'pageSize':100},timeout=30).json(); rows=[]\n for x in d['studies']:\n  p=x['protocolSection']; i=p['identificationModule']; s=p['statusModule']; z=p['designModule'];rows.append((i['nctId'],s.get('startDateStruct',{}).get('date'),z.get('phases'),z.get('enrollmentInfo',{}).get('count'),s['overallStatus'],i['briefTitle'],p.get('conditionsModule',{}).get('conditions')))\n return q,rows\nfor q,rows in concurrent.futures.ThreadPoolExecutor().map(get,qs):\n print(q);print(*rows,sep='\\n')\nPY\npython reg.py > reg; cat reg | cut -c1-280; jq -r '.results[:2][]|.url+\" \"+.snippet' a | head -c 5000",
+   "returncode": 0,
+   "output_chars": 8868,
+   "output_preview": "diindolylmethane\n('NCT02483624', '2016-01', ['PHASE1'], 6, 'TERMINATED', \"3,3'-Diindolylmethane in Patients With Systemic Lupus Erythematosus\", ['SLE'])\n('NCT06535698', '2024-02-19', ['NA'], 35, 'COMPLETED', 'Evaluating the Effect of a Supplement on Symptoms of Hormonal Imbalance.', [\"Women's Health\"])\n('NCT03152097', '2018-03-30', ['NA'], 13, 'COMPLETED', 'Targeting FMO-Mediated TMAO Formation in Kidney Disease (TMAO) Study', ['Kidney Diseases', 'Cardiovascular Diseases'])\n('NCT01612910', '2012-06', ['PHASE2'], 0, 'WITHDRAWN', 'Oral Microencapsulated Diindolylmethane in Treating Patients With"
+  },
+  {
+   "step": 4,
+   "t_s": 34.6,
+   "tool": "bash",
+   "intent": "I’ll look for dated evidence on CBI-6511 and check other proposed candidates, including GPR84 imaging tracers and agonists.",
+   "command": "for pair in 'd|GPR84 \"clinical\" antagonists agonists clinical trials GPR84 idreftor GTPL GPR84 agonist phase 1 clinical candidates other DL-175 embelin OX-045 2025 2026' 'e|\"CBI-6511\" OR \"LMNL6511\" March 2026 2025 phase Ib IIa ANZCTR ACTRN GPR84' 'f|GPR84 clinical trials indications agonist antagonists diindolylmethane GPR84 phase clinical trial antagonist PBI-4050 chronic kidney disease including PBI-4419 GPR84' 'g|GPR84 PET tracer human first in human [11C] GPR84 clinical humans March 2026'; do k=${pair%%|*}; vecura web.search --query \"${pair#*|}\" > \"$k\" & done; wait; for k in d e f g; do echo $k; jq -r '.results[:6][]|.title+\" \"+.snippet[:650]' $k; done",
+   "args": {
+    "}": ""
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "d\nSmall-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84 as potential therapeutics - ScienceDirect * Article preview * Recommended articles * Cited by (1) Article preview * Abstract * Introduction * Section snippets * References (144) Highlights * • Outline the structure, function, mechanistic insights of GPR84, and its disease associations and therapeutic prospects. * • Preclinical and clinical states of GPR84 agonists and antagonists are discussed. ... GPR84 (EX33), a member of the rhodopsin family of G protein-coupled receptors, has been implicated in inflammato"
+  },
+  {
+   "step": 5,
+   "t_s": 44.3,
+   "tool": "bash",
+   "intent": "I’ll verify the development stage of LMNL6511 and check for additional patient indications reported for fezagepras and diindolylmethane.",
+   "command": "jq -r '.results[]|.title+\" \"+.snippet[:1500]' e |head -c 7000; for pair in 'h|GPR84 clinical agonist indications DIM phase mastalgia recurrent respiratory papillomatosis diindolylmethane GPR84 phase 4 cervical intraepithelial neoplasia' 'i|PBI-4050 phase 1b chronic kidney disease patients renal impairment clinical diabetic kidney disease fezagepras hypertriglyceridemia human trial'; do k=${pair%%|*}; vecura web.search --query \"${pair#*|}\" > \"$k\" & done; wait; for k in h i; do jq -r '.results[:5][]|.url+\" \"+.snippet[:600]' $k; done; jq -r '.papers[]|select(.pmid==\"41534434\")' l1",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "Liminal BioSciences - Selective GPR84 Antagonist ## ****Our GPR84 Antagonist Program – Focused on developing a best-in-class, oral GPR84 antagonist for MASH/MAFLD**** Our lead compound is CBI-6511 is a selective, high-potency, small molecule antagonist of the medium-chain fatty acid receptor GPR84 **.** CBI-6511 has a differentiated but complimentary mechanism of action compared to standard of care therapies. In pre-clinical experiments, GPR84 antagonists are active in high fat diet models of MASH/MAFLD with significant reductions in LDL-c and liver steatosis. CBI-6511 has completed a Phase 1 "
+  },
+  {
+   "step": 6,
+   "t_s": 60.5,
+   "tool": "bash",
+   "intent": "I’ll check which dietary ligands were deliberately used to probe GPR84 in people, rather than counting every trial that used a fatty acid.",
+   "command": "for pair in 'j|clinical trial humans targeting colonic GPR84 lauric acid DIM Peiris which ligands human trial GPR84 other nonanoic acid decanoic acid' 'k|GPR84 clinical agonist DIM phase 4 diindolylmethane clinicaltrials.gov phase 4 mastalgia diindolylmethane indinol forto' 'm|GPR84 clinical trials compounds agonist antagonist antagonist clinical trial GPR84 agonist cancer embelin decanoic acid clinical drug GPR84 antagonist GT-002 GPR84'; do k=${pair%%|*}; vecura web.search --query \"${pair#*|}\" > \"$k\" & done; wait; for k in j k m; do jq -r '.results[:4][]|.url+\" \"+.snippet[:850]' $k; done",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "https://gut.bmj.com/content/71/5/928 Design A randomised, double-blind, placebo-controlled, cross-over study was performed in obese adults given combined GPR84 and FFAR4 agonists in colonic release capsules before meals. We measured serum hormones, energy intake and appetite perception. Cell type, activation by agonists and hormone/serotonin release were determined in human colonic explants. Mouse colonic afferent nerve responses to nutrients/mediators were recorded electrophysiologically. Results Subjects receiving GPR84 and FFAR4 agonists had reduced overall calorific intake and increased po"
+  },
+  {
+   "step": 7,
+   "t_s": 70.5,
+   "tool": "bash",
+   "intent": "I’ll confirm the agonist trial’s ingredients and whether the highest-phase records describe treatment, prevention, or biomarker studies.",
+   "command": "python - <<'PY'\nimport requests\nfor n in ['NCT04292236','NCT02525159','NCT03184584','NCT03152097']:\n p=requests.get('https://clinicaltrials.gov/api/v2/studies/'+n).json()['protocolSection']; print(n,p['descriptionModule']['briefSummary'][:900],[(i['name'],i.get('description','')[:350]) for i in p['armsInterventionsModule']['interventions']])\nPY\njq -r '.results[2].url' e; jq -r '.results[]|.title+\" \"+.url' b",
+   "returncode": 0,
+   "output_chars": 3584,
+   "output_preview": "NCT04292236 When a meal is eaten, nutrients activate the release of hormones from the bowel into the blood stream. Normally there is a large amount of hormone released, which tells the brain that an individual is full and to stop eating. When people gain weight and become overweight or obese, these hormone signals are reduced, resulting in these people eating more and gaining more weight. This study is investigating mechanisms which may break this cycle by using particular nutrients to restore reduced hormone levels. [('Lauric Acid, Perilla Oil and Diindolylmethane', 'Colonic release capsules "
+  },
+  {
+   "step": 8,
+   "t_s": 81.3,
+   "tool": "bash",
+   "intent": "I’ll cross-check the named indications in the March review and the sponsor’s description of the metabolic programs.",
+   "command": "vecura web.search --query '\"Table 1\" \"DIM\" \"PBI-4547\" \"NCT\" clinical GPR84 table DIM indications phase NCT cancers Dong Xue GLPG1205 March' > r; jq -r '.results[:5][]|.snippet[:1900]' r; jq -r '.results[1]|.url' a; jq -r '.results[1]|.snippet[-800:]' i",
+   "returncode": 0,
+   "output_chars": 6466,
+   "output_preview": "Despite the advancement of several GPR84-targeting small molecules like DIM into clinical trials, none have gained market approval. Therefore, exploring novel chemical scaffolds is essential for drug discovery targeting GPR84. However, the structure and mechanism of GPR84 remain poorly understood, impeding the development of small-molecule therapeutics targeting GPR84. ... As a result, many current GPR84 agonists continue to incorporate lipid-mimetic structural motifs, exemplified by 1 , embelin ( 2 ) [30], and ZQ-16 ( 3 ) [31,32]. The development of potent and selective GPR84 agonists and ant"
+  }
+ ],
+ "n_steps": 8,
+ "final_answer": "As of **March 25, 2026**, I found **five clinical-stage GPR84 modulators**. A sixth compound, **lauric acid**, belongs in the table if dietary ligands deliberately tested to stimulate GPR84 are included. The March 2026 medicinal-chemistry review identifies four candidates; the fifth, LMNL6511, is documented separately in trial and sponsor records. [1](https://doi.org/10.1016/j.ejmech.2026.118561) [2](https://www.isrctn.com/ISRCTN96603462) [3](https://adisinsight.springer.com/drugs/800071984) [4](https://clinicaltrials.gov/study/NCT04292236)\n\n| Compound name | Bioactivity against GPR84 | Indication(s) investigated | Most advanced phase by cutoff |\n|---|---|---|---|\n| **3,3′-Diindolylmethane (DIM)** | Allosteric agonist | Cervical dysplasia; breast cancer and breast-cancer risk biomarkers; prostate cancer; proliferative thyroid disease. Also studied in obesity/appetite regulation, systemic lupus erythematosus, laryngeal papilloma, and a kidney-disease biomarker study. Most of these trials did **not** test whether GPR84 mediated the effect. [1](https://doi.org/10.1016/j.ejmech.2026.118561) [4](https://clinicaltrials.gov/study/NCT04292236) [5](https://clinicaltrials.gov/search?intr=diindolylmethane) | **Phase 3** — completed trials in cervical dysplasia and breast-cancer risk biomarkers; the latter was not a cancer-treatment efficacy trial. [6](https://clinicaltrials.gov/study/NCT00212381) [7](https://clinicaltrials.gov/study/NCT02525159) |\n| **Fezagepras (PBI-4050)** | Antagonist; also acts at GPR40 | Alström syndrome; idiopathic pulmonary fibrosis; type 2 diabetes with metabolic syndrome; cystic fibrosis with abnormal glucose tolerance; chronic kidney disease. A hyperammonemia program was tested in healthy volunteers, not patients with hyperammonemia. [8](https://clinicaltrials.gov/search?intr=PBI-4050) [9](https://synapse.patsnap.com/drug/a604686d3cca457fbf415bb135cc7400) | **Phase 2/3, as registered** — the Alström rollover enrolled 10 and was terminated. Its narrative calls it Phase 2; it was **not** a completed pivotal Phase 3 trial. [10](https://clinicaltrials.gov/study/NCT03184584) |\n| **GLPG1205** | Selective antagonist / negative allosteric modulator (NAM) | Ulcerative colitis and idiopathic pulmonary fibrosis. [11](https://clinicaltrials.gov/study/NCT02337608) [12](https://clinicaltrials.gov/study/NCT03725852) | **Phase 2** in both indications. [11](https://clinicaltrials.gov/study/NCT02337608) [12](https://clinicaltrials.gov/study/NCT03725852) |\n| **Lauric acid (dodecanoic acid)** | Medium-chain fatty-acid agonist | Obesity/appetite regulation: tested with DIM and perilla oil in a colon-targeted formulation intended to stimulate GPR84 and FFAR4. The trial does not isolate lauric acid’s effect. Also investigated in human type 2 diabetes nutrient-response studies. [4](https://clinicaltrials.gov/study/NCT04292236) [13](https://doi.org/10.1111/bph.16206) | **No formal phase assigned** to the GPR84-directed dietary trial. [4](https://clinicaltrials.gov/study/NCT04292236) |\n| **LMNL6511 (CBI-6511)** | Selective antagonist | Development for metabolic dysfunction-associated steatotic liver disease and steatohepatitis (MASLD/MASH). The dose-ranging trial studied serum lipids in **high-BMI volunteers**, not efficacy in patients with confirmed MASH. [3](https://adisinsight.springer.com/drugs/800071984) [14](https://liminalbiosciences.com/pipeline/gpr84) | **Phase 1b/2a** by sponsor designation; Phase 1/2 activity was documented in October 2025. The UK registry labels its protocol Phase 1. [2](https://www.isrctn.com/ISRCTN96603462) [3](https://adisinsight.springer.com/drugs/800071984) [14](https://liminalbiosciences.com/pipeline/gpr84) |\n| **PBI-4547** | Antagonist; not selective for GPR84 | Developed for metabolic disease, particularly MASH/NASH-associated fibrosis. The only verified clinical trial was a safety and pharmacokinetic study in **healthy volunteers**. [1](https://doi.org/10.1016/j.ejmech.2026.118561) [15](https://www.sec.gov/Archives/edgar/data/1351172/000156459020012057/lmnl-20f_20191231.htm) | **Phase 1** — terminated after 24 participants; no patient efficacy trial identified. [16](https://clinicaltrials.gov/study/NCT04068259) |\n\n## References\n1. Xue et al. Small-molecule drug discovery targeting the orphan G protein-coupled receptor GPR84 as potential therapeutics — https://doi.org/10.1016/j.ejmech.2026.118561\n2. ISRCTN96603462: Liminal BioSciences protocol LMNL6511C1002 — https://www.isrctn.com/ISRCTN96603462\n3. AdisInsight: CBI 6511 / LMNL 6511 development history — https://adisinsight.springer.com/drugs/800071984\n4. ClinicalTrials.gov: Colonic nutrient supplementation, food intake, and gut hormones — https://clinicaltrials.gov/study/NCT04292236\n5. ClinicalTrials.gov: Diindolylmethane intervention records — https://clinicaltrials.gov/search?intr=diindolylmethane\n6. ClinicalTrials.gov: Oral DIM for cervical dysplasia — https://clinicaltrials.gov/study/NCT00212381\n7. ClinicalTrials.gov: DIM supplementation and the estrogen-metabolite ratio — https://clinicaltrials.gov/study/NCT02525159\n8. ClinicalTrials.gov: PBI-4050 intervention records — https://clinicaltrials.gov/search?intr=PBI-4050\n9. Synapse: Fezagepras development record and chronic kidney disease study citation — https://synapse.patsnap.com/drug/a604686d3cca457fbf415bb135cc7400\n10. ClinicalTrials.gov: PBI-4050 Alström syndrome rollover study — https://clinicaltrials.gov/study/NCT03184584\n11. ClinicalTrials.gov: GLPG1205 in active ulcerative colitis — https://clinicaltrials.gov/study/NCT02337608\n12. ClinicalTrials.gov: GLPG1205 in idiopathic pulmonary fibrosis — https://clinicaltrials.gov/study/NCT03725852\n13. Aktar et al. GPR84 in physiology—Many functions in many tissues — https://doi.org/10.1111/bph.16206\n14. Liminal BioSciences: Selective GPR84 antagonist program — https://liminalbiosciences.com/pipeline/gpr84\n15. Liminal BioSciences annual report: PBI-4547 metabolic-disease program — https://www.sec.gov/Archives/edgar/data/1351172/000156459020012057/lmnl-20f_20191231.htm\n16. ClinicalTrials.gov: Single ascending doses of PBI-4547 in healthy subjects — https://clinicaltrials.gov/study/NCT04068259",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 61.3,
+  "solved": false
+ }
+}

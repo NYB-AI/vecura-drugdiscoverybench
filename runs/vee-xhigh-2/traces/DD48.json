@@ -1,0 +1,124 @@
+{
+ "task": "DD48",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c642",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how PubChem links papers to compounds and look for first-half 2025 papers that report A549 activity.",
+   "command": "ls /vecura/docs/apis | grep -E 'pubchem|lit|fulltext|batch'; cat /vecura/docs/apis/kb-fulltext.md | head -110; vecura help lit; vecura help pubchem; ls -la",
+   "returncode": 0,
+   "output_chars": 3703,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 4.7,
+   "tool": "bash",
+   "intent": "I’ll check the exact PubChem filters for open access, record links, and publication date before ranking any compounds.",
+   "command": "cat /vecura/docs/apis/kb-pubchem-literature.md; cat /vecura/docs/apis/kb-pubchem.md | head -100",
+   "returncode": 0,
+   "output_chars": 4289,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 10.9,
+   "tool": "bash",
+   "intent": "I’ll run the search for “KRAS G12D inhibitors” in PubChem’s own literature collection and inspect the records it returns.",
+   "command": "cat > search.py <<'PY'\nimport requests,json\nfrom urllib.parse import urlencode\nbase='https://pubchem.ncbi.nlm.nih.gov/sdq/sphinxql.cgi'\nwhere={'ands':[{'*':t} for t in ['KRAS','G12D','inhibitors']]}\ndef run(where,select=['*'],limit=5,sort='relevancescore,desc'):\n q=dict(select=select,collection='literature',where=where,order=[sort],start=1,limit=limit)\n r=requests.get(base,params={'infmt':'json','outfmt':'json','query':json.dumps(q,separators=(',',':'))},timeout=80);print(r.status_code,r.text[:500]); return r.json()['SDQOutputSet'][0]\nif __name__=='__main__':\n s=run(where); print('count',s.get('totalCount')); print(json.dumps(s.get('rows',[{}])[0],indent=1)[:8000]);json.dump(s,open('sample.json','w'))\nPY\npython search.py",
+   "returncode": 0,
+   "output_chars": 2377,
+   "output_preview": "200 {\n  \"SDQOutputSet\": [\n    {\n      \"status\": {\n        \"code\": 0\n      },\n      \"inputCount\": 0,\n      \"totalCount\": 653,\n      \"collection\": \"literature\",\n      \"type\": \"flattable\",\n      \"rows\": [\n        {\n          \"pclid\": \"38872970\",\n          \"pmcid\": \"PMC12114952\",\n          \"prefdoi\": \"10.3390/ph18050696\",\n          \"pmids\": \"40430514\",\n          \"dois\": \"10.3390/ph18050696\",\n          \"articletype\": \"Journal Article\",\n          \"articletitle\": \"Design, Synthesis, Anticancer Evaluation a\ncount 653\n{\n \"pclid\": \"38872970\",\n \"pmcid\": \"PMC12114952\",\n \"prefdoi\": \"10.3390/ph18050696\",\n \""
+  },
+  {
+   "step": 4,
+   "t_s": 21.2,
+   "tool": "bash",
+   "intent": "I’ll isolate the January–June 2025 hits and check the Yang, Gan, and Zhang paper’s compound-level A549 data.",
+   "command": "cat > find.py <<'PY'\nfrom search import *\ns=run(where,select=['pclid','articletitle','pmcid','prefpmid','prefdoi','articlepubdate'],limit=1000);print(s['totalCount'],len(s['rows'])); rows=[x for x in s['rows'] if '2025-01-01'<=x.get('articlepubdate','')<='2025-06-30'];json.dump(rows,open('dated.json','w'));print('dated',len(rows));print('\\n'.join(str((x.get('pclid'),x.get('pmcid'),x.get('articletitle'))) for x in rows));\nPY\npython find.py; curl -Ls --max-time 60 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=12114952&retmode=xml' -o yang.xml; ls -l yang.xml; head -c 600 yang.xml",
+   "returncode": 0,
+   "output_chars": 8242,
+   "output_preview": "200 {\n  \"SDQOutputSet\": [\n    {\n      \"status\": {\n        \"code\": 0\n      },\n      \"inputCount\": 0,\n      \"totalCount\": 653,\n      \"collection\": \"literature\",\n      \"type\": \"flattable\",\n      \"rows\": [\n        {\n          \"pclid\": \"38872970\",\n          \"articletitle\": \"Design, Synthesis, Anticancer Evaluation and Molecular Docking of Pyrimidine, Pyrido[4,3-d]pyrimidine and 5,6,7,8-Tetrahydropyrido[3,4-d]pyrimidine Derivatives as Novel KRAS-G12D Inhibitors and PROTACs\",\n          \"pmcid\": \"PMC1211495\n653 653\ndated 49\n('38872970', 'PMC12114952', 'Design, Synthesis, Anticancer Evaluation and Mole"
+  },
+  {
+   "step": 5,
+   "t_s": 28.7,
+   "tool": "bash",
+   "intent": "I’ll read the A549 tables alongside the synthesis section so the potency value is matched to the right chemical structure.",
+   "command": "python - <<'PY'\nfrom lxml import etree as ET\nd=ET.parse('yang.xml');txt=lambda e:''.join(e.itertext());\nfor t in d.xpath('//table-wrap'):\n print('\\n',txt(t.find('label')),txt(t.find('caption')));print('\\n'.join('|'.join(txt(td) for td in row) for row in t.xpath('.//tr'))[:5500]);\nfor p in d.xpath('//p[not(ancestor::table-wrap)]'):\n if 'A549' in txt(p): print(txt(p)[:3500]);\nPY",
+   "returncode": 0,
+   "output_chars": 3989,
+   "output_preview": "\n Table 1 Cell proliferation experimental results of the inhibitors 10a–10k.\nStructure|ID|IC50 (μM)\nAGS (G12D)|Panc1 (G12D)|HCT116 (G13D)|A549 (WT)\n\n\n|\n10a\n|ND a|6.17 ± 0.20 **|12.60 ± 1.01 ns|>20\n\n\n|\n10b\n|ND|5.87 ± 0.37 ***|11.24 ± 0.94 ns|7.89 ± 0.17 **\n\n\n|\n10c\n|3.40 ± 0.25 ***|1.40 ± 0.19 *|5.13 ± 0.40 ***|6.88 ± 0.19 ***\n\n\n|\n10d\n|ND|>20|>20|7.48 ± 0.19 **\n\n\n|\n10f\n|ND|3.48 ± 0.22 **|10.12 ± 0.31 **|>20\n\n\n|\n10g\n|ND|5.10 ± 0.32 **|7.12 ± 0.45 **|12.86 ± 0.38 ns\n\n\n|\n10h\n|ND|>20|>20|>20\n\n\n|\n10e\n|ND|>20|11.88 ± 1.59 ns|12.79 ± 1.84 ns\n\n\n|\n10i\n|ND|3.92 ± 0.58 **|4.51 ± 0.21 ***|5.50 ± 1.35 ***\n\n\n"
+  },
+  {
+   "step": 6,
+   "t_s": 40.4,
+   "tool": "bash",
+   "intent": "I’ll check the other date-matched papers for A549 measurements and verify the chemical name reported for compound 10i.",
+   "command": "cat > screen.py <<'PY'\nimport json,requests,re,pathlib\nfrom concurrent.futures import ThreadPoolExecutor\nfrom lxml import etree as ET\nrows=json.load(open('dated.json'));ids=[r['pmcid'][3:] for r in rows if r.get('pmcid')]; url='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi'\ndef get(ids):\n r=requests.get(url,params={'db':'pmc','id':','.join(ids),'retmode':'xml'},timeout=100);print(r.status_code,len(r.content)); return r.content\npathlib.Path('papers').mkdir(exist_ok=True)\nfor resp in ThreadPoolExecutor(3).map(get,[ids[i:i+10] for i in range(0,len(ids),10)]):\n try: tree=ET.fromstring(resp)\n except: print(resp[:300]); continue\n for a in tree.xpath('article'):\n  id=a.xpath('string(front/article-meta/article-id[@pub-id-type=\"pmcid\"])') or a.xpath('string(front/article-meta/article-id[@pub-id-type=\"pmc\"])'); id=id if id.startswith('PMC') else 'PMC'+id\n  open('papers/'+id+'.xml','wb').write(ET.tostring(a));\nfor r in rows:\n id=r.get('pmcid');\n if not id: continue\n p=pathlib.Path('papers/'+id+'.xml');\n if not p.exists(): print('missing',id);continue\n a=ET.parse(str(p));body=a.xpath('//body'); txt=' '.join(''.join(b.itertext()) for b in body); hits=list(re.finditer(r'\\bA[ -]?549\\b',txt,re.I));\n if body and not hits:continue\n print(id,'A549 matches:',len(hits),r['articletitle']);print(*[' '.join(txt[max(0,m.start()-80):m.end()+90].split()) for m in hits[:9]],sep='\\n');\nPY\npython screen.py; python - <<'PY'\nfrom lxml import etree as E\nd=E.parse('yang.xml');\nfor e in d.xpath('//title|//p[not(ancestor::table-wrap)]'):\n t=''.join(e.itertext());\n if '10i' in t: print(t[:4000]);\nPY",
+   "returncode": 0,
+   "output_chars": 7578,
+   "output_preview": "200 778894\n200 1029129\n200 1892680\n429 86\nb'{\"error\":\"API rate limit exceeded\",\"api-key\":\"45.250.254.87\",\"count\":\"4\",\"limit\":\"3\"}\\n'\nPMC12114952 A549 matches: 2 Design, Synthesis, Anticancer Evaluation and Molecular Docking of Pyrimidine, Pyrido[4,3-d]pyrimidine and 5,6,7,8-Tetrahydropyrido[3,4-d]pyrimidine Derivatives as Novel KRAS-G12D Inhibitors and PROTACs\nbeen reported that Panc1 is a KRAS-G12D-mutated human pancreatic cell and that A549 is a KRAS WT cell; meanwhile, HCT116 cells carry the KRAS-G13D mutation [10,18,19,20]. Th\n1.40 μM) over KRAS-G13D-mutated HCT116 cells (IC50 = 5.13 μM) a"
+  },
+  {
+   "step": 7,
+   "t_s": 57.1,
+   "tool": "bash",
+   "intent": "I’ll verify 10i’s ring connectivity and stereochemistry against its published name and check the remaining papers for competing A549 values.",
+   "command": "cat > record.py <<'PY'\nfrom lxml import etree as ET\nfrom urllib.parse import quote\nimport requests,json,pathlib,concurrent.futures\nname='4-((1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl)-2-(4-methyl-1,4-diazepan-1-yl)-7-(8-methylnaphthalen-1-yl)-5,6,7,8-tetrahydropyrido[3,4-d]pyrimidine'\nlinks={'opsin':'https://www.ebi.ac.uk/chembl/opsin/'+quote(name,safe='')+'.json','pc_name':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+quote(name,safe='')+'/property/SMILES,MolecularFormula,InChIKey/JSON','pc_link':'https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/literature/38872970/JSON','pc_cids':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink.fcgi?dbfrom=pubmed&db=pccompound&id=40430514','paper2':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC12169445/unicode'}\ndef grab(item):\n k,u=item\n try:\n  r=requests.get(u,timeout=45);print(k,r.status_code,len(r.content),r.text[:450]);pathlib.Path(k+'.dat').write_bytes(r.content)\n except Exception as e: print(k,str(e)[:200])\nwith concurrent.futures.ThreadPoolExecutor(5) as ex:list(ex.map(grab,links.items()))\nPY\npython record.py; python - <<'PY'\nimport json,pathlib,requests\nfrom lxml import etree as E\nrows=json.load(open('dated.json'));mode=[]\nfor r in rows:\n id=r['pmcid'];\n if not id:continue\n p=pathlib.Path('papers/'+id+'.xml')\n if p.exists():\n  x=E.parse(str(p));print(id,len(x.xpath('//body')),len(''.join(x.getroot().itertext())),x.xpath('string(//license/@license-type)'))\n else: mode.append(id[3:])\nif mode:\n resp=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pmc','id':','.join(mode),'retmode':'xml'},timeout=70);print('missing batch',resp.status_code,len(resp.content));\n if resp.ok:\n  for a in E.fromstring(resp.content).xpath('article'):\n   id=a.xpath('string(front/article-meta/article-id[@pub-id-type=\"pmcid\"])') or a.xpath('string(front/article-meta/article-id[@pub-id-type=\"pmc\"])'); id=id if id.startswith('PMC') else 'PMC'+id;open('papers/'+id+'.xml','wb').write(E.tostring(a));\nPY",
+   "returncode": 1,
+   "output_chars": 1215,
+   "output_preview": "pc_link 500 99 {\n  \"Fault\": {\n    \"Code\": \"PUGVIEW.ServerError\",\n    \"Message\": \"Unimplemented record type\"\n  }\n}\n\npaper2 200 6140 [Error] : No result can be found. <BR><HR><B> - https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/[pmcoa|pubmed].cgi/[BioC_JSON|BioC_XML]/[PMIDs|PMCIDs]/[UNICODE|ASCII] </B><BR>&nbsp;&nbsp;&nbsp;&nbsp;Functions: Extracting pubmed abstracts or PMC full texts in BioC format.<BR>&nbsp;&nbsp;&nbsp;&nbsp; - [pmcoa]: PMC full texts (open access subset)<BR>&nbsp;&nbsp;&nbsp;&nbsp; - [pubmed]: PubMed abstracts<BR>&nbsp;&nbsp;&nbsp;&nbsp; - [UNICODE]: \nopsin 404 2 {}\npc_"
+  },
+  {
+   "step": 8,
+   "t_s": 73.8,
+   "tool": "bash",
+   "intent": "I’ll cross-check the structure with a chemical-name parser and confirm which PubChem hits have full text available for comparison.",
+   "command": "ls /usr/share/java | grep -i opsin; ls /usr/share | grep -i opsin; which java; python - <<'PY'\nimport json,pathlib,requests,re\nfrom lxml import etree as E\nrows=json.load(open('dated.json'));missing=[]\nfor r in rows:\n id=r.get('pmcid');\n if not id:continue\n p=pathlib.Path('papers/'+id+'.xml')\n if not p.exists():missing.append(id[3:])\nif missing:\n resp=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params={'db':'pmc','id':','.join(missing),'retmode':'xml'},timeout=70);print('missing batch',resp.status_code,len(resp.content));\n if resp.ok:\n  for a in E.fromstring(resp.content).xpath('article'):\n   id=a.xpath('string(front/article-meta/article-id[@pub-id-type=\"pmcid\"])') or a.xpath('string(front/article-meta/article-id[@pub-id-type=\"pmc\"])'); id=id if id.startswith('PMC') else 'PMC'+id;open('papers/'+id+'.xml','wb').write(E.tostring(a));\nfor p in sorted(pathlib.Path('papers').glob('*.xml')):\n x=E.parse(str(p)); body=x.xpath('//body');raw=' '.join(' '.join(el.itertext()) for el in body);print(p.stem,'body',len(raw),'A549 mentions',len(re.findall('A[ −-]?549',raw,flags=re.I)))\nPY\npython - <<'PY'\nimport requests,concurrent.futures\nfrom urllib.parse import quote\nname=open('record.py').read().split(\"name='\")[1].split(\"'\\n\")[0]\nurls={'camb':'https://opsin.ch.cam.ac.uk/opsin/'+quote(name,safe='')+'.json','github':'https://api.github.com/repos/dan2097/opsin/releases/latest','source':'https://pubchem.ncbi.nlm.nih.gov/pcfe/','litpage':'https://pubchem.ncbi.nlm.nih.gov/literature/38872970'}\ndef f(z):\n k,u=z; \n try:r=requests.get(u,timeout=25);print(k,r.status_code,len(r.content),r.text[:250]);open(k+'.dat','wb').write(r.content)\n except Exception as e:print(k,e)\nwith concurrent.futures.ThreadPoolExecutor(4) as ex:list(ex.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 2641,
+   "output_preview": "ls: cannot access '/usr/share/java': No such file or directory\nmissing batch 200 923270\nPMC11623539 body 0 A549 mentions 0\nPMC11629925 body 45761 A549 mentions 0\nPMC11683245 body 38160 A549 mentions 0\nPMC11721295 body 58150 A549 mentions 3\nPMC11816235 body 48880 A549 mentions 0\nPMC11831559 body 0 A549 mentions 0\nPMC11838535 body 0 A549 mentions 0\nPMC11838675 body 0 A549 mentions 0\nPMC11866490 body 86891 A549 mentions 0\nPMC11897769 body 64643 A549 mentions 0\nPMC11908283 body 0 A549 mentions 0\nPMC11912584 body 12542 A549 mentions 0\nPMC11929440 body 60454 A549 mentions 0\nPMC11942390 body 34932 A5"
+  },
+  {
+   "step": 9,
+   "t_s": 93.8,
+   "tool": "bash",
+   "intent": "I’ll calculate the five requested values from the neutral 10i structure and check its molecular formula against the authors’ mass measurement.",
+   "command": "cat > calc.py <<'PY'\nimport json\nfrom rdkit import Chem,rdBase\nfrom rdkit.Chem import Crippen,Lipinski,rdMolDescriptors as D, Descriptors\nj=json.load(open('camb.dat'));print([(k,v) for k,v in j.items() if k not in ('cml','inchi')]);m=Chem.MolFromSmiles(j['smiles']);print('version',rdBase.rdkitVersion,'canonical',Chem.MolToSmiles(m));print(Crippen.MolLogP(m),Lipinski.NumHDonors(m),Lipinski.NumHAcceptors(m),D.CalcTPSA(m),D.CalcMolFormula(m),Descriptors.ExactMolWt(m),Chem.FindMolChiralCenters(m));\nPY\npython calc.py; python - <<'PY'\nimport requests,pathlib,re,json,concurrent.futures\nfrom bs4 import BeautifulSoup as BS\nfrom lxml import etree as E\ndef f(p):\n u='https://pmc.ncbi.nlm.nih.gov/articles/'+p.stem+'/';r=requests.get(u,timeout=55); t=BS(r.content,'lxml'); article=t.select_one('article') or t;txt=article.get_text(' ',strip=True);pathlib.Path('papers/'+p.stem+'.txt').write_text(txt);hits=list(re.finditer(r'(?<![\\w])A[ -]?549\\b',txt,re.I));print(p.stem,r.status_code,len(txt),t.title.get_text(strip=True)[:120] if t.title else '', 'A549',len(hits),[txt[max(0,m.start()-95):m.end()+130] for m in hits[:3]]);\nfiles=[p for p in sorted(pathlib.Path('papers').glob('*.xml')) if not E.parse(str(p)).xpath('//body')];\nwith concurrent.futures.ThreadPoolExecutor(4) as ex:list(ex.map(f,files))\nfor p in sorted(pathlib.Path('papers').glob('*.xml')):\n if p.stem not in ('PMC12013568','PMC11721295'):continue\n txt=' '.join(E.parse(str(p)).xpath('//body//text()'));\n for m in re.finditer(r'(?<![\\w])A[ -]?549\\b',txt,re.I):print(p.stem,txt[m.start()-160:m.end()+190]);\nPY",
+   "returncode": 0,
+   "output_chars": 2669,
+   "output_preview": "[('status', 'SUCCESS'), ('message', ''), ('stdinchi', 'InChI=1S/C30H39N7/c1-21-6-3-7-22-8-4-9-27(28(21)22)36-15-12-25-26(20-36)32-30(35-14-5-13-34(2)16-17-35)33-29(25)37-18-23-10-11-24(19-37)31-23/h3-4,6-9,23-24,31H,5,10-20H2,1-2H3/t23-,24+'), ('stdinchikey', 'YIJDWYHJFFAVMS-PSWAGMNNSA-N'), ('smiles', '[C@H]12CN(C[C@H](CC1)N2)C=2C1=C(N=C(N2)N2CCN(CCC2)C)CN(CC1)C1=CC=CC2=CC=CC(=C12)C')]\nversion 2026.09.1 canonical Cc1cccc2cccc(N3CCc4c(nc(N5CCCN(C)CC5)nc4N4C[C@H]5CC[C@@H](C4)N5)C3)c12\n3.583420000000003 1 7 50.77 C30H39N7 497.326694248 [(0, 'R'), (4, 'S')]\nPMC11831559 200 165 Checking your browse"
+  },
+  {
+   "step": 10,
+   "t_s": 112.2,
+   "tool": "bash",
+   "intent": "I’ll make one last check of the A549 ranking and confirm that the result comes from a cell-proliferation assay, not the KRAS enzyme assay.",
+   "command": "python - <<'PY'\nfrom lxml import etree as E\nfrom operator import itemgetter\nimport json\nx=E.parse('yang.xml');t=x.xpath('//table-wrap')[0];rank=[]\nfor row in t.xpath('.//tbody/tr'):\n cells=[''.join(td.itertext()).strip() for td in row.xpath('td')];\n if len(cells)<3:continue\n last=cells[-1]\n if last.startswith('>'):continue\n rank.append((float(last.split()[0]),cells[1],last));\nprint('ranked, measured A549:',sorted(rank)); print('publication license',x.xpath('//license/@*'));\nrec=json.load(open('dated.json'));ids=['PMC12169445','PMC11956912','PMC12067124','PMC11831559'];\nfor r in rec:\n if r.get('pmcid') in ids: print(r)\nfor id in ids:\n t=E.parse('papers/'+id+'.xml'); print(id,' '.join(t.xpath('//abstract//text()'))[:2300])\nPY",
+   "returncode": 0,
+   "output_chars": 5437,
+   "output_preview": "ranked, measured A549: [(5.5, '10i', '5.50 ± 1.35 ***'), (6.88, '10c', '6.88 ± 0.19 ***'), (7.48, '10d', '7.48 ± 0.19 **'), (7.89, '10b', '7.89 ± 0.17 **'), (12.74, 'MRTX1133', '12.74 ± 0.98'), (12.79, '10e', '12.79 ± 1.84 ns'), (12.86, '10g', '12.86 ± 0.38 ns'), (14.2, '10k', '14.20 ± 2.15 ***')]\npublication license []\n{'pclid': '38809033', 'articletitle': 'Targeting KRAS G12D Mutations: Advances in Small Molecule Inhibitors and PROTAC Technology', 'pmcid': 'PMC12067124', 'prefpmid': '40365413', 'prefdoi': '10.1021/acsmedchemlett.5c00179', 'articlepubdate': '2025-04-10', 'matches': 'KRAS G12D"
+  },
+  {
+   "step": 11,
+   "t_s": 129.4,
+   "tool": "bash",
+   "intent": "I’ll verify the paper’s links in PubChem and check whether PubChem has a compound record matching 10i’s exact structure.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures,json\nfrom urllib.parse import urlencode\nu='https://pubchem.ncbi.nlm.nih.gov/sdq/sphinxql.cgi';k=json.load(open('camb.dat'))['stdinchikey']\nqs={'sdq_cid':{'select':['cid'],'collection':'compound','where':{'ands':[{'pclids':'38872970'}]},'start':1,'limit':5},'sdq_cols':{'select':['*'],'collection':'literature','where':{'ands':[{'pclid':'38872970'}]},'start':1,'limit':2}};\nurls={key:u+'?'+urlencode({'infmt':'json','outfmt':'json','query':json.dumps(value)}) for key,value in qs.items()};urls.update({'inchikey':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/'+k+'/cids/JSON','config':'https://pubchem.ncbi.nlm.nih.gov/sdq/sphinxql.cgi?infmt=json&outfmt=json&query=%7B%22describe%22%3A%22literature%22%7D','pubchem_lit':'https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/reference/38872970/JSON'})\ndef f(t):\n k,u=t\n try:\n  r=requests.get(u,timeout=30);print(k,r.status_code,len(r.content),r.text[:1500]);open('v_'+k,'wb').write(r.content)\n except Exception as e:print(str(e)[:200])\nwith concurrent.futures.ThreadPoolExecutor(4) as ex:list(ex.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 2411,
+   "output_preview": "inchikey 404 161 {\n  \"Fault\": {\n    \"Code\": \"PUGREST.NotFound\",\n    \"Message\": \"No CID found\",\n    \"Details\": [\n      \"No CID found that matches the given InChI key\"\n    ]\n  }\n}\n\nsdq_cols 200 2172 {\n  \"SDQOutputSet\": [\n    {\n      \"status\": {\n        \"code\": 0\n      },\n      \"inputCount\": 0,\n      \"totalCount\": 1,\n      \"collection\": \"literature\",\n      \"type\": \"flattable\",\n      \"rows\": [\n        {\n          \"pclid\": \"38872970\",\n          \"pmcid\": \"PMC12114952\",\n          \"prefdoi\": \"10.3390/ph18050696\",\n          \"pmids\": \"40430514\",\n          \"dois\": \"10.3390/ph18050696\",\n          \"article"
+  }
+ ],
+ "n_steps": 11,
+ "final_answer": "`Cc1cccc2cccc(N3CCc4c(nc(N5CCCN(C)CC5)nc4N4C[C@H]5CC[C@@H](C4)N5)C3)c12`, `3.58342`, `1`, `7`, $50.77\\ \\text{Å}^2$",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

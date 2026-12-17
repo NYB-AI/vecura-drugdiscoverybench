@@ -1,0 +1,54 @@
+{
+ "task": "DD60",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa936a",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor 9D2K identifies and whether the deposited ligand is the intact compound.",
+   "command": "curl -sL https://files.rcsb.org/download/9D2K.cif -o 9d.cif; grep -inE 'covale|inhibitor|protease|SMILES|10\\.[0-9]{4}' 9d.cif | head -60; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('9d.cif').sole_block()\nfor cat in ['_chem_comp.','_pdbx_entity_nonpoly.','_citation.']:\n print(b.get_mmcif_category(cat))\nPY\npython - <<'PY'\nfrom rdkit.Chem import FilterCatalog as f\nprint(f.FilterCatalogParams.FilterCatalogs.names)\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "14:PDB   9D2K         pdb_00009d2k 10.2210/pdb9d2k/pdb \n84:_citation.title                     'Structure-Based Design of Covalent SARS-CoV-2 Papain-like Protease Inhibitors.' \n87:_citation.pdbx_database_id_DOI      10.1021/acs.jmedchem.4c01872 \n119:1 polymer     man 'Papain-like protease nsp3' 35943.762 2  3.4.19.12,3.4.22.- ? ? ? \n2051:_struct.title                        'SARS-CoV-2 Papain-like Protease (PLpro) complex with covalent inhibitor Jun13567' \n2060:'SARS CoV-2, Papain-like Protease (PLpro), Covalent inhibitor, Jun13567, VIRAL PROTEIN, HYDROLASE-INHIBITOR complex' \n2061:_struct_key"
+  },
+  {
+   "step": 2,
+   "t_s": 7.7,
+   "tool": "bash",
+   "intent": "I’ll look up Jun13567 in the primary study and check the published chemistry of its reactive group.",
+   "command": "curl -sL https://files.rcsb.org/ligands/download/A1A6J.cif -o lig.cif; grep -A18 _pdbx_chem_comp_descriptor.type lig.cif |head -20; curl -sL 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_json/39499574/unicode' -o abstract; head -c 3800 abstract; curl -sL 'https://www.ebi.ac.uk/chembl/api/data/document.json?doi=10.1021%2Facs.jmedchem.4c01872' -o doc; head -c 1200 doc; curl -sL 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/39499574/unicode' -o article; wc -c article; head -c 200 article",
+   "returncode": 0,
+   "output_chars": 5858,
+   "output_preview": "_pdbx_chem_comp_descriptor.type \n_pdbx_chem_comp_descriptor.program \n_pdbx_chem_comp_descriptor.program_version \n_pdbx_chem_comp_descriptor.descriptor \nA1A6J SMILES           ACDLabs              14.52 \"CCn1ccc(n1)c1cc(cc(c1)c1cn(C)nc1)C(C)NC(=O)c1ccccc1CCC(=O)NNC(=O)CCC(=O)N1CC(C)(C)C1\"                                                                                                                                                                    \nA1A6J InChI            InChI                1.06  \"InChI=1S/C36H44N8O4/c1-6-44-16-15-31(41-44)28-18-26(17-27(19-28)29-20-37-42(5)21-29)24(2)38-35(4"
+  },
+  {
+   "step": 3,
+   "t_s": 18.8,
+   "tool": "bash",
+   "intent": "I’ll screen both the free inhibitor and the bound ligand against LINT, then verify the free inhibitor’s ChEMBL record.",
+   "command": "cat > check.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem.FilterCatalog import FilterCatalog,FilterCatalogParams\nimport requests as r\np=FilterCatalogParams();p.AddCatalog(p.FilterCatalogs.CHEMBL_LINT);cat=FilterCatalog(p)\ns='CCn1ccc(n1)c2cc(cc(c2)c3cnn(C)c3)[C@@H](C)NC(=O)c4ccccc4CCC(=O)NNC(=O)CCC(=O)N5CC(C)(C)C5';\nfor sm in [s,s.replace('NNC(=O)CCC','NNC(=O)/C=C/C')]:\n m=Chem.MolFromSmiles(sm);print(Chem.MolToSmiles(m),[(a.GetDescription(),a.GetPropList()) for a in cat.GetMatches(m)],flush=True)\nkey=Chem.MolToInchiKey(m);d=r.get('https://www.ebi.ac.uk/chembl/api/data/molecule.json',params={'molecule_structures__standard_inchi_key':key}).json();print(key,[(a['molecule_chembl_id'],a['molecule_structures']['canonical_smiles']) for a in d['molecules']]);\nif d['molecules']:\n id=d['molecules'][0]['molecule_chembl_id'];data=r.get('https://www.ebi.ac.uk/chembl/api/data/compound_structural_alert.json',params={'molecule_chembl_id':id,'limit':100}).json();print(data)\nPY\npython check.py",
+   "returncode": 0,
+   "output_chars": 2437,
+   "output_preview": "CCn1ccc(-c2cc(-c3cnn(C)c3)cc([C@@H](C)NC(=O)c3ccccc3CCC(=O)NNC(=O)CCC(=O)N3CC(C)(C)C3)c2)n1 []\nCCn1ccc(-c2cc(-c3cnn(C)c3)cc([C@@H](C)NC(=O)c3ccccc3CCC(=O)NNC(=O)/C=C/C(=O)N3CC(C)(C)C3)c2)n1 [('alpha beta-unsaturated ketones; center of Michael reactivity', <rdkit.rdBase._vectNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE object at 0x7a913675fec0>)]\nDATPZNRLYZQUIH-XIQMRYHBSA-N [('CHEMBL6161804', 'CCn1ccc(-c2cc(-c3cnn(C)c3)cc([C@@H](C)NC(=O)c3ccccc3CCC(=O)NNC(=O)/C=C/C(=O)N3CC(C)(C)C3)c2)n1')]\n{'compound_structural_alerts': [{'alert': {'alert_id': 17, 'alert_name': 'R17 acylhydrazide', 'ale"
+  },
+  {
+   "step": 4,
+   "t_s": 24.7,
+   "tool": "bash",
+   "intent": "I’ll check the exact LINT rule name and identifier, since a rule match and a stored compound alert are not the same thing.",
+   "command": "curl -sLG 'https://www.ebi.ac.uk/chembl/api/data/structural_alert.json' --data-urlencode 'alert_name__icontains=center of Michael reactivity' | head -c 4500; curl -sL 'https://raw.githubusercontent.com/rdkit/rdkit/master/Code/GraphMol/FilterCatalog/chembl_lint.in' |grep -i 'center of Michael'",
+   "returncode": 0,
+   "output_chars": 4646,
+   "output_preview": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">\n  <title>Page not found at /chembl/api/data/structural_alert.json</title>\n  <meta name=\"robots\" content=\"NONE,NOARCHIVE\">\n  <style type=\"text/css\">\n    html * { padding:0; margin:0; }\n    body * { padding:10px 20px; }\n    body * * { padding:0; }\n    body { font:small sans-serif; background:#eee; color:#000; }\n    body>div { border-bottom:1px solid #ddd; }\n    h1 { font-weight:normal; margin-bottom:.4em; }\n    h1 span { font-size:60%; color:#666; font-weight:normal; }\n    table { border"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "The free inhibitor **Jun13567** (compound **15**, **CHEMBL6161804**) matches **one ChEMBL LINT rule** in RDKit: **“alpha beta-unsaturated ketones; center of Michael reactivity.”** Despite the rule’s name, the matching group in Jun13567 is a **fumaramide**, not a ketone. [1](https://github.com/rdkit/rdkit/blob/master/Code/GraphMol/FilterCatalog/chembl_lint.in) [2](https://pubmed.ncbi.nlm.nih.gov/39499574/)\n\nTwo distinctions matter here. **ChEMBL’s stored alert record** for CHEMBL6161804 lists **no LINT alert**; the result above is a direct rule match, not a stored annotation. And **PDB 9D2K** contains the *reacted* ligand, **A1A6J**: its fumaramide double bond has reacted with Cys111, so that form no longer matches the rule. [3](https://www.ebi.ac.uk/chembl/api/data/compound_structural_alert.json?molecule_chembl_id=CHEMBL6161804) [4](https://www.rcsb.org/structure/9D2K)\n\n## References\n1. RDKit — ChEMBL LINT rule definitions — https://github.com/rdkit/rdkit/blob/master/Code/GraphMol/FilterCatalog/chembl_lint.in\n2. Structure-Based Design of Covalent SARS-CoV-2 Papain-like Protease Inhibitors — https://pubmed.ncbi.nlm.nih.gov/39499574/\n3. ChEMBL — Stored structural alerts for CHEMBL6161804 — https://www.ebi.ac.uk/chembl/api/data/compound_structural_alert.json?molecule_chembl_id=CHEMBL6161804\n4. RCSB PDB 9D2K — SARS-CoV-2 PLpro complex with covalent inhibitor Jun13567 — https://www.rcsb.org/structure/9D2K",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

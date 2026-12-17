@@ -1,0 +1,44 @@
+{
+ "task": "DD59",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9368",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the crystal entry and its primary citation to identify the inhibitor as dosed.",
+   "command": "curl -fsSL https://files.rcsb.org/download/7RT3.cif -o x.cif; grep -inE 'covale|title|inhibitor|solid tumor|_citation.pdbx_database_id_PubMed' x.cif | head -60; grep -A20 '^_chem_comp.id' x.cif | head -25",
+   "returncode": 0,
+   "output_chars": 1527,
+   "output_preview": "103:_citation.book_title                ? \n119:_citation.title                     'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.' \n123:_citation.pdbx_database_id_PubMed   34889605 \n1488:_struct.title                        \n1498:_struct_keywords.text            'Oncoprotein, G12D, GTPase, KRAS, Oncology, KRAS4B, MRTX-1133, HYDROLASE-INHIBITOR complex' \n1499:_struct_keywords.pdbx_keywords   HYDROLASE/INHIBITOR \n_chem_comp.id \n_chem_comp.type \n_chem_comp.mon_nstd_flag \n_chem_comp.name \n_chem_comp.pdbx_synonyms \n_chem_comp.formula \n_chem_comp.formula_weigh"
+  },
+  {
+   "step": 2,
+   "t_s": 6.2,
+   "tool": "bash",
+   "intent": "I’ll verify which compound in the paper corresponds to 7RT3 and check its deposited stereochemistry.",
+   "command": "sed -n '1488,1494p' x.cif; curl -Ls https://files.rcsb.org/ligands/download/7NZ.cif >lig; grep -A22 '^_pdbx_chem_comp_descriptor.type' lig | head -24; curl -Ls https://pubmed.ncbi.nlm.nih.gov/34889605/ | grep 'name=\"description\"' | head -c 1300; grep -A10 '^_struct_ref_seq_dif' x.cif | head",
+   "returncode": 0,
+   "output_chars": 2690,
+   "output_preview": "_struct.title                        \n;Crystal Structure of KRAS G12D with compound 24 (4-(4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-8-fluoro-2-{[(2S,4S,7aR)-2-fluorotetrahydro-1H-pyrrolizin-7a(5H)-yl]methoxy}pyrido[4,3-d]pyrimidin-7-yl)naphthalen-2-ol) bound\n;\n_struct.pdbx_model_details           ? \n_struct.pdbx_formula_weight          ? \n_struct.pdbx_formula_weight_method   ? \n_struct.pdbx_model_type_details      ? \n_pdbx_chem_comp_descriptor.type\n_pdbx_chem_comp_descriptor.program\n_pdbx_chem_comp_descriptor.program_version\n_pdbx_chem_comp_descriptor.descriptor\n7NZ  SMILES            ACD"
+  },
+  {
+   "step": 3,
+   "t_s": 13.3,
+   "tool": "bash",
+   "intent": "I’ll enumerate the independent carbon configurations, keeping the short bridged ring in its chemically allowed geometry and excluding rotamers.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem.EnumerateStereoisomers import *\nm=Chem.MolFromSmiles('Oc1cc2ccccc2c(c1)c3ncc4c(nc(OC[C@]56CCCN5C[C@@H](F)C6)nc4c3F)N7C[C@@H]8CC[C@H](C7)N8'); centers=[a for a in m.GetAtoms() if a.GetChiralTag()!=Chem.ChiralType.CHI_UNSPECIFIED];print([(a.GetIdx(),a.GetSymbol()) for a in centers]); import itertools\ns=set()\nfor bits in itertools.product([0,1],repeat=3):\n n=Chem.Mol(m)\n for a,b in zip(centers,[*bits,bits[-1]]):\n  if b:n.GetAtomWithIdx(a.GetIdx()).InvertChirality()\n s.add(Chem.MolToSmiles(n))\nprint(len(s))\nPY",
+   "returncode": 0,
+   "output_chars": 47,
+   "output_preview": "[(20, 'C'), (26, 'C'), (35, 'C'), (38, 'C')]\n4\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "4",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

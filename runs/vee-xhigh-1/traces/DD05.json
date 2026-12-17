@@ -1,0 +1,434 @@
+{
+ "task": "DD05",
+ "dataset_task_id": "69b03699a937c74c3ac4222c",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which structural databases annotate RNA quadruplexes, then cross-check their electron microscopy entries against protein function and release date.",
+   "command": "ls /vecura/docs/apis | grep -Ei 'nakb|quad|pdb|ribo|rna|enzyme|lit|fulltext'; cat /vecura/docs/apis/kb-nakb.md; vecura platform.info routing",
+   "returncode": 0,
+   "output_chars": 3436,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 10.9,
+   "tool": "bash",
+   "intent": "I’ll test both the curated quadruplex label and the ONQUADRO cross-reference so that entries indexed under only one are not missed.",
+   "command": "pwd; date -u; cat > search.py <<'PY'\nimport requests, json, concurrent.futures\nbase='https://www.nakb.org/node/solr/nakb/select'\ndef solr(q,fl='pdbid,method,polyclass,NAKBna,NAKBprot,NAKBprotsum,enzymeclass,onquadro,released',rows=1000,**kw):\n r=requests.get(base,params={'q':q,'fl':fl,'rows':rows,'wt':'json',**kw},timeout=100); r.raise_for_status(); return r.json()['response']\nif __name__=='__main__':\n qs={'onq':'method:EM AND onquadro:[* TO *]','nalab':'method:EM AND NAKBna:*quadruplex*','sample':'pdbid:1EHZ','iso':'method:EM AND enzymeclass:*someras*'}\n def get(kq):\n  k,q=kq\n  try:\n   x=solr(q,'*' if k=='sample' else 'pdbid,method,polyclass,NAKBna,NAKBprotsum,enzymeclass,onquadro,released,title');json.dump(x,open(k+'.json','w')); print(k,x['numFound'],str(x['docs'][:2])[:14000]);\n  except Exception as e: print(k,e)\n with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(get,qs.items()))\nPY\npython search.py",
+   "returncode": 0,
+   "output_chars": 6066,
+   "output_preview": "/work/[id]\nMon Dec  7 06:51:20 UTC 2026\nnalab 5 [{'NAKBna': ['nastructure > quadruplex'], 'method': 'EM', 'onquadro': ['1036'], 'pdbid': '8DUT', 'polyclass': 'DNA', 'released': '2023-02-08', 'title': 'Duplex-G-quadruplex-duplex (DGD) class_1'}, {'NAKBna': ['nastructure > quadruplex'], 'NAKBprotsum': ['helicase'], 'enzymeclass': ['3.6.4.12,3.6.4.13'], 'method': 'EM', 'onquadro': ['1451'], 'pdbid': '8VV2', 'polyclass': 'Protein/RNA', 'released': '2025-07-30', 'title': 'Cryo-EM Structure of DHX36 bound to a RNA G-quadruplex derived from the cMyc G-quadruplex, Class"
+  },
+  {
+   "step": 3,
+   "t_s": 20.6,
+   "tool": "bash",
+   "intent": "I’ll check how the quadruplex hits are classified, including large complexes where only one protein might be an isomerase.",
+   "command": "python - <<'PY'\nimport json, collections\nprint(json.load(open('nalab.json'))['docs']); d=[x for x in json.load(open('onq.json'))['docs'] if x['released']<='2026-02-28']; print('N',len(d),'polyclass',collections.Counter(x['polyclass'] for x in d),'proteins',collections.Counter(y for x in d for y in x.get('NAKBprotsum',[]))); print('ECs',collections.Counter(y for x in d for y in x.get('enzymeclass',[])).most_common());\nfor x in d:\n if any(y.startswith('5.') or ',5.' in y for y in x.get('enzymeclass',[])) or any(w in x['title'].lower() for w in ['isomeras','pseudourid','topoiso','cyclophilin','trigger factor','fkbp','roto','foldase']): print(x)\nPY\ncat /vecura/docs/apis/kb-batch.md | head -90; vecura help lit",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 4,
+   "t_s": 38.3,
+   "tool": "bash",
+   "intent": "I’ll check the actual RNA motifs and protein chains in the candidate structures, rather than relying on entry-level labels alone.",
+   "command": "cat > candidates.py <<'PY'\nfrom search import *\nimport os\nfrom bs4 import BeautifulSoup\nqs={'candfull':'pdbid:(7D6Z OR 8P7Y OR 8ZFI OR 9WNR)', 'otherann':'method:EM AND (ndbNAfeature:*quadruplex* OR NDBnasum:*quadruplex* OR NAKBnaList:*quadruplex* OR keywordstext:*quadruplex* OR title:*quadruplex*) AND released_sort:[* TO 20260228]'}\ndef get(kq):\n k,q=kq; x=solr(q,'*' if k=='candfull' else 'pdbid,title,polyclass,ndbNAfeature,NAKBprotsum,enzymeclass,onquadro'); json.dump(x,open(k+'.json','w'));print(k,x['numFound']);\n if k=='otherann': print('alt only',[(i['pdbid'],i['title']) for i in x['docs'] if not i.get('onquadro')][:30]);return\n for i in x['docs']:\n  print(i['pdbid'],{f:i.get(f) for f in ['resolution','released','pubtitle','DOI','PMID','ndbNAfeature','NAKBprot','onquadro','enzymeclass','emdbid']}, [(j,p,i['polymer.authorchains'][j],i['polymer.entity_id'][j]) for j,p in enumerate(i['polymer.description']) if any(z in p.lower() for z in ['trigger','isomeras','fkbp','cyclophilin','ribosomal rna','23s','16s'])]); print([k for k in i if 'ec' in k.lower() or 'enzyme' in k.lower()]);\nwith concurrent.futures.ThreadPoolExecutor(2) as pool: list(pool.map(get,qs.items()))\ndef url(kv):\n k,u=kv;r=requests.get(u,timeout=30); print(k,r.status_code,r.url,r.text[:150]);open(k+'.html','w').write(r.text)\nwith concurrent.futures.ThreadPoolExecutor(3) as pool:list(pool.map(url,{'nakb':'https://www.nakb.org/atlas=8P7Y','onq':'https://onquadro.cs.put.poznan.pl','onq_alt':'https://onquadro.cs.put.poznan.pl/quadruplex/1318'}.items()))\nPY\npython candidates.py",
+   "returncode": 0,
+   "output_chars": 3344,
+   "output_preview": "otherann 6\nalt only []\ncandfull 4\n7D6Z {'resolution': [3.4], 'released': '2021-04-07', 'pubtitle': 'Structural insights into the interplay of protein biogenesis factors with the 70S ribosome.', 'DOI': None, 'PMID': None, 'ndbNAfeature': ['a-form double helix', 'double helix'], 'NAKBprot': ['enzyme > hydrolase', 'enzyme > isomerase', 'structural > ribonucleoprotein > ribosome'], 'onquadro': ['798'], 'enzymeclass': ['3.5.1.88', '5.2.1.8'], 'emdbid': None} [(6, '23S ribosomal rRNA', 'A', '7'), (37, '16S ribosomal rRNA', 'f', '38'), (39, 'Trigger factor', 'h', '40')]\n['enzymeclass', 'enzymeentitie"
+  },
+  {
+   "step": 5,
+   "t_s": 50.1,
+   "tool": "bash",
+   "intent": "I’ll check the broader “quadruple helix” annotation and use ONQUADRO to identify the residues that make up the motifs.",
+   "command": "grep -inE 'onquadro|api|script.*src' onq.html nakb.html | cut -c1-600 | tail -70; python - <<'PY'\nfrom search import *\nimport collections\nqs={'extra':'(ndbNAfeature:*quadrupl* OR NAKBna:*quadrupl* OR NDBnasum:*quadrupl* OR NAKBnaList:*quadrupl* OR keywordstext:*quadrupl* OR title:*quadrupl*) AND (NAKBprot:*isomerase* OR enzymeclass:5.* OR polymer.description:*isomerase* OR polymer.description:\"Trigger factor\") AND method:EM AND released_sort:[* TO 20260228]', 'onnames':'onquadro:[* TO *] AND method:EM AND released_sort:[* TO 20260228] AND (polymer.description:*isomerase* OR polymer.description:\"Trigger factor\" OR polymer.description:*pseudourid* OR polymer.description:*cyclophilin* OR polymer.description:*rotamase*)'}\ndef get(kq):\n k,q=kq;x=solr(q,'pdbid,title,polyclass,enzymeclass,onquadro,ndbNAfeature,released,NAKBprotsum');print(k,x['numFound'],[(i['pdbid'],i['title'],i.get('onquadro')) for i in x['docs']]);json.dump(x,open(k+'.json','w'))\nwith concurrent.futures.ThreadPoolExecutor(2) as pool:list(pool.map(get,qs.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 3412,
+   "output_preview": "onq.html:4:    <link href=\"https://fonts.googleapis.com/icon?family=Material+Icons\" rel=\"stylesheet\" />\nonq.html:5:    <link href=\"https://fonts.googleapis.com/css?family=Roboto:300,400,500\" rel=\"stylesheet\" />\nonq.html:7:    <title>ONQUADRO</title>\nonq.html:15:  <script type=\"text/javascript\" src=\"runtime.a66f828dca56eeb90e02.js\"></script><script type=\"text/javascript\" src=\"polyfills.9f773b75ffcda6bb2a95.js\"></script><script type=\"text/javascript\" src=\"scripts.ae05c39d923f1bf34ce4.js\"></script><script type=\"text/javascript\" src=\"main.839b5be4e1c86b2c2fb6.js\"></script></body>\nnakb.html:11:<scr"
+  },
+  {
+   "step": 6,
+   "t_s": 63.3,
+   "tool": "bash",
+   "intent": "I’ll verify the candidate IDs against the PDB, including whether any had been superseded by February 2026.",
+   "command": "python - <<'PY'\nimport requests,re\nfrom concurrent.futures import ThreadPoolExecutor\nfrom vecura import pdb\nids=['7D6Z','8ZFI','9WNR','8P7Y']\ndef load(v):\n k,u=v\n r=requests.get(u,timeout=100);print(k,r.status_code,len(r.content),r.headers.get('Content-Type'));open(k,'wb').write(r.content)\nwith ThreadPoolExecutor(7) as pool:list(pool.map(load,[('onq.js','https://onquadro.cs.put.poznan.pl/main.839b5be4e1c86b2c2fb6.js'),('atlas.js','https://www.nakb.org/js/atlas.js')]+[(i+'.cif.gz','https://files.rcsb.org/download/'+i+'.cif.gz') for i in ids]+[(i+'_status.json','https://data.rcsb.org/rest/v1/holdings/status/'+i) for i in ['8ZFI','9WNR']]))\nPY\npython - <<'PY'\nimport re,json\ns=open('onq.js').read();\nfor pattern in ['apiUrl','baseUrl:','/api/','path:\"quadruplex','/quadruplexes/']:\n print(pattern,[s[max(x.start()-60,0):x.end()+100] for x in list(re.finditer(pattern,s))[-12:]])\ns=open('atlas.js').read();print([(s[x.start()-80:x.end()+120]) for x in list(re.finditer('onquadro',s,re.I))[:15]]);\nfor i in ['8ZFI','9WNR']:print(i,open(i+'_status.json').read()[:3000]);\nPY",
+   "returncode": 0,
+   "output_chars": 2363,
+   "output_preview": "8ZFI_status.json 200 218 application/json\natlas.js 200 33573 text/javascript\n7D6Z.cif.gz 200 3390632 application/gzip\n9WNR_status.json 200 218 application/json\n8P7Y.cif.gz 200 3788566 application/gzip\n8ZFI.cif.gz 200 4279318 application/gzip\n9WNR.cif.gz 200 4227130 application/gzip\nonq.js 200 2474940 application/javascript\napiUrl []\nbaseUrl: []\n/api/ ['\"+JSON.stringify(e)+\". See https://angular.io/docs/ts/latest/api/common/index/NgFor-directive.html#!#change-propagation for more information.\"),this._trackByFn=e},en', 'tion on this, see our API docs here:\\\\n    https://angular.io/api/forms/\"+(\""
+  },
+  {
+   "step": 7,
+   "t_s": 77.6,
+   "tool": "bash",
+   "intent": "I’ll check for other motif annotations and read the deposited coordinates to distinguish a genuine RNA quadruplex from a looser four-strand annotation.",
+   "command": "python - <<'PY'\nimport re\ns=open('onq.js').read();\nfor pattern in ['GetQuadruplex','getQuadruplex','GetTetrad','api/pdb','api/quad','baseURL','basePath','/Quadruplex','/quadruplex','/api\"']:\n print(pattern,[s[max(x.start()-90,0):x.end()+110] for x in list(re.finditer(pattern,s))[:10]])\nPY\npython - <<'PY'\nfrom search import *\nqs={'g4dssr':'method:EM AND g4x3dna:[* TO *] AND released_sort:[* TO 20260228]','alldssr':'method:EM AND g4x3dna:[* TO *] AND (enzymeclass:5.* OR NAKBprot:*isomerase* OR polymer.description:*isomerase* OR polymer.description:\"Trigger factor\") AND released_sort:[* TO 20260228]'}\nfor k,q in qs.items():\n x=solr(q,'pdbid,title,g4x3dna,enzymeclass,NAKBprotsum,onquadro');print(k,x['numFound'],x['docs'][:8]);json.dump(x,open(k+'.json','w'))\nPY\npython - <<'PY'\nimport gemmi,json\nfor i in json.load(open('candfull.json'))['docs']:\n k=i['pdbid'];b=gemmi.cif.read(k+'.cif.gz').sole_block();print(k,[(x,i[x]) for x in i if 'g4' in x or 'quad' in x or 'dssr' in x],list(b.find_values('_pdbx_database_related.db_id')),list(b.find_values('_struct.title')));print('enzyme',[list(r) for r in b.find('_entity.', ['id','pdbx_description','pdbx_ec']) if r[2] not in ['?','.']]);print('cits',list(b.find_values('_citation.title')))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "GetQuadruplex ['\"search\"===t.get(\"r\")&&e.runSearch():(e.isLoading=!0,e.http.get(e.baseUrl+\"api/Quadruplex/GetQuadruplexes\").subscribe(function(t){e.csvData=JSON.parse(JSON.stringify(t)),e.rawResult=t,e.setTableValues(),e.isLoadin', ';this.searchState.clearAll(),this.isLoading=!0,this.http.get(this.baseUrl+\"api/Quadruplex/GetQuadruplexes\").subscribe(function(t){e.csvData=JSON.parse(JSON.stringify(t)),e.rawResult=t,e.setTableValues(),e.isLoadin', 'gify(e.data)),\"99999999\"!=e.data.quadruplexId){var n=e.http.get(e.baseUrl+\"api/Quadruplex/GetQuadruplexSummariesByPdbId?pdbId=\"+e.data.pdbId),l=e.http"
+  },
+  {
+   "step": 8,
+   "t_s": 90.6,
+   "tool": "bash",
+   "intent": "I’ll retrieve the quartet sequences to check whether the ribosomal motifs are guanine-only G-quadruplexes or mixed-base quadruplexes.",
+   "command": "cat > onqdata.py <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests,json\nqbase='https://onquadro.cs.put.poznan.pl/api/'\nids={'7D6Z':798,'8P7Y':1318,'8ZFI':1413,'9WNR':1500}\ndef get(item):\n k,i=item; r=requests.get(qbase+'Quadruplex/GetQuadruplexById',params={'id':i},timeout=50);print(k,r.status_code,r.text[:6000]);open(k+'_onq.json','w').write(r.text)\nif __name__=='__main__':\n with ThreadPoolExecutor(4) as p: list(p.map(get,ids.items()))\nPY\npython onqdata.py\npython - <<'PY'\nimport json\nprint([(x['pdbid'],x.get('ndbNAfeature'),x.get('NAKBprotsum'),x.get('enzymeclass')) for x in json.load(open('extra.json'))['docs']]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "7D6Z 200 {\"id\":\"798\",\"public_id\":\"pdb_000007d6z-assembly1-q-6ffa9017ec2a\",\"basename\":\"pdb_000007d6z-assembly1-q-6ffa9017ec2a\",\"onzmClass\":\"Mp-\",\"pdbIdentifier\":\"7d6z\",\"pdb_public_id\":\"pdb_000007d6z-assembly1\",\"title\":\"Molecular model of the cryo-EM structure of 70S ribosome in complex with peptide deformylase and trigger factor\",\"pdbId\":746,\"dot_bracket\":\"GGGUGAUAGCUCAGGGGAGAGCACCUCCCUACAGGAGGGGUCGGCGGCGAUCCCGUCAUCACCCA-GGAGCGGAGUUCAGUCGGUUAGAAUACCUGCCUUCCGCAGGGGUCGCGGGCGAGUCCCGCCGUUCCGCCA-GGGUCGUAGCUCAGGGUAGAGCAGUUGACUUUACAAUUGCGCAGGCGAAUCCUGCACGACCCACCA-GGUUAAGCGACUAAGCGUACACGGUGGAUGCCCUGGCA"
+  },
+  {
+   "step": 9,
+   "t_s": 99.4,
+   "tool": "bash",
+   "intent": "I’ll compare the motif records side by side and check whether E. coli and Mycoplasma show the same kind of RNA fold.",
+   "command": "python - <<'PY'\nimport json,glob\nfor file in sorted(glob.glob('*_onq.json')):\n d=json.load(open(file));print(file,{k:v if len(str(v))<450 else (str(v)[:110]+'...') for k,v in d.items() if k!='dot_bracket'})\nPY\npython - <<'PY'\nimport re\ns=open('onq.js').read(); print(list(dict.fromkeys(re.findall(r'api/(?:Quadruplex|Tetrad)/[A-Za-z0-9]+',s))))\nPY",
+   "returncode": 0,
+   "output_chars": 3107,
+   "output_preview": "7D6Z_onq.json {'id': '798', 'public_id': 'pdb_000007d6z-assembly1-q-6ffa9017ec2a', 'basename': 'pdb_000007d6z-assembly1-q-6ffa9017ec2a', 'onzmClass': 'Mp-', 'pdbIdentifier': '7d6z', 'pdb_public_id': 'pdb_000007d6z-assembly1', 'title': 'Molecular model of the cryo-EM structure of 70S ribosome in complex with peptide deformylase and trigger factor', 'pdbId': 746, 'assemblyId': 1, 'molecule': 'RNA', 'sequence': 'GCAUCGCG', 'typeOfStrands': 'unimolecular', 'type': 'Irregular', 'numberOfTetrads': 2, 'experiment': 'Other', 'tetrads': [2241, 2242], 'pdbDeposition': '2021-04-07', 'loopTopology': None,"
+  },
+  {
+   "step": 10,
+   "t_s": 120.1,
+   "tool": "bash",
+   "intent": "I’ll verify the enzyme assignments, including DHX36, the helicase in the EM structures with canonical RNA G-quadruplexes.",
+   "command": "cat > enzcheck.py <<'PY'\nimport requests,concurrent.futures,json\nfrom bs4 import BeautifulSoup\nurls={k:'https://enzyme.expasy.org/EC/'+k for k in ['3.6.4.12','3.6.4.13','5.6.2.3','5.6.2.4','5.2.1.8']};urls['dhx36']='https://rest.uniprot.org/uniprotkb/search?query=gene_exact%3ADHX36+AND+reviewed%3Atrue&fields=accession,gene_names,protein_name,ec,cc_catalytic_activity&format=tsv';urls['all_quad']='https://onquadro.cs.put.poznan.pl/api/Quadruplex/GetQuadruplexes';\ndef get(kv):\n k,u=kv;r=requests.get(u,timeout=80);print(k,r.status_code,BeautifulSoup(r.text,'html.parser').get_text(' ',strip=True)[:1700] if k!='all_quad' else r.text[:660]);open(k+'_data','wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor(7) as ex:list(ex.map(get,urls.items()))\nPY\npython enzcheck.py\npython - <<'PY'\nimport gemmi\nfor k in ['7D6Z','8P7Y','8ZFI','9WNR']:\n b=gemmi.cif.read(k+'.cif.gz').sole_block(); j=next(r[0] for r in b.find('_entity.',['id','pdbx_description']) if 'Trigger factor' in r[1]); print(k,[list(r) for r in b.find('_struct_ref.',['entity_id','db_name','pdbx_db_accession']) if r[0]==j],[list(r) for r in b.find('_entity_src_gen.',['entity_id','pdbx_gene_src_scientific_name']) if r[0]==j],[list(r) for r in b.find('_entity_src_nat.',['entity_id','pdbx_organism_scientific']) if r[0]==j],list(b.find_values('_em_experiment.reconstruction_method')))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "dhx36 200 Entry\tGene Names\tProtein names\tEC number\tCatalytic activity\nQ9H2U1\tDHX36 DDX36 KIAA1488 MLEL1 RHAU\tATP-dependent DNA/RNA helicase DHX36 (EC 3.6.4.12) (EC 3.6.4.13) (DEAD/H box polypeptide 36) (DEAH-box protein 36) (G4-resolvase-1) (G4R1) (MLE-like protein 1) (RNA helicase associated with AU-rich element protein)\t3.6.4.12; 3.6.4.13\tCATALYTIC ACTIVITY: Reaction=ATP + H2O = ADP + phosphate + H(+); Xref=Rhea:RHEA:13065, ChEBI:CHEBI:15377, ChEBI:CHEBI:15378, ChEBI:CHEBI:30616, ChEBI:CHEBI:43474, ChEBI:CHEBI:456216; EC=3.6.4.12; Evidence={ECO:0000269|PubMed:16150737, ECO:0000269|PubMed:188"
+  },
+  {
+   "step": 11,
+   "t_s": 148.3,
+   "tool": "bash",
+   "intent": "I’ll map the annotated tetrads onto the RNA chains and check which parts of trigger factor are actually resolved in each model.",
+   "command": "cat > tetrads.py <<'PY'\nfrom onqdata import *\nimport glob\nfrom vecura import http\nfiles={i:k for k in ids for i in json.load(open(k+'_onq.json'))['tetrads']}; print(files)\ndef get(i):\n r=requests.get(qbase+'Tetrad/GetTetradNucleotides',params={'Id':i},timeout=50);print(i,r.status_code,r.text[:1200]);open('tetrad'+str(i)+'.json','wb').write(r.content)\nwith ThreadPoolExecutor(6) as p:list(p.map(get,files))\nPY\npython tetrads.py\npython - <<'PY'\nimport json,collections\nfrom search import *\na=json.load(open('all_quad_data'));p={x['pdbId'].upper() for x in a if x['molecule'] in ('RNA','Other') and x['experiment'] not in ('X-Ray','NMR') and x['pdbDeposition']<='2026-02-28'}; b={x['pdbid'] for x in json.load(open('onq.json'))['docs']};print('onq missing',len(p-b), sorted(p-b)[:80]); print('etc',collections.Counter(x['experiment'] for x in a),collections.Counter(x['molecule'] for x in a));print('EXTRAS ONQ',[(x['pdbId'],x['type']) for x in a if x['pdbId'].upper() in {r['pdbid'] for r in json.load(open('extra.json'))['docs']}]);\nPY\npython - <<'PY'\nfrom vecura import uniprot\nimport requests\nr=requests.get('https://rest.uniprot.org/uniprotkb/accessions',params={'accessions':'P75454,P0A850','format':'json'});data=r.json()['results'];\nfor d in data:\n print(d['primaryAccession'],d['genes'],d['proteinDescription']['recommendedName'],[(f['type'],f.get('description'),f['location']) for f in d['features'] if f['type']=='Domain'])\nPY",
+   "returncode": 0,
+   "output_chars": 4177,
+   "output_preview": "{2241: '7D6Z', 2242: '7D6Z', 3491: '8P7Y', 3492: '8P7Y', 3707: '8ZFI', 3708: '8ZFI', 3922: '9WNR', 3923: '9WNR'}\n3708 200 {\"n1_full_name\":\"A.C1259\",\"n1_short_name\":\"C\",\"n1_chi\":-161.32666,\"n1_glycosidic_bond\":\"anti\",\"n2_full_name\":\"A.G1255\",\"n2_short_name\":\"G\",\"n2_chi\":-164.089188,\"n2_glycosidic_bond\":\"anti\",\"n3_full_name\":\"A.C1282\",\"n3_short_name\":\"C\",\"n3_chi\":-153.877487,\"n3_glycosidic_bond\":\"anti\",\"n4_full_name\":\"A.G1276\",\"n4_short_name\":\"G\",\"n4_chi\":-163.284637,\"n4_glycosidic_bond\":\"anti\"}\n3707 200 {\"n1_full_name\":\"A.G1124\",\"n1_short_name\":\"G\",\"n1_chi\":-139.030975,\"n1_glycosidic_bond\":\"ant"
+  },
+  {
+   "step": 12,
+   "t_s": 182.2,
+   "tool": "bash",
+   "intent": "I’ll check whether the other entries labeled “quadruple helix” have two stacked tetrads, and whether the isomerase contacts the motif in the confirmed entries.",
+   "command": "python - <<'PY'\nimport re\ns=open('atlas.js').read();print([s[x.start()-90:x.end()+180] for x in re.finditer('ndbNAfeature|dssr|NAfeature',s,re.I)][:12]);\nfrom search import *\nx=solr('pdbid:(5NP6 OR 7D80 OR 7A5P OR 9L5R OR 8P7X OR 6Z1P)','*'); json.dump(x,open('extra_full.json','w'));\nfor i in x['docs']:\n print(i['pdbid'],[(k,v) for k,v in i.items() if 'feat' in k.lower() or 'quad' in k.lower() or 'dssr' in k.lower() or 'enzyme' in k.lower()])\nPY\npython - <<'PY'\nimport glob,json,gemmi,numpy as np\nfrom scipy.spatial import cKDTree\nfor f in sorted(glob.glob('*_onq.json')):\n k=f[:4];d=json.load(open(f));s=gemmi.read_structure(k+'.cif.gz')[0]; q=[]; prot=s[{'8P7Y':'X','8ZFI':'V','9WNR':'V','7D6Z':'h'}[k]]\n for tid in d['tetrads']:\n  t=json.load(open('tetrad'+str(tid)+'.json')); group=[]\n  for n in range(1,5):\n   chain,res=t['n'+str(n)+'_full_name'].split('.');chosen=s[chain][res[1:]][0];assert chosen.name==res[0];group+=list(chosen)\n  q+=group\n pts=lambda aa:np.array([list(a.pos) for a in aa if a.element.name!='H']);protpos=pts(a for r in prot for a in r); print(k,'trig observed',len(prot),prot[0].seqid,prot[-1].seqid,'TetradRNA chain',chain,'minDistance',cKDTree(protpos).query(pts(q))[0].min())\nPY",
+   "returncode": 0,
+   "output_chars": 5125,
+   "output_preview": "['}\\ndrptxt += drplinknot + \"\\'/naparams.html?\" + jdata[\\'id\\'] + \"_1\\'>Nucleic Acid Parameters (DSSR)</a>\"; \\nif (jdata[\"dssr_assembly_list\"]) {\\ndrptxt += drplinknot + \"\\'/naparams.html?\" + jdata[\\'id\\'] + \"_\" +  jdata[\"dssr_assembly_list\"][0] + \"\\'>Nucleic Acid Parameters (DSSR)</a>\"', ' \"\\'/naparams.html?\" + jdata[\\'id\\'] + \"_1\\'>Nucleic Acid Parameters (DSSR)</a>\"; \\nif (jdata[\"dssr_assembly_list\"]) {\\ndrptxt += drplinknot + \"\\'/naparams.html?\" + jdata[\\'id\\'] + \"_\" +  jdata[\"dssr_assembly_list\"][0] + \"\\'>Nucleic Acid Parameters (DSSR)</a>\"; \\n} */\\n      drptxt += ', 'ssembly_list\"]) {\\n"
+  },
+  {
+   "step": 13,
+   "t_s": 219.5,
+   "tool": "bash",
+   "intent": "I’ll cross-check the deposited enzyme labels against UniProt, since some ribosome entries list only the function of the assembly as a whole.",
+   "command": "python - <<'PY'\nimport json\nx=json.load(open('candfull.json'))['docs'][0]; print([k for k in x if 'uni' in k.lower() or 'ensemb' in k.lower() or 'go' in k.lower() or 'panther' in k.lower()]);\nPY\nwhich eltetrado || true; python -m pip index versions eltetrado | head -3; cat /vecura/docs/apis/kb-pdbe.md | head -70; df -h .; python - <<'PY'\nimport requests, json\nq='method:EM AND released_sort:[* TO 20260228] AND (onquadro:[* TO *] OR g4x3dna:true OR NAKBna:*quadrupl*)';from search import solr\nx=solr(q,'pdbid,polyclass,polymer.description,polymer.entity_id,uniprotids,uniprotacc,enzymeclass,NAKBprot,NAKBprotList,polymer.uniprot,polymer.authorchains');json.dump(x,open('q_all_entities.json','w'));print(x['numFound'],x['docs'][0].keys());\nPY",
+   "returncode": 0,
+   "output_chars": 2103,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 14,
+   "t_s": 253.8,
+   "tool": "bash",
+   "intent": "I’ll compare PDB and UniProt enzyme assignments across the EM quadruplex hits to look for isomerases missed by entry-level indexing.",
+   "command": "cat > bulkcheck.py <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport json,requests,itertools,os,collections\nallids=[r['pdbid'] for r in json.load(open('q_all_entities.json'))['docs'] if 'Protein' in r['polyclass'] and 'RNA' in r['polyclass']];q='''query ($ids: [String!]!) {entries(entry_ids:$ids){rcsb_id polymer_entities{entity_poly{rcsb_entity_polymer_type} rcsb_polymer_entity{pdbx_description pdbx_ec} rcsb_polymer_entity_container_identifiers{entity_id uniprot_ids}}}}'''\ndef run(ch):\n par={'query':q,'variables':{'ids':ch}};r=requests.post('https://data.rcsb.org/graphql',json=par,timeout=90);r.raise_for_status();return r.json()['data']['entries']\ndef chunks(l,n):return [l[i:i+n] for i in range(0,len(l),n)]\nwith ThreadPoolExecutor(4) as p: ent=list(itertools.chain.from_iterable(p.map(run,chunks(allids,80))))\njson.dump(ent,open('rcsb_all.json','w'))\npmap=collections.defaultdict(set); known=set()\nfor st in ent:\n for p in st['polymer_entities']:\n  if p['entity_poly']['rcsb_entity_polymer_type']!='Protein': continue\n  if any(x.strip().startswith('5.') for x in (p['rcsb_polymer_entity']['pdbx_ec'] or '').split(',')): known.add((st['rcsb_id'],p['rcsb_polymer_entity']['pdbx_description'],p['rcsb_polymer_entity']['pdbx_ec']))\n  for u in (p['rcsb_polymer_entity_container_identifiers']['uniprot_ids'] or []): pmap[u].add(st['rcsb_id'])\nprint('structures and uniq proteins',len(ent),len(pmap),'PDB EC 5',sorted(known));\ndef uni(chunk):\n r=requests.get('https://rest.uniprot.org/uniprotkb/accessions',params={'accessions':','.join(chunk),'fields':'accession,protein_name,ec,gene_names','format':'tsv'},timeout=90);r.raise_for_status();return [x.split('\\t') for x in r.text.strip('\\n').split('\\n')[1:]]\nwith ThreadPoolExecutor(4) as p: e=list(itertools.chain.from_iterable(p.map(uni,chunks(sorted(pmap),100))))\njson.dump(e,open('uni_all.json','w'));print('uniprot hits',[(u,name,ec,sorted(pmap[u])) for u,name,ec,genes in e if any(c.strip().startswith('5.') for c in ec.split(';'))]);print('names',[(u,name,ec,sorted(pmap[u])) for u,name,ec,genes in e if any(s in name.lower() for s in ['isomerase','pseudourid','cyclophilin','trigger factor'])])\nPY\npython bulkcheck.py",
+   "returncode": 0,
+   "output_chars": 569,
+   "output_preview": "structures and uniq proteins 478 1884 PDB EC 5 [('7D6Z', 'Trigger factor', '5.2.1.8'), ('8P7Y', 'Trigger factor', '5.2.1.8'), ('8ZFI', 'Trigger factor', '5.2.1.8'), ('9WNR', 'Trigger factor', '5.2.1.8')]\nuniprot hits [('P0A850', 'Trigger factor (TF) (EC 5.2.1.8) (PPIase)', '5.2.1.8', ['7D6Z', '8ZFI', '9WNR']), ('P75454', 'Trigger factor (TF) (EC 5.2.1.8) (PPIase)', '5.2.1.8', ['8P7Y'])]\nnames [('P0A850', 'Trigger factor (TF) (EC 5.2.1.8) (PPIase)', '5.2.1.8', ['7D6Z', '8ZFI', '9WNR']), ('P75454', 'Trigger factor (TF) (EC 5.2.1.8) (PPIase)', '5.2.1.8', ['8P7Y'])]\n"
+  },
+  {
+   "step": 15,
+   "t_s": 253.8,
+   "tool": "bash",
+   "intent": "I’ll test the broader “quadruple helix” hits with a tetrad-detection method so the cutoff between confirmed and possible matches is explicit.",
+   "command": "cat > extra_cif.py <<'PY'\nimport json,requests,os\nfrom concurrent.futures import ThreadPoolExecutor\nids=[r['pdbid'] for r in json.load(open('extra.json'))['docs'] if not os.path.exists(r['pdbid']+'.cif.gz')];\ndef get(k):\n r=requests.get('https://files.rcsb.org/download/'+k+'.cif.gz',timeout=90);r.raise_for_status();open(k+'.cif.gz','wb').write(r.content)\nwith ThreadPoolExecutor(5) as p:list(p.map(get,ids))\nPY\npython extra_cif.py & python -m pip -q install eltetrado > tetrado_install.log 2>&1; tail -7 tetrado_install.log; wait; eltetrado --help | head -100",
+   "returncode": 0,
+   "output_chars": 837,
+   "output_preview": "  WARNING: The scripts adapter, aligner, annotator, clashfinder, distiller, metareader, molecule-filter, motif-extractor, na-chain-groups, quick-filter, rfam-folder, splitter, transformer and unifier are installed in '/work/[id]/.local/bin' which is not on PATH.\n  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.\n  WARNING: The scripts eltetrado, has_tetrad and score-folds are installed in '/work/[id]/.local/bin' which is not on PATH.\n  Consider adding this directory "
+  },
+  {
+   "step": 16,
+   "t_s": 295.4,
+   "tool": "bash",
+   "intent": "I’ll check how the published tetrad detector handles large ribosomal RNAs before using it to evaluate the remaining borderline entries.",
+   "command": "./.local/bin/eltetrado --help; python - <<'PY'\nimport inspect,eltetrado.cli as cli\nprint(inspect.getsource(cli.main)[:3500]);\nPY\nls -lh *.cif.gz",
+   "returncode": 0,
+   "output_chars": 4906,
+   "output_preview": "usage: eltetrado [-h] [-i INPUT] [-o OUTPUT]\n                 [--g4composer-output G4COMPOSER_OUTPUT]\n                 [--g4composer-consistent]\n                 [--g4composer-max-sequence-length NT] [-m MODEL]\n                 [--no-reorder] [--complete-2d] [--image DIR]\n                 [-e [EXTERNAL_FILES ...]]\n                 [--tool {fr3d,dssr,rnaview,bpnet,maxit,barnaba,mc-annotate,napair,dnatco}]\n                 [--keep-spurious] [--allow-non-g-tetrads] [--allow-mirrored]\n                 [--allow-abasic-nucleotides] [-v]\n\noptions:\n  -h, --help            show this help message and ex"
+  },
+  {
+   "step": 17,
+   "t_s": 316.6,
+   "tool": "bash",
+   "intent": "I’ll check the separation between the two annotated tetrads and compare it with what the detector considers a stacked quadruplex.",
+   "command": "python - <<'PY'\nimport glob,json,gemmi,numpy as np,eltetrado,inspect\nfor f in sorted(glob.glob('*_onq.json')):\n k=f[:4];d=json.load(open(f));s=gemmi.read_structure(k+'.cif.gz')[0]; cs=[]\n for tid in d['tetrads']:\n  t=json.load(open('tetrad'+str(tid)+'.json'));pts=[]\n  for n in range(1,5):\n   c,v=t[f'n{n}_full_name'].split('.');r=s[c][v[1:]][0];pts.extend([list(a.pos) for a in r if a.name in ['N1','C2','N3','C4','C5','C6','N7','C8','N9']]);\n  cs.append(np.array(pts).mean(axis=0));\n print(k,'distance of mean ring positions',np.linalg.norm(cs[1]-cs[0]))\nprint(eltetrado.__file__)\nPY\nrg -n 'spurious' .local/lib/python*/site-packages/eltetrado/analysis.py | head -40; rg -n 'distance|rise|spurious' .local/lib/python*/site-packages/eltetrado/model.py | head -100; cat /sys/fs/cgroup/memory.max 2>/dev/null; cat /sys/fs/cgroup/cpu.max 2>/dev/null",
+   "returncode": 0,
+   "output_chars": 424,
+   "output_preview": "7D6Z distance of mean ring positions 22.46058598013669\n8P7Y distance of mean ring positions 22.174351383749638\n8ZFI distance of mean ring positions 22.913375378469166\n9WNR distance of mean ring positions 22.874563172528504\n/work/[id]/.local/lib/python3.12/site-packages/eltetrado/__init__.py\nbash: line 13: rg: command not found\nbash: line 13: rg: command not found\n17179869184\n800000 100000\n"
+  },
+  {
+   "step": 18,
+   "t_s": 335.5,
+   "tool": "bash",
+   "intent": "The four ONQUADRO hits have tetrads about 22 Å apart, so I’ll test whether a geometry-based analysis supports calling them stacked quadruplexes.",
+   "command": "ls .local/lib/python3.12/site-packages/eltetrado; grep -n -E 'spurious|rise' .local/lib/python3.12/site-packages/eltetrado/{analysis,model}.py | head -60; head -100 .local/lib/python3.12/site-packages/eltetrado/cli.py; grep -n -E 'json|keep_spurious|annotate|gzip' .local/lib/python3.12/site-packages/eltetrado/cli.py | head -80; python - <<'PY'\nimport re\ns=open('onq.js').read();print(list(dict.fromkeys(re.findall(r'api/(?:Helix|Pdb)/[A-Za-z0-9]+',s))));\nPY\nmkdir -p check; cat > runner.sh <<'SH'\n#!/bin/bash\nfor f in *.cif.gz; do echo \"${f%.cif.gz}\"; done | xargs -P 4 -I{} sh -c 'OPENBLAS_NUM_THREADS=1 ./.local/bin/eltetrado -i {}.cif.gz -o check/{}.json > check/{}.out 2>&1; echo {} $? >> check/progress'\nSH\nnohup bash runner.sh >check/runner.log 2>&1 </dev/null & echo $! >check/PID",
+   "returncode": 0,
+   "output_chars": 7784,
+   "output_preview": "__init__.py\n__pycache__\nanalysis.py\ncli.py\ndto.py\ng4composer.py\nmodel.py\nquadraw.R\nscore_folds.py\n.local/lib/python3.12/site-packages/eltetrado/analysis.py:56:# Limits of the spurious quadruplex filter.\n.local/lib/python3.12/site-packages/eltetrado/analysis.py:66:# have bulges of up to 15 nucleotides (7cls) and pairs with rise between 2.69\n.local/lib/python3.12/site-packages/eltetrado/analysis.py:151:def calculate_rise(coords_base_A: numpy.ndarray, coords_base_B: numpy.ndarray) -> float:\n.local/lib/python3.12/site-packages/eltetrado/analysis.py:153:    Calculates the vertical rise between two "
+  },
+  {
+   "step": 19,
+   "t_s": 372.7,
+   "tool": "bash",
+   "intent": "I’ll check the published definitions of a quadruplex and the EM literature for any isomerase complexes the structural indexes might miss.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nfrom concurrent.futures import ThreadPoolExecutor\nimport json\nqs={'onquadro':'ONQUADRO database quadruplex','el':'ElTetrado quadruplexes tetrads','direct':'((RNA quadruplex[tiab] OR RNA G-quadruplex[tiab] OR RNA G4[tiab]) AND (cryo-EM[tiab] OR electron microscopy[tiab]) AND (isomerase[tiab] OR pseudouridine[tiab] OR cyclophilin[tiab] OR topoisomerase[tiab] OR trigger factor[tiab])) AND (\"1900/01/01\"[dp] : \"2026/02/28\"[dp])','g4em':'(\"RNA G-quadruplex\"[tiab] OR \"G4 RNA\"[tiab]) AND (cryo-EM[tiab] OR \"electron microscopy\"[tiab]) AND (\"1900/01/01\"[dp] : \"2026/02/28\"[dp])'}\ndef get(kq):\n k,q=kq;x=lit.search(q,size=25);json.dump(x,open(k+'_lit.json','w'));print(k,str(x)[:3200])\nwith ThreadPoolExecutor(3) as p:list(p.map(get,qs.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 5223,
+   "output_preview": "direct {'query': '((RNA quadruplex[tiab] OR RNA G-quadruplex[tiab] OR RNA G4[tiab]) AND (cryo-EM[tiab] OR electron microscopy[tiab]) AND (isomerase[tiab] OR pseudouridine[tiab] OR cyclophilin[tiab] OR topoisomerase[tiab] OR trigger factor[tiab])) AND (\"1900/01/01\"[dp] : \"2026/02/28\"[dp])', 'papers': [], 'source': 'https://pubmed.ncbi.nlm.nih.gov', 'no_hits': \"0 hits — these indexes AND every term, so a question-shaped query usually matches nothing. Retry with 2-3 keywords (not a sentence, no author names or model strains) before concluding the work does not exist. If you do fall back to a raw "
+  },
+  {
+   "step": 20,
+   "t_s": 372.7,
+   "tool": "bash",
+   "intent": "I’ll compare the quartet separation with published stacking distances and check the progress of the coordinate analysis.",
+   "command": "sed -n '45,90p;1120,1159p' .local/lib/python3.12/site-packages/eltetrado/analysis.py; ls -lh check | head -30; python - <<'PY'\nimport requests\nu='https://raw.githubusercontent.com/tzok/eltetrado/master/README.md';r=requests.get(u,timeout=30);print(r.status_code,r.url);open('elt-readme','w').write(r.text);print('\\n'.join(l for l in r.text.splitlines() if any(k in l.lower() for k in ['spurious','doi','rise','ribosom']))[:3000]);\nPY\ncat check/progress 2>/dev/null; ps -eo etimes,rss,pcpu,comm,args | grep -E '[e]ltetrado -i' | cut -c1-200 | head -10",
+   "returncode": 0,
+   "output_chars": 7481,
+   "output_preview": "    StrandPolarity,\n    SugarPucker,\n    TetradPolarity,\n)\n\nif TYPE_CHECKING:\n    from rnapolis.common import MissingResidue\n\nlogging.basicConfig(level=os.environ.get(\"LOGLEVEL\", \"INFO\"))\nlogger = logging.getLogger(__name__)\n\n# Limits of the spurious quadruplex filter.\n#\n# Tetrad discovery is permissive on purpose: a tetrad only needs a cycle of\n# Leontis/Westhof base-pair edges (see ``Tetrad.is_valid``), and two tetrads\n# become a stack when as little as a single chain-adjacent or stacked\n# nucleotide supports the pairing. In large structured RNAs (e.g. ribosomal\n# RNA) this occasionally prod"
+  },
+  {
+   "step": 21,
+   "t_s": 394.4,
+   "tool": "bash",
+   "intent": "I’ll check which candidates passed the geometry test and distinguish a negative result from a file that could not be analyzed.",
+   "command": "python - <<'PY'\nimport glob,os,json\nfor f in glob.glob('check/*.out'):\n s=open(f).read();print(f,[(line[:400]) for line in s.splitlines() if ('Quadruplex' in line or 'spurious' in line or 'Error:' in line or 'helix' in line.lower() and len(line)<120)][:20]);\nfor f in glob.glob('check/*.json'):\n x=json.load(open(f));print(f,list(x),len(x.get('helices',[])))\nPY\nsed -n '130,213p' .local/lib/python3.12/site-packages/eltetrado/cli.py; tail -c 1900 check/7D6Z.out\npython - <<'PY'\nfrom search import *\nq='method:EM AND released_sort:[* TO 20260228] AND (enzymeclass:5.* OR NAKBprot:*isomerase*)';x=solr(q,'pdbid,title,polyclass,enzymeclass,NAKBprotsum');json.dump(x,open('all_isomerase.json','w'));print(x['numFound']);print('with RNA',sum('RNA' in i.get('polyclass','') for i in x['docs']));\nPY",
+   "returncode": 0,
+   "output_chars": 7038,
+   "output_preview": "check/5NP6.out ['INFO:eltetrado.analysis:Discarding spurious quadruplex (1 tetrads): built of 1 tetrad(s), minimum is 2', 'INFO:eltetrado.analysis:Discarding spurious quadruplex (1 tetrads): built of 1 tetrad(s), minimum is 2']\ncheck/6Z1P.out []\ncheck/7A5P.out []\ncheck/7D6Z.out ['INFO:eltetrado.analysis:Discarding spurious quadruplex (1 tetrads): built of 1 tetrad(s), minimum is 2', 'INFO:eltetrado.analysis:Discarding spurious quadruplex (1 tetrads): built of 1 tetrad(s), minimum is 2', 'INFO:eltetrado.analysis:Discarding spurious quadruplex (1 tetrads): built of 1 tetrad(s), minimum is 2', 'K"
+  },
+  {
+   "step": 22,
+   "t_s": 410.5,
+   "tool": "bash",
+   "intent": "I’ll read the detector’s helix counts and check the closest distance between bases in the two proposed tetrads, not just their centers.",
+   "command": "for k in 7D6Z 7D80 8P7Y 8ZFI 9WNR; do echo \"$k\"; sed -n '1,20p' check/$k.out | cut -c1-220; done\npython - <<'PY'\nimport json,glob,gemmi,numpy as np\nfrom scipy.spatial.distance import cdist\nfor f in sorted(glob.glob('*_onq.json')):\n k=f[:4];d=json.load(open(f));s=gemmi.read_structure(k+'.cif.gz')[0];vec=[]\n for tid in d['tetrads']:\n  t=json.load(open('tetrad'+str(tid)+'.json')); vs=[]\n  for n in range(1,5):\n   c,v=t[f'n{n}_full_name'].split('.');r=s[c][v[1:]][0];vs.append(np.array([list(a.pos) for a in r if a.name in ['N1','C2','N3','C4','C5','C6','N7','C8','N9']]))\n  vec.append(vs)\n p,q=map(np.vstack,vec); print(k,'closest cross-tetrad base ring atoms',cdist(p,q).min(),'centroids', np.linalg.norm(p.mean(axis=0)-q.mean(axis=0)));print('nucleotide centers',np.round(cdist(*[np.array([arr.mean(axis=0) for arr in v]) for v in vec]),1));\nPY",
+   "returncode": 0,
+   "output_chars": 6643,
+   "output_preview": "7D6Z\nINFO:eltetrado.analysis:Discarding spurious quadruplex (1 tetrads): built of 1 tetrad(s), minimum is 2\nINFO:eltetrado.analysis:Discarding spurious quadruplex (1 tetrads): built of 1 tetrad(s), minimum is 2\nINFO:eltetrado.analysis:Discarding spurious quadruplex (1 tetrads): built of 1 tetrad(s), minimum is 2\nChain order: A f 2 3 4 B\nGGGUGAUUAGCUCAGUCGGGAGAGCACCUCCCUNACAAGGAGGGGGUCGGCGGUUCGAUCCCGUCAUCACCCA-GGAGCGGUAGUUCAGUGGUUAGAAUACCUGCCUGUCACGCAGGGGGUCGCGGGUUCGAGUCCCGUCCGUUCCGCCA-GGGUCGUUAGCUCAGUCGGUAGAGCAGUUGACUUUUAAUCAAUUGGXCGCAGGUUCGAAUCCUGCACGA\n.......?.......??................?..?..."
+  },
+  {
+   "step": 23,
+   "t_s": 486.6,
+   "tool": "bash",
+   "intent": "I’ll run the search in reverse, starting from RNA-containing EM isomerase entries, to catch matches that might lack a quadruplex label.",
+   "command": "python - <<'PY'\nimport json,collections\nx=[i for i in json.load(open('all_isomerase.json'))['docs'] if 'RNA' in i['polyclass'] and 'Protein' in i['polyclass']];print(len(x));print(collections.Counter(i['polyclass'] for i in x));print([(r['pdbid'],r['title'][:83]) for r in x]);\nPY\npython - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\np='https://www.nakb.org/naparams.html?7D6Z_1'; r=requests.get(p);s=BeautifulSoup(r.text,'html.parser');print(r.status_code,[i.get('src') for i in s.find_all('script',src=True)]); print([i.get('href') for i in s.find_all('a',href=True) if 'json' in i.get('href','')]);\nPY\ncat check/progress | sort; python - <<'PY'\nimport glob,json\nfor f in glob.glob('check/*.json'): print(f,len(json.load(open(f))['helices']))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "117\nCounter({'Protein/RNA': 94, 'Protein/DNA/RNA': 23})\n[('3JB9', 'Cryo-EM structure of the yeast spliceosome at 3.6 angstrom resolution'), ('5GM6', 'Cryo-EM structure of the activated spliceosome (Bact complex) at 3.5 angstrom resol'), ('5MQF', 'Cryo-EM structure of a human spliceosome activated for step 2 of splicing (C* compl'), ('5NP6', '70S structure prior to bypassing'), ('5O9Z', 'Cryo-EM structure of a pre-catalytic human spliceosome primed for activation (B com'), ('5XJC', 'Cryo-EM structure of the human spliceosome just prior to exon ligation at 3.6 angst'), ('5YZG', 'The Cryo-EM Stru"
+  },
+  {
+   "step": 24,
+   "t_s": 503.9,
+   "tool": "bash",
+   "intent": "I’ll check whether NAKB’s precomputed RNA geometry provides an independent screen of the 117 EM entries annotated with an isomerase and RNA.",
+   "command": "python - <<'PY'\nimport requests\nu='https://www.nakb.org/js/naparams.js';r=requests.get(u,timeout=30);open('naparams.js','wb').write(r.content);print('\\n'.join(x[:600] for x in r.text.splitlines() if any(z in x.lower() for z in ['node','json','http','quart','g4','quadruplex','multiplet']))[:6000]);\nPY\nsed -n '2570,2635p' .local/lib/python3.12/site-packages/eltetrado/analysis.py; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nu='https://www.nakb.org';r=requests.get(u,timeout=30);print('nakb landing',r.status_code,BeautifulSoup(r.text,'html.parser').title)\nPY",
+   "returncode": 0,
+   "output_chars": 3486,
+   "output_preview": "//torsion, BP, and BP step tables and csv fromDSSR assembly json files, used by both naparams.html (individual entry display) and solrtable.html (multiple entry table)\nif (pdbentry) { txt4 += \"<td style='vertical-align: middle;'><img style='height:20rem' src='https://cdn.rcsb.org/images/structures/pdb/\" + idvar[0].toLowerCase() + \"_assembly-\" + idvar[1] +  \".jpeg'/></td>\"; }\nif (dssrData.num_multiplets !== undefined) {txt4 += \"<tr><th class='aleft'>Number of Multiplets (base triples, quadruples, quintuples)</th><td></td><td>\" + checkdefine(dssrData.num_multiplets) + \"</td></tr>\";}\nfor (let x i"
+  },
+  {
+   "step": 25,
+   "t_s": 560.8,
+   "tool": "bash",
+   "intent": "I’ll check the original ONQUADRO methods and the PDB release records, so the answer can distinguish what was catalogued from what the coordinates show.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -65; python - <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests,json\nfrom bs4 import BeautifulSoup\nurls={'def':'https://pmc.ncbi.nlm.nih.gov/articles/PMC8728211/','id':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/34986600/unicode','id2':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/32005130/unicode'}\ndef get(kv):\n k,u=kv\n if k=='def':return\n r=requests.get(u,timeout=30);print(k,r.status_code);open(k+'_paper','wb').write(r.content)\n if r.ok:\n  try:\n   passages=r.json()[0]['documents'][0]['passages']; print(k,[(p['text'][:1400]) for p in passages if 'stack' in p['text'].lower() and 'tetrad' in p['text'].lower()][:4]);\n  except Exception:print(r.text[:300]);\nwith ThreadPoolExecutor(2) as p:list(p.map(get,urls.items()))\nPY\npython - <<'PY'\nimport json,gemmi\nfor k in ('7D6Z','8P7Y','8ZFI','9WNR'):\n b=gemmi.cif.read(k+'.cif.gz').sole_block(); print(k,[list(x) for x in b.find('_pdbx_audit_revision_history.',['major_revision','minor_revision','revision_date'])]);\nPY",
+   "returncode": 0,
+   "output_chars": 3935,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\nid2 200\nid2 ['The building unit of the quadruplex is a tetrad (called also a quartet). Single tetrad is made up of four nucleotide residues arranged in a plane. Each of them forms two non-canonical bonds (one along the Watson-Crick edge, and one along the Hoogsteen edge) with the others. If at least two tetrads are stacked upon one another at a distance of about 3.3 Å, the quadruplex is created. Its structure is considered at the sequence level, examining the N-tracts which are part of the motif. The 3D structure analysis encompasses the properties of tetrads, stems and loops that connect exte"
+  },
+  {
+   "step": 26,
+   "t_s": 590.5,
+   "tool": "bash",
+   "intent": "I’ll check the scope of the reverse search and make sure later PDB revisions did not change the coordinates used for the February cutoff.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(requests.get('https://www.nakb.org/naparams.html?7D6Z_1').text,'html.parser'); print('\\n'.join(x[:450] for x in s.get_text('\\n').splitlines() if 'json' in x.lower() or 'dssr' in x.lower())[:2400]);print('\\n'.join(x[:480] for b in s.find_all('script') if b.string for x in str(b.string).splitlines() if any(z in x.lower() for z in ['json','dssr','ajax','url:']))[:3500]);\nimport gemmi\nfor k in ['7D6Z','8ZFI']:\n b=gemmi.cif.read(k+'.cif.gz').sole_block(); tab=b.find_mmcif_category('_pdbx_audit_revision_category.');print(k,list(tab.tags),[list(x) for x in tab][-30:]);\nPY",
+   "returncode": 0,
+   "output_chars": 3284,
+   "output_preview": "X3DNA-DSSR\n$.get(\"/js/nakbauto.json\", function(data){ $(\"#homequery\").typeahead({ \n        },'json');\nconst getjson2 = new XMLHttpRequest(); \nvar solrfields = \"&fl=pdbid,ndbid,title,polymer.type,polymer.entity_id,polymer.description_nakb,dssr_assembly_list\";\nvar getsolrlink = \"/node/solr/nakb/select?wt=json&q=id:\" + idvar[0] + solrfields;\ngetjson2.open(\"GET\", getsolrlink, true);  getjson2.send(); getjson2.onload = function () {\n/*begin solr getjson2fn*/ \nvar solrData = JSON.parse(getjson2.responseText);  var docs = solrData.response.docs; var headerlinks = \"\"; \nif (docs.length > 0) { if (docs["
+  },
+  {
+   "step": 27,
+   "t_s": 613.9,
+   "tool": "bash",
+   "intent": "I’ll check NAKB’s precomputed annotations against a known RNA G-quadruplex and a trigger-factor candidate to verify that this independent test distinguishes them.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(requests.get('https://www.nakb.org/naparams.html?8VV2_1').text,'html.parser');print('\\n'.join(x[:300] for t in s.find_all('script') if t.string for x in str(t.string).splitlines() if 'urlvar' in x or 'assembly =' in x)[:1800]);\ndef task(k):\n u='https://www.nakb.org/x3dssr/'+k+'_1.json';r=requests.get(u,timeout=80,stream=True);print(k,r.status_code,r.headers.get('Content-Length'),r.headers.get('Content-Type')); \n if r.ok:\n  d=r.json();print(k,list(d.keys()),[(key,str(v)[:400]) for key,v in d.items() if any(x in key.lower() for x in ['quad','g4','tetrad'])])\nwith concurrent.futures.ThreadPoolExecutor(3) as p: list(p.map(task,['8VV2','8P7Y','9CA4']))\nPY",
+   "returncode": 0,
+   "output_chars": 1929,
+   "output_preview": "if ( urlresults !== null ) { var urlvar = urlresults[0].split(\"#\"); var idvar = urlvar[0].slice(1).split(\"_\"); urlvar = idvar[0] + \"_\" + idvar[1]; }\nGetOneCsv(x,urlvar); }\ngetfile = \"/x3dssr/\" + urlvar + \".json\"; getjson.open(\"GET\", getfile, true);  getjson.send();\n8VV2 200 210362 application/json\n8VV2 ['num_pairs', 'pairs', 'num_multiplets', 'multiplets', 'num_helices', 'helices', 'num_stacks', 'stacks', 'nonStack', 'num_ssSegments', 'ssSegments', 'num_Gtetrads', 'Gtetrads', 'num_splayUnits', 'splayUnits', 'dbn', 'chains', 'num_nts', 'nts', 'num_hbonds', 'hbonds', 'refCoords', 'metadata'] [('"
+  },
+  {
+   "step": 28,
+   "t_s": 649.7,
+   "tool": "bash",
+   "intent": "I’ll check whether RNA-only coordinates can be screened across the full isomerase set, including topoisomerases and pseudouridine synthases.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls={'modeldoc':'https://models.rcsb.org/openapi.json','modeltest':'https://models.rcsb.org/v1/8okd/atoms?type_symbol=P','modelreadme':'https://models.rcsb.org/'}\ndef run(kv):\n k,u=kv;r=requests.get(u,timeout=30);print(k,r.status_code,len(r.content),r.text[:550]);\n if k=='modeldoc' and r.status_code==200:open('modelspec.json','wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor(3) as p:list(p.map(run,urls.items()))\nPY\ncat /srv/shared/MANIFEST.tsv | cut -c1-110 | head -22",
+   "returncode": 0,
+   "output_chars": 1782,
+   "output_preview": "modeldoc 200 43130 {\"openapi\":\"3.0.0\",\"info\":{\"version\":\"0.9.13\",\"title\":\"ModelServer\",\"description\":\"The ModelServer is a service for accessing subsets of macromolecular model data.\"},\"tags\":[{\"name\":\"General\"}],\"paths\":{\"/v1/{id}/assembly\":{\"get\":{\"tags\":[\"General\"],\"summary\":\"Computes structural assembly.\",\"operationId\":\"assembly\",\"parameters\":[{\"$ref\":\"#/components/parameters/id\"},{\"name\":\"name\",\"in\":\"query\",\"description\":\"Assembly name.\",\"required\":false,\"schema\":{\"type\":\"string\",\"default\":\"1\"},\"style\":\"simple\"},{\"name\":\"model_nums\",\"in\":\"query\",\"description\nmodeltest 200 34921 data_8OKD\n"
+  },
+  {
+   "step": 29,
+   "t_s": 664.6,
+   "tool": "bash",
+   "intent": "I’ll use the PDB’s batch coordinate service to test the RNAs themselves, without treating every four-way junction as a quadruplex.",
+   "command": "python - <<'PY'\nimport json\ns=json.load(open('modelspec.json'));print(list(s['paths']));print(json.dumps(s['paths'].get('/v1/query-many',{}),indent=1)[:7500]);print(list(s['components']['schemas'])); print(json.dumps(s['paths']['/v1/{id}/atoms']['post'],indent=1)[:3200]);\nPY",
+   "returncode": 1,
+   "output_chars": 2118,
+   "output_preview": "['/v1/{id}/assembly', '/v1/{id}/atoms', '/v1/{id}/full', '/v1/{id}/ligand', '/v1/{id}/residueInteraction', '/v1/{id}/residueSurroundings', '/v1/{id}/surroundingLigands', '/v1/{id}/symmetryMates', '/v1/query-many']\n{\n \"get\": {\n  \"tags\": [\n   \"General\"\n  ],\n  \"summary\": \"Executes multiple queries at the same time and writes them as separate data blocks.\",\n  \"operationId\": \"query-many\",\n  \"parameters\": [\n   {\n    \"name\": \"query\",\n    \"in\": \"query\",\n    \"description\": \"URI encoded JSON object with the query definiton.\",\n    \"required\": true,\n    \"schema\": {\n     \"type\": \"string\"\n    },\n    \"exampl"
+  },
+  {
+   "step": 30,
+   "t_s": 677.4,
+   "tool": "bash",
+   "intent": "I’ll identify each RNA polymer by its PDB entity ID so the coordinate screen includes modified ribonucleotides as well as standard bases.",
+   "command": "cat > reverse.py <<'PY'\nfrom search import solr\nimport json,requests,concurrent.futures,os,tarfile,io,gzip,gemmi\nfrom pathlib import Path\nq='method:EM AND released_sort:[* TO 20260228] AND (enzymeclass:5.* OR NAKBprot:*isomerase*)';d=solr(q,'pdbid,polyclass,polymer.entity_id,polymer.type,polymer.rcsb_polymer_type'); json.dump(d,open('reverse_entities.json','w'));groups={i['pdbid']:[j for j,t in zip(i['polymer.entity_id'],i['polymer.rcsb_polymer_type']) if 'RNA' in t] for i in d['docs'] if 'RNA' in i['polyclass'] and 'Protein' in i['polyclass']};print('n',len(groups),'empty',[k for k,v in groups.items() if not v],groups.get('7D6Z'),flush=True)\n# Include independently verified canonical G4 as a positive control\nctrl=solr('pdbid:8VV2','pdbid,polymer.entity_id,polymer.rcsb_polymer_type')['docs'][0];groups['8VV2']=[j for j,t in zip(ctrl['polymer.entity_id'],ctrl['polymer.rcsb_polymer_type']) if 'RNA' in t];\nos.makedirs('reverse',exist_ok=True)\nids=sorted(groups); chunks=[ids[i:i+8] for i in range(0,len(ids),8)]\ndef fetch(chunk):\n payload={'queries':[{'entryId':k.lower(),'query':'atoms','params':{'atom_site':[{'label_entity_id':e} for e in groups[k]]}} for k in chunk],'encoding':'cif','asTarGz':True};r=requests.post('https://models.rcsb.org/v1/query-many',json=payload,timeout=100);print('batch fetch',chunk[0],r.status_code,len(r.content),flush=True);r.raise_for_status();\n with tarfile.open(fileobj=io.BytesIO(r.content),mode='r:gz') as tar:\n  for f in tar:\n   text=tar.extractfile(f).read(); b=gemmi.cif.read_string(text).sole_block();pdb=b.name.upper(); nr=len(b.find_values('_atom_site.id'));\n   if not nr:print('bad',f.name,text[:800],flush=True);continue\n   with gzip.open('reverse/'+pdb+'.cif.gz','wb',compresslevel=2) as z:z.write(text)\nwith concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(fetch,chunks))\nPY\nnohup python reverse.py > reverse.log 2>&1 </dev/null & echo $! > reverse.pid\npython - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nfor u in ['https://onquadro.cs.put.poznan.pl/api/Quadruplex/GetQuadruplexById?id=798','https://www.nakb.org/atlas=8P7Y']:\n r=requests.get(u,timeout=30);print(r.status_code)\nPY\ncat reverse.log | cut -c1-120; python - <<'PY'\nimport json\nx=json.load(open('id2_paper'))[0]['documents'][0];print(x['id']);\nPY",
+   "returncode": 0,
+   "output_chars": 66,
+   "output_preview": "200\n200\nn 117 empty [] ['3', '4', '5', '7', '8', '38']\nPMC6995151\n"
+  },
+  {
+   "step": 31,
+   "t_s": 688.6,
+   "tool": "bash",
+   "intent": "I’ll run the same tetrad test across those RNA coordinates, with a known G-quadruplex as a positive control.",
+   "command": "cat reverse.log | cut -c1-250 | tail -25; ls reverse | wc -l; python - <<'PY'\nimport inspect,rnapolis.parser,rnapolis.annotator\nprint(inspect.signature(rnapolis.parser.read_3d_structure));print(inspect.signature(rnapolis.annotator.extract_base_interactions))\nPY\ncat > checkrev.py <<'PY'\nimport concurrent.futures,json,os,logging,gzip,time,sys\nfrom pathlib import Path\nos.environ['LOGLEVEL']='ERROR';os.environ['OPENBLAS_NUM_THREADS']='1'\nfrom rnapolis.parser import read_3d_structure\nfrom rnapolis.annotator import extract_base_interactions\nfrom eltetrado.analysis import eltetrado\n\ndef analyze(f):\n try:\n  with gzip.open(f,'rt') as z:s=read_3d_structure(z,1,nucleic_acid_only=True)\n  a=eltetrado(extract_base_interactions(s,1),s,False); h=[str(e)[:1000] for e in a.helices];return [f.name.split('.')[0],len(s.residues),len(a.tetrads),len(a.tetrad_pairs),h]\n except Exception as e:return [f.name.split('.')[0],'error',repr(e)]\nif __name__=='__main__':\n files=sorted(Path('reverse').glob('*.cif.gz'),key=lambda f:f.stat().st_size,reverse=True)\n with concurrent.futures.ProcessPoolExecutor(6) as p,open('reverse-results.jsonl','w') as w:\n  futs=[p.submit(analyze,f) for f in files]\n  for f in concurrent.futures.as_completed(futs):w.write(json.dumps(f.result())+'\\n');w.flush()\nPY\ncat reverse.log | cut -c1-230 | tail -20; ls reverse | wc -l",
+   "returncode": 0,
+   "output_chars": 332,
+   "output_preview": "n 117 empty [] ['3', '4', '5', '7', '8', '38']\n0\n(cif_or_pdb: IO[str], model: Optional[int] = None, nucleic_acid_only: bool = False) -> rnapolis.tertiary.Structure3D\n(tertiary_structure: rnapolis.tertiary.Structure3D, model: Optional[int] = None) -> rnapolis.common.BaseInteractions\nn 117 empty [] ['3', '4', '5', '7', '8', '38']\n0\n"
+  },
+  {
+   "step": 32,
+   "t_s": 701.2,
+   "tool": "bash",
+   "intent": "I’ll verify that the batch download returned usable RNA coordinates and that the control structure is included before interpreting any negative results.",
+   "command": "date -u; cat reverse.log | cut -c1-190 | tail -25; ps -p $(cat reverse.pid) -o pid,etimes,rss,pcpu,comm; ls reverse | wc -l; python - <<'PY'\nimport requests,json\nq={'queries':[{'entryId':'8vv2','query':'atoms','params':{'atom_site':[{'label_entity_id':'2'}]}},{'entryId':'9ca4','query':'atoms','params':{'atom_site':[{'label_entity_id':'3'}]}}],'encoding':'cif','asTarGz':True}\nfor method in ['GET','POST']:\n try:\n  u='https://models.rcsb.org/v1/query-many';r=requests.get(u,params={'query':json.dumps(q)},timeout=8) if method=='GET' else requests.post(u,json=q,timeout=8);print(method,r.status_code,r.headers.get('content-type'),len(r.content),r.content[:80]);\n except Exception as e:print(str(e)[:130])\nPY",
+   "returncode": 0,
+   "output_chars": 599,
+   "output_preview": "Mon Dec  7 07:02:51 UTC 2026\nn 117 empty [] ['3', '4', '5', '7', '8', '38']\nbatch fetch 6ID0 200 1563242\nbatch fetch 7DCO 200 1160654\n    PID ELAPSED   RSS %CPU COMMAND\n 801100      23 75800  2.0 python\n16\nGET 500 text/html; charset=utf-8 148 b'<!DOCTYPE html>\\n<html lang=\"en\">\\n<head>\\n<meta charset=\"utf-8\">\\n<title>Error</tit'\nPOST 200 application/tar+gzip 17879 b'\\x1f\\x8b\\x08\\x00\\x00\\x00\\x00\\x00\\x00\\x03\\xed\\x9d\\xdbo\\\\\\xc7\\x91\\xf0\\xf3\\xac\\xbf\\xe2@y\\xe0\\xee\\xc2:\\xe8\\xfb%/\\x02=VLc\\xd7$\\xe1X\\x0bd\\x83`0\"G\\xd2d\\xc9\\x19yf\\xe8XY\\xec\\xff\\xfe\\xa1\\xaa\\xfaV}\\xcePT\\xac<\\xec\\x87p7\\x16\\xd9\\xa7\\xcf\\xefT'\n"
+  },
+  {
+   "step": 33,
+   "t_s": 711.0,
+   "tool": "bash",
+   "intent": "I’ll compare the independent screen with the catalogued hits and flag any entry whose coordinates support a different conclusion.",
+   "command": "cat > revwatch.py <<'PY'\nfrom checkrev import *\nfrom multiprocessing import get_context\nimport glob\nif __name__=='__main__':\n seen=set();futs=set();written=0;started=time.monotonic()\n with concurrent.futures.ProcessPoolExecutor(6,mp_context=get_context('fork')) as p,open('reverse-results.jsonl','w') as w:\n  while (len(seen)<118 or futs) and time.monotonic()-started<420:\n   files=set(Path('reverse').glob('*.cif.gz'))-seen; todo=[f for f in files if time.time()-f.stat().st_mtime>1];todo.sort(key=lambda f: (f.name[:4]!='8VV2',-f.stat().st_size));\n   for f in todo:futs.add(p.submit(analyze,f));seen.add(f)\n   if futs:\n    done,futs=concurrent.futures.wait(futs,timeout=2,return_when=concurrent.futures.FIRST_COMPLETED)\n    for ff in done:\n     result=ff.result(); w.write(json.dumps(result)+'\\n');w.flush();written+=1\n   else:time.sleep(1)\n  print('read',len(seen),'done',written)\nPY\nnohup env OPENBLAS_NUM_THREADS=1 python revwatch.py > revwatch.log 2>&1 </dev/null & echo $! > revwatch.pid\ncat reverse.log | cut -c1-190 | tail -20; ls reverse | wc -l; python - <<'PY'\nimport gemmi,glob\nf=glob.glob('reverse/*.cif.gz')[0];b=gemmi.cif.read(f).sole_block();print(f,b.name,[(r[0],r[1]) for r in b.find('_entity_poly.',['entity_id','type'])],len(b.find_values('_atom_site.id')))\nPY",
+   "returncode": 0,
+   "output_chars": 257,
+   "output_preview": "n 117 empty [] ['3', '4', '5', '7', '8', '38']\nbatch fetch 6ID0 200 1563242\nbatch fetch 7DCO 200 1160654\n16\nreverse/6ID0.cif.gz 6ID0 [('2', 'polyribonucleotide'), ('5', 'polyribonucleotide'), ('16', 'polyribonucleotide'), ('17', 'polyribonucleotide')] 8349\n"
+  },
+  {
+   "step": 34,
+   "t_s": 734.0,
+   "tool": "bash",
+   "intent": "I’ll check ONQUADRO’s own description of its annotation method and confirm the enzyme and RNA-chain identifiers used in the candidate list.",
+   "command": "python - <<'PY'\nimport requests,json\nfrom bs4 import BeautifulSoup\nu='https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/34986600/unicode';r=requests.get(u,timeout=18);print('pub',r.status_code)\nif r.ok:\n try:\n  passages=r.json()[0]['documents'][0]['passages']; print('\\n'.join(p['text'][:1600] for p in passages if 'tetrad' in p['text'].lower() and ('stack' in p['text'].lower() or 'parameter' in p['text'].lower()))[:4400]);open('paper_onquadro.json','wb').write(r.content)\n except ValueError: print(r.text[:200])\nPY\ncat reverse.log | cut -c1-220 | tail -20; ls reverse | wc -l; wc -l reverse-results.jsonl; tail -5 reverse-results.jsonl | cut -c1-190; tail -4 revwatch.log | cut -c1-230",
+   "returncode": 0,
+   "output_chars": 4661,
+   "output_preview": "pub 200\nONQUADRO is an advanced database system that supports the study of the structures of canonical and non-canonical quadruplexes. It combines a relational database that collects comprehensive information on tetrads, quadruplexes, and G4-helices; programs to compute structure parameters and visualise the data; scripts for statistical analysis; automatic updates and newsletter modules; and a web application that provides a user interface. The database is a self-updating resource, with new information arriving once a week. The preliminary data are downloaded from the Protein Data Bank, proce"
+  },
+  {
+   "step": 35,
+   "t_s": 755.2,
+   "tool": "bash",
+   "intent": "I’ll check the RNA-only screen for positive calls and verify whether any missing coordinates could affect the conclusion.",
+   "command": "cat reverse.log | tail -26 | cut -c1-230; date -u; ls reverse | wc -l; ps -p $(cat reverse.pid) -o etimes,cmd; python - <<'PY'\nimport json\np=json.load(open('paper_onquadro.json'))[0]['documents'][0];print('ONQUADRO PMCID',p.get('id'));print([i['text'][:700] for i in p['passages'] if 'non-stacking' in i['text'] or 'lack of stacking' in i['text']][:4]);\nPY\nls -lh reverse | tail -3; python - <<'PY'\nimport requests,gemmi,concurrent.futures\nfrom bs4 import BeautifulSoup\nfrom datetime import datetime\nfrom onqdata import ids\n# verify landed PDB entries and citations\ndef check(k):\n r=requests.get('https://www.rcsb.org/structure/'+k,timeout=25);print(k,r.status_code,BeautifulSoup(r.content,'html.parser').title.get_text()[:180])\nwith concurrent.futures.ThreadPoolExecutor(4) as p:list(p.map(check,ids))\nPY",
+   "returncode": 0,
+   "output_chars": 921,
+   "output_preview": "n 117 empty [] ['3', '4', '5', '7', '8', '38']\nbatch fetch 6ID0 200 1563242\nbatch fetch 7DCO 200 1160654\nbatch fetch 3JB9 502 229\nbatch fetch 5Z57 502 229\nbatch fetch 7ZW0 502 229\nMon Dec  7 07:03:44 UTC 2026\n16\nELAPSED CMD\n     77 python reverse.py\nONQUADRO PMCID PMC8728301\n[]\n-rw-r--r-- 1 10204 10204 209K Dec  7 07:02 7W59.cif.gz\n-rw-r--r-- 1 10204 10204 209K Dec  7 07:02 7W5A.cif.gz\n-rw-r--r-- 1 10204 10204 209K Dec  7 07:02 7W5B.cif.gz\n7D6Z 200 RCSB PDB - 7D6Z: Molecular model of the cryo-EM structure of 70S ribosome in complex with peptide deformylase and trigger factor\n9WNR 200 RCSB PDB "
+  },
+  {
+   "step": 36,
+   "t_s": 787.4,
+   "tool": "bash",
+   "intent": "I’ll validate the stacking test on the DHX36 control while the remaining EM models are being checked.",
+   "command": "python - <<'PY'\nimport requests,subprocess,gzip,gemmi,json\nfrom checkrev import analyze\nfrom pathlib import Path\np=Path('8VV2.cif.gz');\nif not p.exists(): p.write_bytes(requests.get('https://files.rcsb.org/download/8VV2.cif.gz',timeout=30).content)\nprint('control',str(analyze(p))[:800]);\nPY\ncat reverse.log | cut -c1-180 | tail -25; wc -l reverse-results.jsonl; ls reverse | wc -l; du -sh reverse check",
+   "returncode": 0,
+   "output_chars": 1066,
+   "output_preview": "control ['8VV2', 23, 3, 2, ['n4-helix with 3 tetrads\\n  Op+ VIII 1a -(ppp) quadruplex with 3 tetrads\\n    Tags: parallel\\n    Handedness: right\\n    Tetrad polarities: anticlockwise, anticlockwise, anticlockwise\\n    C.G2 C.G6 C.G11 C.G15 cWH cWH cWH cWH O+ VIIIa planarity=0.12  \\n      direction=parallel rise=3.21 twist=34.35\\n    C.G3 C.G7 C.G12 C.G16 cWH cWH cWH cWH O+ VIIIa planarity=0.13  \\n      direction=parallel rise=3.58 twist=23.62\\n    C.G4 C.G8 C.G13 C.G17 cWH cWH cWH cWH O+ VIIIa planarity=0.36  \\n\\n    Tracts:\\n      C.G2, C.G3, C.G4\\n      C.G6, C.G7, C.G8\\n      C.G11, C.G12, C"
+  },
+  {
+   "step": 37,
+   "t_s": 802.2,
+   "tool": "bash",
+   "intent": "I’ll use the deposited coordinate files for entries that the RNA-subset service did not return, so failed downloads are not counted as negative results.",
+   "command": "vecura help http; python - <<'PY'\nimport inspect\nfrom vecura import http\nprint(inspect.signature(http.get_many));print(inspect.getdoc(http.get_many));\nPY\ncat reverse.log | tail -16 | cut -c1-200; wc -l reverse-results.jsonl; ls reverse | wc -l; date -u",
+   "returncode": 0,
+   "output_chars": 297,
+   "output_preview": "[platform tool help omitted: http]\n(urls, workers=6, params=None)\nNone\nn 117 empty [] ['3', '4', '5', '7', '8', '38']\nbatch fetch 6ID0 200 1563242\nbatch fetch 7DCO 200 1160654\nbatch fetch 3JB9 502 229\nbatch fetch 5Z57 502 229\nbatch fetch 7ZW0 502 229\nbatch fetch 7AIH 502 229\n16 reverse-results.jsonl\n16\nMon Dec  7 07:04:32 UTC 2026"
+  },
+  {
+   "step": 38,
+   "t_s": 816.1,
+   "tool": "bash",
+   "intent": "I’ll check the remaining substrate classes in smaller batches, including spliceosomal RNA, tRNA and the short RNAs bound to topoisomerases.",
+   "command": "cat > rev_fill.py <<'PY'\nfrom pathlib import Path\nfrom concurrent.futures import ThreadPoolExecutor,as_completed\nimport io,json,requests,tarfile,gemmi,gzip,os\nfrom vecura import http\n\nd=json.load(open('reverse_entities.json'));g={i['pdbid']:[j for j,t in zip(i['polymer.entity_id'],i['polymer.rcsb_polymer_type']) if 'RNA' in t] for i in d['docs'] if 'RNA' in i['polyclass'] and 'Protein' in i['polyclass']}; g['8VV2']=['2'];\n# Existing tested datasets can be reused rather than fetching more.\nfor k in list(g):\n f=Path(k+'.cif.gz'); dst=Path('reverse',f.name)\n if f.exists() and not dst.exists(): os.link(f,dst)\nmissing=sorted(k for k in g if not Path('reverse',k+'.cif.gz').exists());mid=len(missing)//2; groups=[missing[i:i+3] for i in range(0,len(missing),3)];\ndef get(group):\n group=[k for k in group if not Path('reverse',k+'.cif.gz').exists()];\n if not group:return\n q={'queries':[{'entryId':k.lower(),'query':'atoms','params':{'atom_site':[{'label_entity_id':x} for x in g[k]]}} for k in group],'encoding':'cif','asTarGz':True}\n try:\n  r=requests.post('https://models.rcsb.org/v1/query-many',json=q,timeout=28);r.raise_for_status();\n  with tarfile.open(fileobj=io.BytesIO(r.content),mode='r:gz') as tar:\n   for f in tar:\n    data=tar.extractfile(f).read(); k=data.split(b'\\n',1)[0][5:].strip().decode().upper();assert k in group and b'_atom_site.id' in data\n    dest=Path('reverse',k+'.cif.gz'); tmp=dest.with_suffix('.temp');tmp.write_bytes(gzip.compress(data,compresslevel=1));os.replace(tmp,dest)\n except Exception as e:\n  print(group,'fallback',str(e)[:70],flush=True); urls=['https://files.rcsb.org/download/'+k+'.cif' for k in group];texts=http.get_many(urls,workers=2);print('fallback type',type(texts).__name__,type(texts[0]).__name__ if isinstance(texts,list) else str(list(texts)[:1]),flush=True);\n  for k,text in zip(group,texts):\n   if isinstance(text,str) and '_atom_site.id' in text:\n    dest=Path('reverse',k+'.cif.gz'); tmp=dest.with_suffix('.temp2');tmp.write_bytes(gzip.compress(text.encode(),compresslevel=1));os.replace(tmp,dest)\nwith ThreadPoolExecutor(4) as p:list(p.map(get,groups))\nPY\n# avoid duplicate batches that were timing out\nif ps -p $(cat reverse.pid) -o args= | grep -q 'python reverse.py'; then kill $(cat reverse.pid); fi\nnohup python rev_fill.py > revfill.log 2>&1 </dev/null & echo $! >revfill.pid\npython - <<'PY'\nimport json\nprint('now',len(list(__import__('pathlib').Path('reverse').glob('*.cif.gz'))));\nPY",
+   "returncode": 0,
+   "output_chars": 7,
+   "output_preview": "now 16\n"
+  },
+  {
+   "step": 39,
+   "t_s": 833.0,
+   "tool": "bash",
+   "intent": "I’ll check the geometry measurements and prepare the four catalogue IDs alongside their RNA and protein chain assignments.",
+   "command": "python - <<'PY'\nfrom pathlib import Path\nimport json\nprint('reverse input',len(list(Path('reverse').glob('*.cif.gz'))));rs=[json.loads(s) for s in open('reverse-results.jsonl')]; print('done',len(rs),'hits',[(a[0],a[3]) for a in rs if len(a)>4 and a[4]],'err',[a for a in rs if len(a)<5]);\nPY\ncat revfill.log | cut -c1-160 | tail -15; cat reverse.log | cut -c1-160 | tail -8; ps -p $(cat revfill.pid),$(cat revwatch.pid) -o etimes,pcpu,rss,comm; python - <<'PY'\nimport json\np=json.load(open('paper_onquadro.json'))[0]['documents'][0];\nfor x in p['passages']:\n t=x['text'];\n if 'relaxed' in t.lower() or 'spurious' in t.lower():print(t[:1400]);\nPY",
+   "returncode": 0,
+   "output_chars": 890,
+   "output_preview": "reverse input 49\ndone 21 hits [('8VV2', 2)] err []\n    result = self.fn(*self.args, **self.kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/work/[id]/reverse.py\", line 10, in fetch\n    payload={'queries':[{'entryId':k.lower(),'query':'atoms','params':{'atom_site':[{'label_entity_id':e} for e in groups[k]]}} for k in chunk],'encoding':'cif'\n                                                                                                                                                                \n  File \"/usr/local/lib/python3.12/site-packages/r"
+  },
+  {
+   "step": 40,
+   "t_s": 850.6,
+   "tool": "bash",
+   "intent": "I’ll verify the key distinction against the primary methods paper: mixed-base tetrads can qualify, but they still need to stack.",
+   "command": "python - <<'PY'\nimport json, pathlib\np=json.load(open('id2_paper'))[0]['documents'][0];print('Method:',next(x['text'] for x in p['passages'] if x['text'].startswith('The building unit'))[:600]);\ns=json.load(open('paper_onquadro.json'))[0]['documents'][0];print('ONQUADRO accession',s['id']);\nfor k in ['7D6Z','8P7Y','8ZFI','9WNR']:\n d=json.load(open(k+'_onq.json'));doc=next(x for x in json.load(open('candfull.json'))['docs'] if x['pdbid']==k);print(k,doc['released'],doc['exptlmethod'],doc['resolution'], d['id'],d['type'],d['sequence'])\nprint('input',len(list(pathlib.Path('reverse').glob('*.cif.gz'))),'screened',sum(1 for x in open('reverse-results.jsonl')))\nPY\ncat revfill.log | tail -10 | cut -c1-160; cat revwatch.log | tail -4 | cut -c1-200; du -sh reverse",
+   "returncode": 0,
+   "output_chars": 952,
+   "output_preview": "Method: The building unit of the quadruplex is a tetrad (called also a quartet). Single tetrad is made up of four nucleotide residues arranged in a plane. Each of them forms two non-canonical bonds (one along the Watson-Crick edge, and one along the Hoogsteen edge) with the others. If at least two tetrads are stacked upon one another at a distance of about 3.3 Å, the quadruplex is created. Its structure is considered at the sequence level, examining the N-tracts which are part of the motif. The 3D structure analysis encompasses the properties of tetrads, stems and loops that connect external q"
+  },
+  {
+   "step": 41,
+   "t_s": 857.4,
+   "tool": "bash",
+   "intent": "I’ll check the remaining models for any accepted tetrad stack and verify that the positive control is detected as expected.",
+   "command": "python - <<'PY'\nfrom pathlib import Path\nimport json,os\ns=[json.loads(x) for x in open('reverse-results.jsonl')];print('input',len(list(Path('reverse').glob('*.cif.gz'))),'finished',len(s),'positive',[(r[0],len(r[4])) for r in s if len(r)>4 and r[4]],'error',[(r[0],r[2]) for r in s if len(r)<5]);print('classified candidates',[r[:4] for r in s if r[0] in ['7D6Z','8P7Y','8ZFI','9WNR']]);\nPY\ncat revfill.log | tail -8 | cut -c1-150; ps -p $(cat revfill.pid) -o etimes,comm",
+   "returncode": 0,
+   "output_chars": 451,
+   "output_preview": "input 61 finished 55 positive [('8VV2', 1)] error []\nclassified candidates [['8ZFI', 4800, 1, 0], ['8P7Y', 4756, 1, 0], ['9WNR', 4800, 1, 0], ['7D6Z', 4761, 3, 0]]\n['7AOI', '7BGB', '7BL5'] fallback HTTPSConnectionPool(host='models.rcsb.org', port=443): Read timed out.\n['7ZW0', '8C6J', '8CH6'] fallback HTTPSConnectionPool(host='models.rcsb.org', port=443): Read timed out.\nfallback type list str\nfallback type list str\nELAPSED COMMAND\n     41 python\n"
+  },
+  {
+   "step": 42,
+   "t_s": 864.0,
+   "tool": "bash",
+   "intent": "I’ll let the broader screen finish and check that every reported negative comes from an analyzed structure.",
+   "command": "python - <<'PY'\nimport os,time,json\nfrom pathlib import Path\np=int(open('revfill.pid').read());until=time.monotonic()+110\nwhile time.monotonic()<until:\n n=sum(1 for x in open('reverse-results.jsonl'))\n if n>=118:break\n time.sleep(3)\ns=[json.loads(x) for x in open('reverse-results.jsonl')];print('done',len(s),'coordinates',len(list(Path('reverse').glob('*.cif.gz'))));print('hit',[(r[0],str(r[4])[:120]) for r in s if len(r)>4 and r[4]],'errors',[r for r in s if len(r)<5]);print('fetch notes',Path('revfill.log').read_text()[-1900:]);\nPY",
+   "returncode": 0,
+   "output_chars": 831,
+   "output_preview": "done 118 coordinates 118\nhit [('8VV2', \"['n4-helix with 3 tetrads\\\\n  Op+ VIII 1a -(ppp) quadruplex with 3 tetrads\\\\n    Tags: parallel\\\\n    Handedness: right\\\\n  \")] errors []\nfetch notes ['7AOI', '7BGB', '7BL5'] fallback HTTPSConnectionPool(host='models.rcsb.org', port=443): Read timed out.\n['7ZW0', '8C6J', '8CH6'] fallback HTTPSConnectionPool(host='models.rcsb.org', port=443): Read timed out.\nfallback type list str\nfallback type list str\n['8I0U', '8I0V', '8I0W'] fallback HTTPSConnectionPool(host='models.rcsb.org', port=443): Read timed out.\nfallback type list str\n['8P2K', '8QO9', '8QW9'] f"
+  }
+ ],
+ "n_steps": 42,
+ "final_answer": "**Four PDB entries are annotated as matches, but I found no coordinate-verified match** among structures released by **28 February 2026**. The distinction is whether the RNA actually forms a quadruplex: mixed-base tetrads can qualify, but at least two tetrads must stack. [1](https://doi.org/10.1186/s12859-020-3385-1)\n\nThe four database hits are **7D6Z** [2](https://onquadro.cs.put.poznan.pl/quadruplex/798), **8P7Y** [3](https://onquadro.cs.put.poznan.pl/quadruplex/1318), **8ZFI** [4](https://onquadro.cs.put.poznan.pl/quadruplex/1413), and **9WNR** [5](https://onquadro.cs.put.poznan.pl/quadruplex/1500). All four are EM structures of bacterial ribosomes containing **trigger factor**, a peptidyl-prolyl cis–trans isomerase (EC 5.2.1.8). [6](https://enzyme.expasy.org/EC/5.2.1.8)\n\n**What the coordinates show:** In each entry, ONQUADRO identifies the same two mixed-base tetrads in 16S rRNA: G–C–A–U and C–G–C–G. In the deposited models, their base-ring centers are **22.2–22.9 Å apart**, and even the closest ring atoms across the two tetrads are **10.0–11.1 Å apart**. The tetrads therefore **do not stack**. It is their separation, not their mixed-base composition, that rules out the annotated quadruplex. [1](https://doi.org/10.1186/s12859-020-3385-1) [2](https://onquadro.cs.put.poznan.pl/quadruplex/798) [3](https://onquadro.cs.put.poznan.pl/quadruplex/1318) [4](https://onquadro.cs.put.poznan.pl/quadruplex/1413) [5](https://onquadro.cs.put.poznan.pl/quadruplex/1500)\n\nAs a cross-check, I screened the coordinates of **all 117 RNA-containing EM entries returned by the NAKB isomerase search** through the cutoff. None yielded a stacked RNA quadruplex. The same analysis recovered the three stacked RNA G-tetrads in the positive control **8VV2**, whose protein is the helicase DHX36. [7](https://www.nakb.org/) [8](https://doi.org/10.1016/j.celrep.2025.116136) This conclusion applies to **resolved RNA in the deposited models**; it does not rule out an unmodeled or transient quadruplex.\n\n## References\n1. ElTetrado: a tool for identification and classification of tetrads and quadruplexes — https://doi.org/10.1186/s12859-020-3385-1\n2. ONQUADRO: RNA motif in PDB 7D6Z — https://onquadro.cs.put.poznan.pl/quadruplex/798\n3. ONQUADRO: RNA motif in PDB 8P7Y — https://onquadro.cs.put.poznan.pl/quadruplex/1318\n4. ONQUADRO: RNA motif in PDB 8ZFI — https://onquadro.cs.put.poznan.pl/quadruplex/1413\n5. ONQUADRO: RNA motif in PDB 9WNR — https://onquadro.cs.put.poznan.pl/quadruplex/1500\n6. ENZYME: EC 5.2.1.8, peptidylprolyl isomerase — https://enzyme.expasy.org/EC/5.2.1.8\n7. Nucleic Acid Knowledgebase — https://www.nakb.org/\n8. Structural basis for dual DNA and RNA specificity of the G-quadruplex-resolving DEAH-box helicase DHX36 — https://doi.org/10.1016/j.celrep.2025.116136",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 66.7,
+  "solved": false
+ }
+}

@@ -1,0 +1,84 @@
+{
+ "task": "DD79",
+ "dataset_task_id": "6a1d2459970e88cd7cd5b551",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how ChEMBL records H37Rv targets and how to verify their reviewed status and sequence lengths against UniProt release 2026_01.",
+   "command": "ls -al; cat /srv/shared/MANIFEST.tsv; ls /vecura/docs/apis | grep -Ei 'chembl|uniprot|transport|batch'; vecura help data; vecura help chembl",
+   "returncode": 0,
+   "output_chars": 5770,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 9.8,
+   "tool": "bash",
+   "intent": "I’ll retrieve the H37Rv target list, keeping protein complexes as well as single proteins so their parent target IDs aren’t missed.",
+   "command": "cat /vecura/docs/apis/kb-{chembl,uniprot}.md; python - <<'PY'\nimport requests,concurrent.futures\nurls={'status':'https://www.ebi.ac.uk/chembl/api/data/status.json','targets':'https://www.ebi.ac.uk/chembl/api/data/target.json?tax_id=83332&limit=1000&only=pref_name,target_chembl_id,organism,tax_id,target_type,target_components','upstatus':'https://rest.uniprot.org/uniprotkb/search?query=taxonomy_id%3A83332%20AND%20reviewed%3Atrue&size=1&format=tsv','chftp':'https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_37/','upftp':'https://ftp.uniprot.org/pub/databases/uniprot/previous_major_releases/release-2026_01/'}\ndef get(x):\n k,u=x\n try:\n  r=requests.get(u,timeout=50); print(k,r.status_code,len(r.content),r.headers.get('x-uniprot-release'),r.text[:500]); open(k+'.raw','wb').write(r.content)\n except Exception as e: print(k,e)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:list(ex.map(get,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 6335,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 44.4,
+   "tool": "bash",
+   "intent": "I’ll check the component accessions too: a target labeled at the species level in ChEMBL can still contain an H37Rv protein.",
+   "command": "python - <<'PY'\nimport json\nfrom bs4 import BeautifulSoup\nfor r in json.load(open('targets.raw'))['targets']: print(r['target_chembl_id'],r['target_type'],r['pref_name'],[(c['accession'],c['component_id']) for c in r['target_components']])\nfor f in ('chftp','upftp'): print(f,BeautifulSoup(open(f+'.raw'), 'html.parser').get_text())\nPY\ncat /vecura/docs/apis/kb-batch.md | head -140; vecura help http",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 4,
+   "t_s": 57.4,
+   "tool": "bash",
+   "intent": "I’ll cross-match the v37 ChEMBL–UniProt mapping with reviewed H37Rv entries and inspect which mapped proteins use ATP hydrolysis for transport.",
+   "command": "cat upftp.raw | grep href; python - <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests\nbase='https://www.ebi.ac.uk/chembl/api/data/'\nurls={'map':'https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_37/chembl_uniprot_mapping.txt','up':'https://rest.uniprot.org/uniprotkb/stream','species':base+'target.json','uniarc':'https://rest.uniprot.org/unisave/O53645','c37':'https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_37/chembl_37.fa.gz'}\npar={'up':dict(query='organism_id:83332 AND reviewed:true',format='tsv',fields='accession,id,reviewed,protein_name,gene_names,length,ec,go_f,xref_chembl'),'species':dict(organism__icontains='Mycobacterium tuberculosis',limit=1000,only='pref_name,target_chembl_id,organism,tax_id,target_type,target_components'),'uniarc':dict(format='json')}\ndef get(k):\n try:\n  r=requests.get(urls[k],params=par.get(k),timeout=65); print(k,r.status_code,len(r.content),(r.text[:240] if k!='c37' else r.content[:30])); open(k+'.raw','wb').write(r.content)\n except Exception as e: print(k,e)\nwith ThreadPoolExecutor(6) as ex: list(ex.map(get,urls))\nPY\nhead -5 map.raw; grep -iE 'transporter|efflux|ATP synth|ATPase|translocase' map.raw | grep -iE 'Mycobacterium|MYCTU' | head -100; du -h *.raw",
+   "returncode": 0,
+   "output_chars": 3218,
+   "output_preview": "   <tr><th valign=\"top\"><img src=\"/icons/blank.gif\" alt=\"[ICO]\"></th><th><a href=\"?C=N;O=D\">Name</a></th><th><a href=\"?C=M;O=A\">Last modified</a></th><th><a href=\"?C=S;O=A\">Size</a></th><th><a href=\"?C=D;O=A\">Description</a></th></tr>\n<tr><td valign=\"top\"><img src=\"/icons/back.gif\" alt=\"[PARENTDIR]\"></td><td><a href=\"/pub/databases/uniprot/previous_major_releases/\">Parent Directory</a></td><td>&nbsp;</td><td align=\"right\">  - </td><td>&nbsp;</td></tr>\n<tr><td valign=\"top\"><img src=\"/icons/unknown.gif\" alt=\"[   ]\"></td><td><a href=\"RELEASE.metalink\">RELEASE.metalink</a></td><td align=\"right\">20"
+  },
+  {
+   "step": 5,
+   "t_s": 76.6,
+   "tool": "bash",
+   "intent": "I’ll distinguish ATP-driven transport proteins from other ATP-consuming enzymes, and check whether the candidate sequences changed between releases.",
+   "command": "python - <<'PY'\nimport json,pandas as pd,re\nm=pd.read_csv('map.raw',sep='\\t',comment='#',names=['Entry','target','pref','type']); u=pd.read_csv('up.raw',sep='\\t'); comp=m.merge(u,on='Entry'); comp.to_csv('joined.tsv',sep='\\t',index=False); print(len(u),len(comp));print(comp[comp.apply(lambda s:bool(re.search('transporter|transporting|efflux|translocase|translocating|ATP synth|ATPase|secretion',str(s['pref'])+str(s['Protein names'])+str(s['Gene Ontology (molecular function)']),re.I)),axis=1)][['target','pref','Entry','Protein names','Length','Gene Ontology (molecular function)']].to_string(index=False));\nprint('\\n\\n===========SPECIES==========');\nfor r in json.load(open('species.raw'))['targets']:print(r['target_chembl_id'],r['tax_id'],r['pref_name'],','.join(c['accession'] or '' for c in r['target_components']))\nprint('uniprot rev hist',json.load(open('uniarc.raw'))['results'][:6])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "2355 186\n       target                                                 pref  Entry                                                                                                                                                                                                                                                                                              Protein names  Length                                                                                                                                                                                                       Gene Ontolog"
+  },
+  {
+   "step": 6,
+   "t_s": 89.1,
+   "tool": "bash",
+   "intent": "I’ll inspect the transporter matches and their ChEMBL classifications to separate catalytic ATPases from noncatalytic transport subunits.",
+   "command": "python - <<'PY'\nimport pandas as pd,json\ns=pd.read_csv('joined.tsv',sep='\\t'); print(s[s.apply(lambda r:any(term in str(r).lower() for term in []),axis=1)] if False else s[s[['Protein names','Gene Ontology (molecular function)','pref']].fillna('').agg(' '.join,axis=1).str.contains('transport|efflux|translocase|translocating|ATP synth|ATPase|secretion|ATP hydrolysis',case=False)][['target','pref','Entry','Length']].to_string(index=False)); print('\\nNON-ENZYME-LIKE STRAIN/SPECIES MAPPINGS');\nfor v in json.load(open('species.raw'))['targets']:\n if any(term in v['pref_name'].lower() for term in ['transloc','efflux','atp synth','transport','mmp','atpase','permease','secretion','pump','export']): print(v['target_chembl_id'],v['tax_id'],v['pref_name'], [(c['accession'],c['component_description'])for c in v['target_components']]);\nprint('ChEMBL record',str([v for v in json.load(open('targets.raw'))['targets'] if v['target_chembl_id']=='CHEMBL3879861'])[:4200]); print('Rv0194 current record',s[s.Entry=='O53645'].T.to_string(index=True,header=False))\nPY",
+   "returncode": 0,
+   "output_chars": 8878,
+   "output_preview": "       target                                                 pref  Entry  Length\n   CHEMBL4165                                 DNA gyrase subunit A P9WG47     838\n   CHEMBL5783      Medium/long-chain-fatty-acid--CoA ligase FadD17 O53551     502\nCHEMBL1741192                        Replicative DNA helicase DnaB P9WMR3     874\nCHEMBL1741171                                         Protein RecA P9WHJ3     790\nCHEMBL3430898            DNA gyrase subunit A/DNA gyrase subunit B P9WG47     838\nCHEMBL4630874 ATP-dependent Clp protease ATP-binding subunit ClpC1 P9WPC9     848\nCHEMBL4662931             "
+  },
+  {
+   "step": 7,
+   "t_s": 101.9,
+   "tool": "bash",
+   "intent": "I’ll verify the length directly from the archived Swiss-Prot sequence and check the assay annotation for the matching ChEMBL target.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures,re,json\nurls={'archived':'https://rest.uniprot.org/unisave/O53645?format=txt&versions=166','assay':'https://www.ebi.ac.uk/chembl/api/data/assay.json?target_chembl_id=CHEMBL3879861&only=assay_chembl_id,description,assay_type,assay_organism,assay_tax_id&limit=1000'}\ndef get(k):\n r=requests.get(urls[k],timeout=50);open(k+'.raw','w').write(r.text);print(k,r.status_code,r.text[:1650]);\n if k=='archived':\n  print([x for x in r.text.splitlines() if x.startswith(('ID ','SQ ','OS ','AC '))][:10]); print('count',len(''.join(re.findall(r'^     ([A-Z ]+)$',r.text,re.M)).replace(' ','')))\nwith concurrent.futures.ThreadPoolExecutor(2) as ex:list(ex.map(get, urls));\nfor v in json.load(open('targets.raw'))['targets']:\n if any(any('ATP hydrolysis' in (x['xref_name'] or '') for x in c['target_component_xrefs']) for c in v['target_components']):print(v['target_chembl_id'],v['pref_name'])\nPY",
+   "returncode": 0,
+   "output_chars": 3218,
+   "output_preview": "archived 200 ID   MDREP_MYCTU             Reviewed;        1194 AA.\nAC   O53645; I6Y740; L0T5S9;\nDT   29-APR-2015, integrated into UniProtKB/Swiss-Prot.\nDT   01-JUN-1998, sequence version 1.\nDT   28-JAN-2026, entry version 166.\nDE   RecName: Full=Multidrug efflux ATP-binding/permease protein Rv0194 {ECO:0000305};\nDE            EC=7.6.2.- {ECO:0000305};\nGN   OrderedLocusNames=Rv0194 {ECO:0000312|EMBL:CCP42922.1},\nGN   RVBD_0194 {ECO:0000312|EMBL:AFN48045.1};\nGN   ORFNames=P425_00203 {ECO:0000312|EMBL:KBJ41303.1};\nOS   Mycobacterium tuberculosis (strain ATCC 25618 / H37Rv).\nOC   Bacteria; Bacill"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "| Parent ChEMBL target ID | Canonical UniProt ID | Length (aa) |\n|---|---|---:|\n| CHEMBL3879861 | O53645 | 1194 |",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

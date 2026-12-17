@@ -1,0 +1,34 @@
+{
+ "task": "DD54",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa934c",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll read the B-chain coordinates from UniProt, digest the full precursor, and check which peptides fall wholly inside the chain.",
+   "command": "python - <<'PY'\nimport requests, re\nu='https://rest.uniprot.org/uniprotkb/P01308.json'\nr=requests.get(u,timeout=30);r.raise_for_status();d=r.json();seq=d['sequence']['value'];print(d['primaryAccession'],len(seq),seq)\nfeat,=[f for f in d['features'] if f['type']=='Chain' and f.get('description')=='Insulin B chain']; start,end=(feat['location'][k]['value'] for k in ('start','end'));print(feat)\npeps=[(m.start()+1,m.end(),m.group()) for m in re.finditer(r'[^KR]*[KR]|[^KR]+$',seq)];assert ''.join(p for a,b,p in peps)==seq\neligible=sorted([(len(p),p,a,b) for a,b,p in peps if start<=a and b<=end],reverse=True);print(peps,eligible)\nPY",
+   "returncode": 1,
+   "output_chars": 255,
+   "output_preview": "P01308 110 MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAEDLQVGQVELGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSLYQLENYCN\nTraceback (most recent call last):\n  File \"<stdin>\", line 4, in <module>\nValueError: not enough values to unpack (expected 1, got 0)\n"
+  },
+  {
+   "step": 2,
+   "t_s": 9.4,
+   "tool": "bash",
+   "intent": "I’ll check how UniProt labels the mature B-chain and compare its residue range with the tryptic fragments.",
+   "command": "python - <<'PY'\nimport re,requests\nr=requests.get('https://rest.uniprot.org/uniprotkb/P01308.json',timeout=30);r.raise_for_status();d=r.json();seq=d['sequence']['value']; chain=[f for f in d['features'] if f['type'] in ['Chain','Peptide']];print(chain)\nf,=[f for f in chain if re.search(r'\\bB[ -]chain\\b',f.get('description',''),re.I)];a,b=[f['location'][k]['value'] for k in ('start','end')];peps=[(m.start()+1,m.end(),m[0]) for m in re.finditer(r'[^KR]*[KR]|[^KR]+$',seq)];assert ''.join(s for i,j,s in peps)==seq;print(peps);eligible=sorted([(len(s),s) for i,j,s in peps if a<=i<=j<=b],reverse=True);print(eligible);assert len(eligible)==1 or eligible[0][0]>eligible[1][0]\nPY",
+   "returncode": 0,
+   "output_chars": 616,
+   "output_preview": "[{'type': 'Peptide', 'location': {'start': {'value': 25, 'modifier': 'EXACT'}, 'end': {'value': 54, 'modifier': 'EXACT'}}, 'description': 'Insulin B chain', 'featureId': 'PRO_0000015819'}, {'type': 'Peptide', 'location': {'start': {'value': 90, 'modifier': 'EXACT'}, 'end': {'value': 110, 'modifier': 'EXACT'}}, 'description': 'Insulin A chain', 'featureId': 'PRO_0000015821'}]\n[(1, 6, 'MALWMR'), (7, 46, 'LLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGER'), (47, 53, 'GFFYTPK'), (54, 55, 'TR'), (56, 56, 'R'), (57, 88, 'EAEDLQVGQVELGGGPGAGSLQPLALEGSLQK'), (89, 89, 'R'), (90, 110, 'GIVEQCCTSICSLYQLENYCN')]\n["
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "```json\n{\n  \"longest_b_chain_tryptic_peptide\": \"GFFYTPK\"\n}\n```",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

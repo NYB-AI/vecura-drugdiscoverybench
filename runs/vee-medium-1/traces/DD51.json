@@ -1,0 +1,87 @@
+{
+ "task": "DD51",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9338",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll locate both assay tables in the patent and check how the example numbers connect them to the structures.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; curl -Ls --max-time 50 https://patents.google.com/patent/WO2020055672A1/en -o patent.html; wc -c patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html'),'lxml'); open('pat.txt','w').write(s.get_text('\\n',strip=True)); ts=s.find_all('table'); print(len(ts));print([(i,t.get_text(' ',strip=True)[:150]) for i,t in enumerate(ts)][-40:]);print([a.get('href') for a in s.select('a[itemprop=fullTextUrl]')][:4])\nPY\n grep -inE 'G810R|G810S' pat.txt |tail -70",
+   "args": {
+    "integer": 1
+   },
+   "returncode": 0,
+   "output_chars": 2332,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 9.7,
+   "tool": "bash",
+   "intent": "I’ll try alternate public views of the same publication to recover the original tables.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls=['https://patents.google.com/patent/WO2020055672A1','https://patents.google.com/patent/WO2020055672A1/en?oq=WO2020055672A1','https://patents.google.com/patent/WO2020055672A1/en?','https://data.epo.org/publication-server/rest/v1.2/publication-dates/20200319/patents/WO2020055672NWA1/document.html','https://patents.google.com/patent/WO2020055672A1/fr']\ndef f(iu):\n i,u=iu;r=requests.get(u);print(i,r.status_code,len(r.content),r.text[:90]);open('try'+str(i),'wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,enumerate(urls)))\nPY",
+   "returncode": 0,
+   "output_chars": 520,
+   "output_preview": "3 500 114 {\"code\":9000,\"message\":\"Unhandled internal server error.\",\"description\":\"\",\"timestamp\":\"20\n1 200 2333346 <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <title>WO2020055672A1 - Fused heterocyclic c\n2 200 2333346 <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <title>WO2020055672A1 - Fused heterocyclic c\n4 200 914157 <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <title>WO2020055672A1 - ComposÃ©s hÃ©tÃ©rocy\n0 200 2333346 <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <title>WO2020055672A1 - Fused heterocyclic c\n"
+  },
+  {
+   "step": 3,
+   "t_s": 17.5,
+   "tool": "bash",
+   "intent": "I’ll inspect the assay headings and find the patent PDF so the column order can be verified against the page layout.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('try0'),'lxml');open('pat.txt','w').write(s.get_text('\\n',strip=True));print([(i,t.get_text(' ',strip=True)[:80]) for i,t in enumerate(s.find_all('table'))][-40:]);print([a.get('href') for a in s.select('a[itemprop=fullTextUrl]')]);\nPY\ngrep -inE 'G810R|G810S' pat.txt | tail -40 | cut -c1-700; grep -oE 'https[^\" ]+\\.pdf' try0|head",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[(0, 'Application Number Priority Date Filing Date Title ES19773595T ES2922314T3 ( en '), (1, 'Application Number Priority Date Filing Date Title US201862729337P 2018-09-10 20'), (2, 'Publication Number Publication Date WO2020055672A1 true WO2020055672A1\\n         '), (3, 'Application Number Title Priority Date Filing Date PCT/US2019/049859 Ceased WO20'), (4, 'Country Link US ( 1 ) US11964988B2 ( en ) EP ( 1 ) EP3849986B1 ( en ) JP ( 1 ) J'), (5, '* Cited by examiner, † Cited by third party Publication number Priority date Pub'), (6, '* Cited by examiner, † Cited by third party Publication num"
+  },
+  {
+   "step": 4,
+   "t_s": 27.5,
+   "tool": "bash",
+   "intent": "I’ll check the US family member for machine-readable tables and compare them with the international publication.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup as B\nr=requests.get('https://patents.google.com/patent/US11964988B2/en');s=B(r.content,'lxml');open('us','wb').write(r.content);print(len(r.content),len(s.select('table')));print([(i,t.get_text(' ',strip=True)[:120]) for i,t in enumerate(s.select('table')) if 'G810' in t.get_text()][:35]);print([(i,t.get_text(' ',strip=True)[:90]) for i,t in enumerate(s.select('table'))][-40:]);\nPY\nsed -n '9638,9660p' pat.txt|cut -c1-300; grep -n 'Table [56]' pat.txt|tail -20|cut -c1-180",
+   "returncode": 0,
+   "output_chars": 6838,
+   "output_preview": "4100840 42\n[(3, 'Amino acid position 2 Amino acid position 3 Amino acid position 4 Amino acid position 5 Amino acid position 6 Amino acid'), (5, 'Amino acid position 20 Amino acid position 32 (e.g., S32L) Amino acid position 34 (e.g., D34S) Amino acid position 40 (e'), (8, 'Amino acid position 634 (e.g., C634W) 10 Amino acid position 732 (e.g., E732K) 7 Amino acid position 788 (e.g., I788N) 8'), (12, 'Wild Type Eurofins 3654890-B 0.25 V804M Millipore D8KN029U-C 0.2 G810R Array BioPharma Inc. 160713 2.5 G810S Array BioPh'), (14, 'RET RET RET V804M G810R G810S KIF5B- KIF5B- KIF5B- RET Enz Enz En"
+  },
+  {
+   "step": 5,
+   "t_s": 38.9,
+   "tool": "bash",
+   "intent": "I’ll screen Table 5 for both strict inequalities, excluding missing measurements and treating enzyme values at 10,000 nM as lower bounds.",
+   "command": "cat > screen.py <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('us'),'lxml');ts=s.select('table');print(ts[14].get_text(' ',strip=True));n=k=0\nfor tr in ts[15].select('tr'):\n cells=[v.get_text(' ',strip=True) for v in tr.select('td')];\n if len(cells)!=8: print('other',cells);continue\n n+=1\n try:r,ss,cr,cs=[float(cells[i].replace(',','')) for i in (3,4,6,7)]\n except ValueError:continue\n k+=1\n if cr/cs>2 and ss!=10000 and (r/ss>2 or r==10000 and r/ss==2):\n  print(cells,r/ss,cr/cs)\n  for t in ts[16:27]:\n   for row in t.select('tr'):\n    v=[a.get_text(' ',strip=True) for a in row.select('td')];\n    if v and v[0]==cells[0]:print(v)\nprint(n,k)\nPY\npython screen.py; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('try0'),'lxml');t=s.find(string=lambda t:t and t.strip().startswith('Table 5. IC'));print(str(t.parent)[:500]);print(str(t.parent.parent)[0:3000])\nPY",
+   "returncode": 1,
+   "output_chars": 470,
+   "output_preview": "RET RET RET V804M G810R G810S KIF5B- KIF5B- KIF5B- RET Enz Enz Enz Enz RET RET RET FRET_WT FRET FRET FRET pTYR1062 G810R G810S IC 50 IC 50 IC 50 IC 50 Cell IC 50 Cell IC 50 Cell IC 50 Ex# (nM) (nM) (nM) (nM) (nM) (nM) (nM)\n['74', '353', '6004', '2083', '289', 'N/A', '2944', '918'] 7.2076124567474045 3.206971677559913\nother ['']\n151 49\nTraceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\nAttributeError: 'NoneType' object has no attribute 'parent'\n"
+  },
+  {
+   "step": 6,
+   "t_s": 47.3,
+   "tool": "bash",
+   "intent": "I’ll locate Example 74’s synthesis and reported mass, then check whether PubChem indexes the structure by example number.",
+   "command": "grep -inE 'Example 74\\b' pat.txt|tail -10|cut -c1-800; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('us'),'lxml');open('us.txt','w').write(s.get_text('\\n',strip=True));\nPY\ngrep -in 'Example 74\\b' us.txt|tail -12|cut -c1-800; python - <<'PY'\nimport requests,concurrent.futures\nu='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/{},%20Example%2074/property/SMILES,MolecularFormula/JSON'\ndef f(n):r=requests.get(u.format(n));print(n,r.status_code,r.text[:900])\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,['US11964988','WO2020055672','US20220112214']))\nPY",
+   "returncode": 0,
+   "output_chars": 1753,
+   "output_preview": "10490:Example 74\n10495:The title compound was prepared in a similar fashion as described in the synthesis of l-amino-14- chloro-5-isopropyl-N-methyl-8-oxo-5,6,7,8- tetrahydropyrimido[5\",4\":4',5']pyrrolo[2',3':5,6][l,3]diazepino[l,7-a]indole-ll-carboxamide (Example 74), replacing l-amino-5-isopropyl-N-methyl-8-oxo-5,6,7,8- tetrahydropyrimido[5\",4\":4',5']pyrrolo[2',3':5,6][l,3]diazepino[l,7-a]indole-ll-carboxamide (Example 73) with methyl l-amino-5-isopropyl-8-oxo-5,6,7,8- tetrahydropyrimido[5\",4\":4',5']pyrrolo[2',3':5,6][l,3]diazepino[l,7-a]indole-ll-carboxylate (Example 70) instead. MS (apci) "
+  },
+  {
+   "step": 7,
+   "t_s": 55.2,
+   "tool": "bash",
+   "intent": "I’ll convert the full Example 74 name to a structure and check its calculated protonated mass against the patent measurement.",
+   "command": "sed -n '23901,23904p' us.txt; python - <<'PY'\nfrom urllib.parse import quote\nimport requests\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as D\nname=open('us.txt').read().split('\\nExample 74\\n')[-1].splitlines()[0].replace('″',\"''\").replace('′',\"'\");print(name);r=requests.get('https://opsin.ch.cam.ac.uk/opsin/'+quote(name,safe='')+'.smi');print(r.status_code,r.text[:1200]);\nif r.ok:\n m=Chem.MolFromSmiles(r.text.strip()); print(Chem.MolToSmiles(m),D.CalcMolFormula(m),D.CalcExactMolWt(m)+1.007276);open('smi','w').write(Chem.MolToSmiles(m))\nPY",
+   "returncode": 0,
+   "output_chars": 947,
+   "output_preview": "Example 74\n1-Amino-14-chloro-5-isopropyl-N-methyl-8-oxo-5,6,7,8-tetrahydropyrimido[5″,4″:4′,5′]pyrrolo[2′,3′:5,6][1,3]diazepino[1,7-a]indole-11-carboxamide\nTo a solution of 1-amino-5-isopropyl-N-methyl-8-oxo-5,6,7,8-tetrahydropyrimido[5″,4″:4′,5′]pyrrolo[2′,3′:5,6][1,3]diazepino[1,7-a]indole-11-carboxamide (Example 73) (7 mg, 0.017 mmol) in DMF (174 μL) was added NCS (2.3 mg, 0.017 mmol) at RT and stirred overnight, followed by stirring at 50° C. for 2 d. The reaction was purified using silica chromatography (0-100% DCM in hexanes then 0-10% MeOH in DCM) to yield the title product (2.8 mg, 35%"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "**Compound X is Example 74** of WO2020055672A1. Its RDKit canonical SMILES is [1](https://patents.google.com/patent/WO2020055672A1/en):\n\n```text\nCNC(=O)c1ccc2c(Cl)c3n(c2c1)C(=O)NCc1c-3c2c(N)ncnc2n1C(C)C\n```\n\nOf the 49 examples with all four required measurements in Table 5, only Example 74 satisfies both strict inequalities after applying the enzyme-assay censoring rule. None of its four values is censored. [1](https://patents.google.com/patent/WO2020055672A1/en) [2](https://patents.google.com/patent/US11964988B2/en)\n\n| Assay | G810R $\\mathrm{IC}_{50}$ (nM) | G810S $\\mathrm{IC}_{50}$ (nM) | G810R / G810S |\n|---|---:|---:|---:|\n| KIF5B-RET cell | 2,944 | 918 | **3.21** |\n| RET enzyme | 2,083 | 289 | **7.21** |\n\n## References\n1. WO2020055672A1, *Fused heterocyclic compounds as RET kinase inhibitors*, Table 5 and Example 74 — https://patents.google.com/patent/WO2020055672A1/en\n2. US11964988B2, US family member, Table 5 and Example 74 — https://patents.google.com/patent/US11964988B2/en",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

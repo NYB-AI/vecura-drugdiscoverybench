@@ -1,0 +1,54 @@
+{
+ "task": "DD64",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0177",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which residues and covalent links the deposition assigns to inhibitor chain T.",
+   "command": "python - <<'PY'\nimport requests,gemmi\nid='9L3Q'; r=requests.get(f'https://files.rcsb.org/download/{id}.cif');r.raise_for_status();open('9l3q.cif','wb').write(r.content);b=gemmi.cif.read_file('9l3q.cif').sole_block();print('title',b.find_value('_struct.title'))\nfor cat in ['entity','entity_poly','struct_asym','struct_conn','citation','chem_comp','pdbx_nonpoly_scheme','pdbx_entity_branch']:\n t=b.find_mmcif_category('_'+cat+'.'); print(cat, list(t.tags));\n for row in list(t)[:45]:print([str(x)[:300] for x in row])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "title 'Cryo-EM structure of SARS-CoV-2 PT Spike Protein complex with a potent broad-spectrum macrocyclic peptide inhibitor 6L3-3P11K'\nentity ['_entity.id', '_entity.type', '_entity.src_method', '_entity.pdbx_description', '_entity.formula_weight', '_entity.pdbx_number_of_molecules', '_entity.pdbx_ec', '_entity.pdbx_mutation', '_entity.pdbx_fragment', '_entity.details']\n['1', 'polymer', 'man', \"'Spike glycoprotein'\", '132334.469', '3', '?', '?', '?', '?']\n['2', 'polymer', 'syn', 'TYR-ASP-PRO-28J-LEU-THR-PRO-LEU-GLY-PHE-LYS-CCS-GLY-NH2', '1480.727', '3', '?', '?', '?', '?']\n['3', 'branched', 'ma"
+  },
+  {
+   "step": 2,
+   "t_s": 12.7,
+   "tool": "bash",
+   "intent": "I’ll check the modeled stereochemistry against the residue definitions and the authors’ description of 6L3-3P11K.",
+   "command": "python - <<'PY'\nimport gemmi\nb=gemmi.cif.read_file('9l3q.cif').sole_block()\nfor x in b.find_mmcif_category('_struct_conn.'):\n if 'T' in (x['ptnr1_auth_asym_id'],x['ptnr2_auth_asym_id']):print(list(x))\nfrom itertools import groupby\nfor k,rs in groupby([x for x in b.find_mmcif_category('_atom_site.') if x['auth_asym_id']=='T'],lambda x:(x['auth_seq_id'],x['label_comp_id'])):print(k,[(x['label_atom_id'],x['type_symbol']) for x in rs]);\nPY\nsed -n '1,100p' /vecura/docs/apis/kb-fulltext.md\npython - <<'PY'\nimport requests,bs4\nu='https://pubmed.ncbi.nlm.nih.gov/41587975/';r=requests.get(u);s=bs4.BeautifulSoup(r.text,'html.parser');print(r.status_code, s.select_one('#abstract').get_text(strip=True)[:2000] if s.select_one('#abstract') else 'not found');print([(a.get_text(strip=True),a.get('href')) for a in s.select('a[href*=\"pmc.\"]') if 'PMC' in a.get_text()][:10])\nPY",
+   "returncode": 0,
+   "output_chars": 4794,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 3,
+   "t_s": 23.2,
+   "tool": "bash",
+   "intent": "I’ll build the neutral molecule from the deposited bonds and check each stereocenter against the chain T coordinates.",
+   "command": "python - <<'PY'\nimport gemmi\nb=gemmi.cif.read_file('9l3q.cif').sole_block()\nprint([c for c in b.get_mmcif_category_names() if 'chem_comp' in c or 'reference' in c or 'molecule' in c]);\nfor c in ['_chem_comp_bond.','_pdbx_reference_molecule.','_chem_comp_atom.']:\n t=b.find_mmcif_category(c); print(list(t.tags));\n for x in list(t)[:10]: print(list(x))\nPY\ncurl -Ls 'https://data.rcsb.org/rest/v1/core/pubmed/9L3Q' | head -c 3000\ncurl -Ls 'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=41587975&format=json' | head -c 1500",
+   "returncode": 0,
+   "output_chars": 4654,
+   "output_preview": "['_chem_comp.', '_pdbx_chem_comp_identifier.', '_chem_comp_atom.', '_chem_comp_bond.']\n['_chem_comp_bond.comp_id', '_chem_comp_bond.atom_id_1', '_chem_comp_bond.atom_id_2', '_chem_comp_bond.value_order', '_chem_comp_bond.pdbx_aromatic_flag', '_chem_comp_bond.pdbx_stereo_config', '_chem_comp_bond.pdbx_ordinal']\n['28J', 'CG2', 'CB', 'sing', 'N', 'N', '1']\n['28J', 'CB', 'CG1', 'sing', 'N', 'N', '2']\n['28J', 'CB', 'CA', 'sing', 'N', 'N', '3']\n['28J', 'CG1', 'CD1', 'sing', 'N', 'N', '4']\n['28J', 'CA', 'N', 'sing', 'N', 'N', '5']\n['28J', 'CA', 'C', 'sing', 'N', 'N', '6']\n['28J', 'C', 'O', 'doub', 'N"
+  },
+  {
+   "step": 4,
+   "t_s": 38.3,
+   "tool": "bash",
+   "intent": "I’ll canonicalize the complete macrocycle with RDKit and verify that no atom carries a formal charge.",
+   "command": "cat > build.py <<'PY'\nimport gemmi\nfrom rdkit import Chem\nfrom rdkit.Chem.rdMolDescriptors import CalcMolFormula\nfrom rdkit.Chem import rdCIPLabeler\nb=gemmi.cif.read_file('9l3q.cif').sole_block()\nres={}; ids={}; akey={}; m=Chem.RWMol(); xyz=[]\nfor x in b.find_mmcif_category('_atom_site.'):\n if x['auth_asym_id']!='T':continue\n n=int(x['label_seq_id']); res[n]=x['label_comp_id']; key=(n,x['label_atom_id']);idx=m.AddAtom(Chem.Atom(x['type_symbol'].title()));ids[key]=idx;akey[idx]=(res[n],*key);xyz.append(tuple(float(x['Cartn_'+i]) for i in 'xyz'))\nfor n,r in res.items():\n for x in b.find_mmcif_category('_chem_comp_bond.'):\n  if r!=x['comp_id']:continue\n  a1=ids.get((n,x['atom_id_1'])); a2=ids.get((n,x['atom_id_2']));\n  if a1 is not None and a2 is not None:\n   m.AddBond(a1,a2,{'sing':Chem.BondType.SINGLE,'doub':Chem.BondType.DOUBLE}[x['value_order']])\nfor n in list(res)[:-1]: m.AddBond(ids[n,'C'],ids[n+1,'N'],Chem.BondType.SINGLE)\nfor x in b.find_mmcif_category('_struct_conn.'):\n if x['ptnr1_auth_asym_id']=='T' and x['ptnr2_auth_asym_id']=='T':\n  i,j=(ids[int(x[f'ptnr{a}_label_seq_id']),x[f'ptnr{a}_label_atom_id']] for a in (1,2));\n  if m.GetBondBetweenAtoms(i,j) is None:m.AddBond(i,j,Chem.BondType.SINGLE)\nc=Chem.Conformer(len(xyz));c.Set3D(True)\nfor i,pos in enumerate(xyz):c.SetAtomPosition(i,pos)\nm=m.GetMol();m.AddConformer(c);Chem.SanitizeMol(m);Chem.AssignStereochemistryFrom3D(m);rdCIPLabeler.AssignCIPLabels(m)\nref={(x['comp_id'],x['atom_id']):x['pdbx_stereo_config'] for x in b.find_mmcif_category('_chem_comp_atom.')}\nfor i,(r,n,a) in akey.items():\n code=m.GetAtomWithIdx(i).GetPropsAsDict().get('_CIPCode','N'); expected=ref[r,a];\n if code!='N' or expected in ('R','S'):print(r,n,a,code,expected)\nprint('formula / nonzero charges',CalcMolFormula(m),[a.GetFormalCharge() for a in m.GetAtoms() if a.GetFormalCharge()]);s=Chem.MolToSmiles(m);print(s);assert s==Chem.MolToSmiles(Chem.MolFromSmiles(s))\nPY\npython build.py",
+   "returncode": 0,
+   "output_chars": 455,
+   "output_preview": "TYR 1 CA S S\nASP 2 CA S S\nPRO 3 CA S S\n28J 4 CA R R\n28J 4 CB S S\nLEU 5 CA S S\nTHR 6 CA S S\nTHR 6 CB R R\nPRO 7 CA S S\nLEU 8 CA S S\nPHE 10 CA S S\nLYS 11 CA S S\nCCS 12 CA R R\nformula / nonzero charges C69H103N15O18S []\nCC[C@H](C)[C@H]1NC(=O)[C@@H]2CCCN2C(=O)[C@H](CC(=O)O)NC(=O)[C@H](Cc2ccc(O)cc2)NC(=O)CSC[C@@H](C(=O)NCC(N)=O)NC(=O)[C@H](CCCCN)NC(=O)[C@H](Cc2ccccc2)NC(=O)CNC(=O)[C@H](CC(C)C)NC(=O)[C@@H]2CCCN2C(=O)[C@H]([C@@H](C)O)NC(=O)[C@H](CC(C)C)NC1=O\n"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "`CC[C@H](C)[C@H]1NC(=O)[C@@H]2CCCN2C(=O)[C@H](CC(=O)O)NC(=O)[C@H](Cc2ccc(O)cc2)NC(=O)CSC[C@@H](C(=O)NCC(N)=O)NC(=O)[C@H](CCCCN)NC(=O)[C@H](Cc2ccccc2)NC(=O)CNC(=O)[C@H](CC(C)C)NC(=O)[C@@H]2CCCN2C(=O)[C@H]([C@@H](C)O)NC(=O)[C@H](CC(C)C)NC1=O`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

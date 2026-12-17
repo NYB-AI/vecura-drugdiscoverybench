@@ -1,0 +1,84 @@
+{
+ "task": "DD02",
+ "dataset_task_id": "69b03699a937c74c3ac42225",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll translate the reverse primer and check the reference sequences to see what TEV cleavage would leave on the resin.",
+   "command": "python - <<'PY'\nfrom Bio.Seq import Seq\ns=Seq('CTCGAGGCTCTGAAAATACAGATTCTCGAAGACAGGCAGCCTCGGGG').reverse_complement(); print(s);print([s[i:].translate() for i in range(3)])\nPY\ncat /vecura/docs/apis/kb-constructs.md | head -60\npython - <<'PY'\nimport requests\nr=requests.get('https://rest.uniprot.org/uniprotkb/search',params={'query':'accession:P04049 OR accession:P31946 OR accession:Q04917 OR accession:Q16539 OR accession:P01111','format':'fasta'});open('proteins.fa','w').write(r.text);print(r.text[:1100])\nPY\nvecura web.search --query 'pET-28a(+) sequence BamHI XhoI thrombin MGSSHHHHHH novagen sequence' | head -c 4500",
+   "returncode": 0,
+   "output_chars": 8789,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 14.9,
+   "tool": "bash",
+   "intent": "I’ll check whether RAF1 isoform X1 matches the template ends and what evidence supports retention of the proposed binding partners.",
+   "command": "vecura web.search --query '\"RAF\" \"isoform X1\" Homo sapiens XP RAF1 isoform X1 length protein' | head -c 5900; vecura lit.search --query 'RAF1 K375M binding 14-3-3 bacterial unphosphorylated C-Raf binding RAS' | head -c 2000; grep -A12 P04049 proteins.fa\npython - <<'PY'\nimport requests\nj=requests.get('https://rest.uniprot.org/uniprotkb/P04049.json').json()\nfor c in j['comments']:\n if c['commentType'] in ('SUBUNIT','INTERACTION'): print(str(c)[:5800])\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "{\n \"query\": \"\\\"RAF\\\" \\\"isoform X1\\\" Homo sapiens XP RAF1 isoform X1 length protein\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"serine/threonine-protein kinase B-raf isoform X1 [Homo sapiens] - Protein - NCBI\",\n   \"url\": \"https://www.ncbi.nlm.nih.gov/protein/XP_016868048.1\",\n   \"snippet\": \"* Graphics * ASN.1 * Revision History * Accession List * GI List Send to: Choose Destination * File * Clipboard * Collections * Analysis Tool serine/threonine-protein kinase B-raf isoform X1 [Homo sapiens] NCBI Reference Sequence: XP_016868048.1 Identical Proteins FASTA Graphics no fe"
+  },
+  {
+   "step": 3,
+   "t_s": 29.8,
+   "tool": "bash",
+   "intent": "I’ll locate the reverse primer in the X1 coding sequence, since its position determines which RAF1 domains were actually expressed.",
+   "command": "python - <<'PY'\nimport requests\nfrom Bio import SeqIO\nfrom io import StringIO\nfor db,ids,typ in [('nuccore','XM_011533974.3','fasta_cds_na'),('protein','XP_011532276.1,XP_047304605.1','fasta')]:\n r=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params=dict(db=db,id=ids,rettype=typ,retmode='text'));print(r.text[:200]);open(db+'.fa','w').write(r.text)\n for s in SeqIO.parse(StringIO(r.text),'fasta'):\n  a=str(s.seq); print('len',len(a),'PRLPVF',a.find('PRLPVF'),a[-70:]);print([(k,a.find('CCCCGAGGCTGCCTGTCTTC'[:k])) for k in (14,16,18,20)])\nPY",
+   "returncode": 0,
+   "output_chars": 803,
+   "output_preview": ">lcl|XM_011533974.3_cds_XP_011532276.1_1 [gene=RAF1] [db_xref=GeneID:5894] [protein=RAF proto-oncogene serine/threonine-protein kinase isoform X1] [protein_id=XP_011532276.1] [location=425..2371] [gbk\nlen 1947 PRLPVF -1 TCGGGCAGCCCACACTGAGGATATCAATGCTTGCACGCTGACCACGTCCCCGAGGCTGCCTGTCTTCTAG\n[(14, 1924), (16, 1924), (18, 1924), (20, 1924)]\n>XP_011532276.1 RAF proto-oncogene serine/threonine-protein kinase isoform X1 [Homo sapiens]\nMEHIQGAWKTISNGFGFKDAVFDGSSCISPTIVQQFGYQRRASDDGKLTDPSKTSNTIRVFLPNKQRTVV\nNVRNGMSLHDCLMKALKVRGLQPECCAVFRLLHEHK\nlen 648 PRLPVF 642 KAMKRLVADCVKKVKEERPLFPQILSSIELLQHSLPKINR"
+  },
+  {
+   "step": 4,
+   "t_s": 43.5,
+   "tool": "bash",
+   "intent": "I’ll check for internal BamHI and XhoI sites before calculating masses from the translated ligation products.",
+   "command": "python - <<'PY'\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import molecular_weight as mw\nimport re\nx=str(next(SeqIO.parse('nuccore.fa','fasta')).seq);s=str(next(SeqIO.parse('protein.fa','fasta')).seq); print(x[:35],s[374]);\nfor m in ['GGATCC','CTCGAG']:print(m,[(i.start(),i.start()%3) for i in re.finditer(m,x)])\nfor r in SeqIO.parse('proteins.fa','fasta'): print(r.id,mw(r.seq,seq_type='protein')/1000)\nfor seq in ['SLEHHHHHH','MGSSHHHHHHSSGLVPRGSHMASMTGGQQMGRGS'+s[:374]+'M'+s[375:]+'ENLYFQ']: print(len(seq),mw(seq,seq_type='protein')/1000)\nPY\nvecura lit.search --query 'Raf-1 unphosphorylated cysteine rich domain binding 14-3-3 phosphorylation independent Raf-1 14-3-3' | head -c 3100",
+   "returncode": 0,
+   "output_chars": 853,
+   "output_preview": "ATGGAGCACATACAGGGAGCTTGGAAGACGATCAG K\nGGATCC []\nCTCGAG []\nsp|P31946|1433B_HUMAN 28.0820763\nsp|P01111|RASN_HUMAN 21.228944499999997\nsp|P04049|RAF1_HUMAN 73.05075910000001\nsp|Q04917|1433F_HUMAN 28.218400999999997\nsp|Q16539|MK14_HUMAN 41.2928011\n9 1.1702000000000001\n688 77.3925079\n{\n \"query\": \"Raf-1 unphosphorylated cysteine rich domain binding 14-3-3 phosphorylation independent Raf-1 14-3-3\",\n \"papers\": [],\n \"source\": \"https://pubmed.ncbi.nlm.nih.gov\",\n \"no_hits\": \"0 hits — these indexes AND every term, so a question-shaped query usually matches nothing. Retry with 2-3 keywords (not a sentence, "
+  },
+  {
+   "step": 5,
+   "t_s": 54.1,
+   "tool": "bash",
+   "intent": "I’ll check the interaction annotations for K375M specifically, rather than assuming it retains every wild-type RAF1 partner.",
+   "command": "python - <<'PY'\nimport requests\nj=requests.get('https://rest.uniprot.org/uniprotkb/P04049.json').json();\nfor f in j['features']:\n if f['location']['start'].get('value')==375:print(f)\nfor c in j['comments']:\n if c['commentType']=='SUBUNIT':print(c['texts'][0]['value'])\nPY\nvecura web.search --query '\"K375M\" RAF1 \"interaction\" YWHAB YWHAH NRAS MAPK14 RAF1 mutant interaction IMEx' | head -c 6200",
+   "returncode": 0,
+   "output_chars": 9563,
+   "output_preview": "{'type': 'Binding site', 'location': {'start': {'value': 375, 'modifier': 'EXACT'}, 'end': {'value': 375, 'modifier': 'EXACT'}}, 'description': '', 'featureCrossReferences': [{'database': 'ChEBI', 'id': 'CHEBI:30616'}], 'evidences': [{'evidenceCode': 'ECO:0000255', 'source': 'PROSITE-ProRule', 'id': 'PRU00159'}], 'ligand': {'name': 'ATP', 'id': 'ChEBI:CHEBI:30616'}}\n{'type': 'Mutagenesis', 'location': {'start': {'value': 375, 'modifier': 'EXACT'}, 'end': {'value': 375, 'modifier': 'EXACT'}}, 'description': 'Catalytically inactive.', 'evidences': [{'evidenceCode': 'ECO:0000269', 'source': 'PubM"
+  },
+  {
+   "step": 6,
+   "t_s": 65.8,
+   "tool": "bash",
+   "intent": "I’ll look for direct binding measurements on bacterially expressed Raf-1, where phosphorylation can differ from mammalian preparations.",
+   "command": "vecura web.search --query 'bacterially expressed Raf-1 binds 14-3-3 eta beta unphosphorylated cysteine rich domain in vitro Raf-1 protein' | jq -r '.results[:6][] | .title+\" \"+.snippet' | cut -c1-950; vecura web.search --query '\"K375M\" \"14-3-3\" eta Raf-1 beta interactions NRAS MAPK14 in vitro' | jq -r '.results[:5][] | .title+\" \"+.snippet' | cut -c1-900",
+   "returncode": 0,
+   "output_chars": 8164,
+   "output_preview": "Identification of the 14.3.3 zeta domains important for self-association and Raf binding. Abstract The 14.3.3 zeta protein is a ubiquitous and abundant arachidonate-selective acyltransferase and putative phospholipase A2, which self-assembles into dimers and binds to c-Raf-1 and other polypeptides in vitro and in intact cells. The 14.3.3 polypeptides endogenous to Sf9 cells associate in situ with both active and inactive recombinant Raf and copurify at a fairly reproducible molar ratio that is probably 1. Purified baculoviral recombinant Raf, despite its preassociated 14.3.3 polypeptide, binds"
+  },
+  {
+   "step": 7,
+   "t_s": 80.9,
+   "tool": "bash",
+   "intent": "I’ll check whether the two 14-3-3 isoforms have been observed to bind Raf-1 without phosphorylation.",
+   "command": "vecura web.search --query '14-3-3 eta 14-3-3 beta Raf-1 phosphorylation independent binding bacterially expressed Raf-1 14-3-3 isoforms beta eta unphosphorylated' | jq -r '.results[:8][]|.title+\" \"+.snippet' | cut -c1-1200",
+   "returncode": 0,
+   "output_chars": 5522,
+   "output_preview": "Interaction of 14-3-3 with Signaling Proteins Is Mediated by the Recognition of Phosphoserine: Cell Abstract The highly conserved and ubiquitously expressed 14-3-3 family of proteins bind to a variety of proteins involved in signal transduction and cell cycle regulation. The nature and specificity of 14-3-3 binding is, however, not known. Here we show that 14-3-3 is a specific phosphoserine-binding protein. Using a panel of phosphorylated peptides based on Raf-1, we have defined the 14-3-3 binding motif and show that most of the known 14-3-3 binding proteins contain the motif. Peptides contain"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "1.2 kDa, 77.4 kDa",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 66.7,
+  "solved": false
+ }
+}

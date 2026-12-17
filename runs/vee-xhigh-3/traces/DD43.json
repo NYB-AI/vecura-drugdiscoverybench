@@ -1,0 +1,44 @@
+{
+ "task": "DD43",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c637",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor 5J1E contains and how the PDB depicts its charge.",
+   "command": "cat /vecura/docs/apis/kb-ligand-charge.md; curl -fsSL https://files.rcsb.org/download/5J1E.cif -o 5J1E.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read_file('5J1E.cif').sole_block()\nfor k in ['_struct.title','_exptl_crystal_grow.pH','_citation.title','_citation.pdbx_database_id_DOI']:\n print(k,list(b.find_values(k)))\nprint(list(tuple(r) for r in b.find(['_chem_comp.id','_chem_comp.type','_chem_comp.name','_chem_comp.formula'])))\nPY\ngrep -in 'covale' 5J1E.cif | head",
+   "returncode": 0,
+   "output_chars": 1902,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n_struct.title [\"'Crystal Structure of a Hydroxypyridone Carboxylic Acid Active-Site RNase H Inhibitor in Complex with HIV Reverse Transcriptase'\"]\n_exptl_crystal_grow.pH ['6.1']\n_citation.title [';Design, Synthesis, and Biological Evaluations of Hydroxypyridonecarboxylic Acids as Inhibitors of HIV Reverse Transcriptase Associated RNase H.\\n;']\n_citation.pdbx_database_id_DOI ['10.1021/acs.jmedchem.6b00465']\n[('6FT', 'non-polymer', \";5-hydroxy-4-oxo-1-[(4'-sulfamoyl[1,1'-biphenyl]-4-yl)methyl]-1,4-dihydropyridine-3-carboxylic acid\\n;\", \"'C19 H16 N2 O6 S'\"), ('ALA', \"'L-peptide linking'\", 'ALANIN"
+  },
+  {
+   "step": 2,
+   "t_s": 13.5,
+   "tool": "bash",
+   "intent": "I’ll compare the deposited ligand with its bond lengths and expected protonation at the crystal pH.",
+   "command": "curl -fsSL https://files.rcsb.org/ligands/download/6FT.cif -o 6FT.cif; python - <<'PY'\nfrom vecura import struct\nprint(struct.ligand_charge('5J1E',ccd='6FT'))\nPY\npython - <<'PY'\nimport gemmi, numpy as np\nfrom rdkit import Chem\nfrom dimorphite_dl import protonate_smiles\nb=gemmi.cif.read_file('6FT.cif').sole_block(); print('Reference',b.find_value('_chem_comp.pdbx_formal_charge')); print([tuple(r) for r in b.find('_pdbx_chem_comp_descriptor.',['type','program','descriptor'])]); s=next(gemmi.cif.as_string(r[2]) for r in b.find('_pdbx_chem_comp_descriptor.',['type','program','descriptor']) if r[0]=='SMILES_CANONICAL'); p=protonate_smiles(s,ph_min=6.1,ph_max=6.1,precision=0);print(s,[(i,Chem.GetFormalCharge(Chem.MolFromSmiles(i))) for i in p]); b2=gemmi.cif.read_file('5J1E.cif').sole_block(); d={r[1]:np.array(list(map(float,list(r)[2:5]))) for r in b2.find('_atom_site.',['label_comp_id','label_atom_id','Cartn_x','Cartn_y','Cartn_z','pdbx_formal_charge']) if r[0]=='6FT'};print(set(r[1] for r in b2.find('_atom_site.',['label_comp_id','pdbx_formal_charge']) if r[0]=='6FT'));print([(r[0],r[1],r[2],round(float(np.linalg.norm(d[r[0]]-d[r[1]])),3)) for r in b.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order']) if r[0] in d and r[1] in d and any(x.startswith('O') for x in r[:2])])\nPY",
+   "returncode": 1,
+   "output_chars": 1382,
+   "output_preview": "{'pdb_id': '5J1E', 'ligand': '6FT', 'chain': 'C', 'seq': 603, 'heavy_atoms': 28, 'formal_charge': -1, 'charged_atoms': {'O05': -1}, 'formal_charge_source': \"_atom_site.pdbx_formal_charge, this entry's own per-atom values\"}\nReference 0\n[('SMILES', 'ACDLabs', '\"O=C1C(=CN(C=C1C(O)=O)Cc2ccc(cc2)c3ccc(cc3)S(N)(=O)=O)O\"'), ('InChI', 'InChI', '\"InChI=1S/C19H16N2O6S/c20-28(26,27)15-7-5-14(6-8-15)13-3-1-12(2-4-13)9-21-10-16(19(24)25)18(23)17(22)11-21/h1-8,10-11,22H,9H2,(H,24,25)(H2,20,26,27)\"'), ('InChIKey', 'InChI', 'ITQGYJSLTCSCLX-UHFFFAOYSA-N'), ('SMILES_CANONICAL', 'CACTVS', '\"N[S](=O)(=O)c1ccc(cc1"
+  },
+  {
+   "step": 3,
+   "t_s": 23.4,
+   "tool": "bash",
+   "intent": "I’ll verify the charged atom and its carboxylate geometry in the bound inhibitor.",
+   "command": "python - <<'PY'\nimport gemmi,numpy as np\nb=gemmi.cif.read_file('6FT.cif').sole_block(); c=gemmi.cif.read_file('5J1E.cif').sole_block(); rows=[list(r) for r in c.find('_atom_site.',['label_comp_id','label_atom_id','Cartn_x','Cartn_y','Cartn_z','pdbx_formal_charge','label_asym_id']) if r[0]=='6FT']; d={r[1]:np.array(r[2:5],float) for r in rows};print([(r[1],r[5]) for r in rows if r[5]!='?']);print([(a,o,round(np.linalg.norm(d[a]-d[o]),3)) for a,o in b.find('_chem_comp_bond.',['atom_id_1','atom_id_2']) if a in d and o in d and ('O' in (a[0],o[0]))]);print(sum(int(r[5]) for r in rows if r[5] not in ('?','.')))\nPY",
+   "returncode": 0,
+   "output_chars": 227,
+   "output_preview": "[('O05', '-1')]\n[('O19', 'S18', np.float64(1.465)), ('O21', 'S18', np.float64(1.464)), ('O01', 'C02', np.float64(1.186)), ('O28', 'C27', np.float64(1.4)), ('O05', 'C04', np.float64(1.26)), ('C04', 'O06', np.float64(1.259))]\n-1\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "-1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

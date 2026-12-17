@@ -1,0 +1,64 @@
+{
+ "task": "DD61",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9371",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited coordinates and hydrogen assignments for ligand 7OE in chain A.",
+   "command": "curl -fsSL https://files.rcsb.org/download/7RT5.cif -o 7RT5.cif & curl -fsSL https://files.rcsb.org/ligands/download/7OE.cif -o 7OE.cif & wait; ls -lh; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7RT5.cif').sole_block();print(b.find_value('_struct.title'));print(b.get_mmcif_category('_struct_conn.').get('conn_type_id'));print('citation',b.get_mmcif_category('_citation.').get('title'))\ns=gemmi.read_structure('7RT5.cif');\nfor c in s[0]:\n for r in c:\n  if r.name=='7OE':print(c.name,r.seqid,[(a.name,a.element.name,str(a.altloc),a.occ) for a in r])\nb=gemmi.cif.read('7OE.cif').sole_block();print(b.get_mmcif_category('_chem_comp.')); print(b.get_mmcif_category('_pdbx_chem_comp_descriptor.'))\nPY",
+   "returncode": 0,
+   "output_chars": 3603,
+   "output_preview": "total 420K\n-rw-r--r-- 1 10495 10495  14K Dec  9 15:29 7OE.cif\n-rw-r--r-- 1 10495 10495 404K Dec  9 15:29 7RT5.cif\n;Crystal structure of KRAS G12D with compound 36 (4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-7-(8-ethynyl-7-fluoronaphthalen-1-yl)-8-fluoro-2-{[(4s,7as)-tetrahydro-1H-pyrrolizin-7a(5H)-yl]methoxy}pyrido[4,3-d]pyrimidine) bound\n;\n['metalc', 'metalc', 'metalc', 'metalc', 'metalc', 'metalc']\ncitation ['Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.']\nA 202 [('C15', 'C', '\\x00', 1.0), ('C14', 'C', '\\x00', 1.0), ('C16', 'C', '\\x00', 1.0), ('C17'"
+  },
+  {
+   "step": 2,
+   "t_s": 18.6,
+   "tool": "bash",
+   "intent": "I’ll measure the close N/O pairs in the bound pose and check whether their attached hydrogens point toward an acceptor.",
+   "command": "cat > measure.py <<'PY'\nimport gemmi,numpy as np,itertools,networkx as nx\nfrom rdkit import Chem\nfrom rdkit.Geometry import Point3D\nb=gemmi.cif.read('7OE.cif').sole_block(); bo=b.get_mmcif_category('_chem_comp_bond.');at=b.get_mmcif_category('_chem_comp_atom.');ids=at['atom_id'];el=dict(zip(ids,at['type_symbol']));xyz=lambda s,r:np.array([float(at[s+i][ids.index(r)]) for i in 'xyz']);xy0={i:xyz('model_Cartn_',i) for i in ids}\ns=gemmi.read_structure('7RT5.cif');r=next(r for r in s[0]['A'] if r.name=='7OE');xy={a.name:np.array(list(a.pos)) for a in r}\nm=Chem.RWMol();idx={}\nfor n in xy:\n a=Chem.Atom(el[n]); a.SetProp('name',n);idx[n]=m.AddAtom(a)\nG=nx.Graph();\nfor n,k,t in zip(bo['atom_id_1'],bo['atom_id_2'],bo['value_order']):\n G.add_edge(n,k)\n if n in idx and k in idx:m.AddBond(idx[n],idx[k],{'SING':Chem.BondType.SINGLE,'DOUB':Chem.BondType.DOUBLE,'TRIP':Chem.BondType.TRIPLE}[t])\ncf=Chem.Conformer(len(idx));\nfor n,i in idx.items():cf.SetAtomPosition(i,Point3D(*xy[n]))\nm.AddConformer(cf); Chem.SanitizeMol(m);m=m.GetMol();\npon=[n for n in idx if el[n] in ['N','O']];\nfor n in pon:print(n,'bonds',list(G[n]),'xyz ccd difference',np.linalg.norm(xy[n]-xy0[n]))\nfor n,k in itertools.combinations(pon,2):\n d=np.linalg.norm(xy[n]-xy[k]);print(n,k,'dist',round(d,3),'path',nx.shortest_path_length(G,n,k))\ndef calc(protonated):\n mm=Chem.RWMol(m);\n for n in protonated:\n  a=mm.GetAtomWithIdx(idx[n]);a.SetFormalCharge(1); a.SetNoImplicit(False)\n mm.UpdatePropertyCache();Chem.SanitizeMol(mm);mh=Chem.AddHs(mm,addCoords=True);pos=mh.GetConformer().GetPositions();count=0\n for n in pon:\n  for h in mh.GetAtomWithIdx(idx[n]).GetNeighbors():\n   if h.GetAtomicNum()!=1: continue\n   z=pos[h.GetIdx()];\n   for k in pon:\n    if k==n or k in protonated:continue\n    d=np.linalg.norm(xy[n]-xy[k]);\n    if d>=3.5: continue\n    v,w=xy[n]-z,xy[k]-z;ang=np.rad2deg(np.arccos(np.dot(v,w)/np.linalg.norm(v)/np.linalg.norm(w)));print(' DH-A',n,k,round(d,3),round(ang,3));count+=int(ang>90)\n print('state',protonated,'count',count)\ncalc([])\nprint('pH',gemmi.cif.read('7RT5.cif').sole_block().get_mmcif_category('_exptl_crystal_grow.'))\nPY\npython measure.py",
+   "returncode": 0,
+   "output_chars": 1377,
+   "output_preview": "N01 bonds ['C02', 'C03'] xyz ccd difference 0.0\nN02 bonds ['C04', 'C03'] xyz ccd difference 0.0\nN03 bonds ['C05', 'C06'] xyz ccd difference 0.0\nN04 bonds ['C13', 'C04', 'C10'] xyz ccd difference 0.0\nN05 bonds ['C12', 'C11', 'H32'] xyz ccd difference 0.0\nN06 bonds ['C29', 'C28', 'C25'] xyz ccd difference 0.0\nO01 bonds ['C03', 'C09'] xyz ccd difference 0.0\nN01 N02 dist 2.398 path 2\nN01 N03 dist 4.165 path 4\nN01 N04 dist 4.133 path 4\nN01 N05 dist 6.749 path 7\nN01 N06 dist 4.73 path 5\nN01 O01 dist 2.226 path 2\nN02 N03 dist 4.833 path 4\nN02 N04 dist 2.305 path 2\nN02 N05 dist 4.656 path 5\nN02 N06 di"
+  },
+  {
+   "step": 3,
+   "t_s": 28.2,
+   "tool": "bash",
+   "intent": "I’ll check whether protonation under the reported crystal conditions changes the count, since the X-ray model omits ligand hydrogens.",
+   "command": "cat >> measure.py <<'PY'\ncalc(['N05','N06']);\ny=xy0['H32'];v=xy['N05']-y;w=xy['N04']-y;print('CCD H32 angle',np.rad2deg(np.arccos(np.dot(v,w)/np.linalg.norm(v)/np.linalg.norm(w))));\nfor n in ['N05','N06']:\n print('near protein',n,[(res.name,res.seqid.num,a.name,round(np.linalg.norm(np.array(list(a.pos))-xy[n]),2)) for res in s[0]['A'] if res.name!='7OE' for a in res if a.element.name in ['N','O'] and np.linalg.norm(np.array(list(a.pos))-xy[n])<3.5]);\nPY\npython measure.py | tail -11; grep -iE '(intramolecular|formal_charge|7OE.*C33|H32)' 7OE.cif | tail -10",
+   "returncode": 0,
+   "output_chars": 1584,
+   "output_preview": "N06 O01 dist 2.823 path 3\n DH-A N05 N04 2.889 71.847\nstate [] count 0\npH {'apparatus': [None], 'atmosphere': [None], 'crystal_id': ['1'], 'details': [None], 'method': ['VAPOR DIFFUSION'], 'method_ref': [None], 'pH': [None], 'pressure': [None], 'pressure_esd': [None], 'seeding': [None], 'seeding_ref': [None], 'temp': ['293'], 'temp_details': [None], 'temp_esd': [None], 'time': [None], 'pdbx_details': ['100 mM sodium citrate, pH 4.5, 26% PEG8000, 200 mM ammonium acetate'], 'pdbx_pH_range': [None]}\n DH-A N05 N04 2.889 71.847\n DH-A N05 N04 2.889 9.798\n DH-A N06 O01 2.823 93.789\nstate ['N05', 'N06'"
+  },
+  {
+   "step": 4,
+   "t_s": 39.5,
+   "tool": "bash",
+   "intent": "I’ll verify the assignment of the basic nitrogen against its contacts in the binding site and the structure’s primary citation.",
+   "command": "python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7RT5.cif').sole_block();print(b.get_mmcif_category('_citation.'))\nPY\nvecura lit.search --query 'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor' --limit 1\npython - <<'PY'\nimport dimorphite_dl as dl, inspect\nprint(inspect.signature(dl.protonate_smiles));from rdkit import Chem\nm='C#Cc1c(ccc2c1c(ccc2)c3c(c4c(cn3)c(nc(n4)OCC56CCCN5CCC6)N7C[C@H]8CC[C@@H](C7)N8)F)F'\nfor p in [4.5,7.4]:print(p,dl.protonate_smiles(m,ph_min=p,ph_max=p,precision=0))\nPY",
+   "returncode": 0,
+   "output_chars": 1485,
+   "output_preview": "{'abstract': [None], 'abstract_id_CAS': [None], 'book_id_ISBN': [None], 'book_publisher': [None], 'book_publisher_city': [None], 'book_title': [None], 'coordinate_linkage': [None], 'country': ['US'], 'database_id_Medline': [None], 'details': [None], 'id': ['primary'], 'journal_abbrev': ['J.Med.Chem.'], 'journal_id_ASTM': ['JMCMAR'], 'journal_id_CSD': ['0151'], 'journal_id_ISSN': ['0022-2623'], 'journal_full': [None], 'journal_issue': [None], 'journal_volume': ['65'], 'language': [None], 'page_first': ['3123'], 'page_last': ['3133'], 'title': ['Identification of MRTX1133, a Noncovalent, Potent,"
+  },
+  {
+   "step": 5,
+   "t_s": 51.9,
+   "tool": "bash",
+   "intent": "I’ll check the published description of compound 36 for evidence about the pyrrolizidine nitrogen in the bound ligand.",
+   "command": "vecura lit.search --query '34889605[PMID]' --size 1; python - <<'PY'\nimport requests,bs4\nu='https://pubs.acs.org/doi/10.1021/acs.jmedchem.1c01688';r=requests.get(u,timeout=20);print(r.status_code); text=bs4.BeautifulSoup(r.text,'html.parser').get_text(' ',strip=True);import re\nfor m in list(re.finditer('intramolecular|pyrrolizidine|Glu62',text,re.I))[:15]:print(text[max(0,m.start()-180):m.end()+180])\nPY",
+   "returncode": 0,
+   "output_chars": 1428,
+   "output_preview": "{\n \"query\": \"34889605[PMID]\",\n \"papers\": [\n  {\n   \"pmid\": \"34889605\",\n   \"title\": \"Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS(G12D) Inhibitor.\",\n   \"authors\": [\n    \"Wang X\",\n    \"Allen S\",\n    \"Blake JF\",\n    \"Bowcut V\",\n    \"Briere DM\",\n    \"Calinisan A\",\n    \"Dahlke JR\",\n    \"Fell JB\",\n    \"Fischer JP\",\n    \"Gunn RJ\",\n    \"Hallin J\",\n    \"Laguer J\",\n    \"Lawson JD\",\n    \"Medwid J\",\n    \"Newhouse B\",\n    \"Nguyen P\",\n    \"O'Leary JM\",\n    \"Olson P\",\n    \"Pajk S\",\n    \"Rahbaek L\",\n    \"Rodriguez M\",\n    \"Smith CR\",\n    \"Tang TP\",\n    \"Thomas NC\",\n    \"Vanderpool D\",\n"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

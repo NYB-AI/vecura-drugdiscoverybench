@@ -1,0 +1,117 @@
+{
+ "task": "DD57",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa935f",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the patent’s assay tables and compound drawings so the ratio and drug-likeness calculation use the same compound.",
+   "command": "pwd; cat /vecura/docs/apis/kb-patent-chemistry.md; ls -la; curl -L -sS https://patents.google.com/patent/US20250002504A1/en -o patent.html; wc -c patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'lxml'); print(s.title.get_text(' ',strip=True)); print([(a['href'],a.get_text(' ',strip=True)[:70]) for a in s.find_all('a',href=True) if '.pdf' in a['href']][:6]); print('tables',len(s.select('table')),len(s.select('table-external'))); text=s.get_text('\\n',strip=True);open('patent.txt','w').write(text)\nPY\nrg -in 'AsPC|cell proliferation|^SAS$' patent.txt | tail -100",
+   "args": {
+    "remark": ""
+   },
+   "returncode": 0,
+   "output_chars": 2912,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.6,
+   "tool": "bash",
+   "intent": "I’ll locate the SAS and AsPC-1 columns and check how the patent marks missing or bounded measurements.",
+   "command": "file patent.html; if file patent.html | grep -q 'gzip'; then mv patent.html patent.html.gz; gzip -dc patent.html.gz > patent.html; fi; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html','rb'),'lxml'); print(s.title.get_text(' ',strip=True)); print([(a['href'],a.get_text(' ',strip=True)[:70]) for a in s.find_all('a',href=True) if '.pdf' in a['href']][:6]); print('tables',len(s.select('table')),len(s.select('table-external'))); text=s.get_text('\\n',strip=True);open('patent.txt','w').write(text); print('images',len(s.select('img')))\nPY\ngrep -inE 'AsPC|cell proliferation|^SAS$' patent.txt | tail -100; grep -n -i 'cell proliferation' patent.html | cut -c1-1200 | tail -20; grep -in 'AsPC' patent.html | cut -c1-400 | tail -40",
+   "returncode": 0,
+   "output_chars": 2361,
+   "output_preview": "patent.html: gzip compressed data, max speed, original size modulo 2^32 2765304\nUS20250002504A1 - Annulated 2-amino-3-cyano thiophenes and derivatives for the treatment of cancer \n      - Google Patents\n[('https://patentimages.storage.googleapis.com/9c/b3/41/04b13bf0d20c12/US20250002504A1.pdf', 'Download PDF')]\ntables 216 0\nimages 827\n1678:, A, p, U, V and W have the meanings given hereinafter act as inhibitors of KRAS and are involved in controlling cell proliferation. Thus, the compounds according to the invention may be used for example for the treatment of diseases characterized by excessi"
+  },
+  {
+   "step": 3,
+   "t_s": 16.1,
+   "tool": "bash",
+   "intent": "I’ll rank only examples with two exact measurements, using SAS as the numerator.",
+   "command": "sed -n '24445,24680p' patent.html | head -150; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html','rb'),'lxml'); t=[t for t in s.select('table') if 'AsPC-1' in t.get_text(' ',strip=True)];print([(x.attrs,len(x.select('tr'))) for x in t]);\nfor i,tr in enumerate(t[-1].select('tr')):\n vals=[x.get_text(' ',strip=True) for x in tr.find_all(['th','td'],recursive=False)]; print(i,vals) if i<23 or i>len(t[-1].select('tr'))-12 else None\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "    <li> <para-num num=\"[0932]\"> </para-num> <div class=\"description-line\" id=\"p-0920\" num=\"0932\">SK—CO-1 cells (ATCC HTB-39) are dispensed into 384-well plates, flat and clear bottom (Greiner, PNr. 781091) at a density of 500 cells per well in 60 μL EMEM (Sigma M5650)+10% Fetal Calf Serum (HyClone, PNr.: SH30084.03) and incubated at 37° C. in a CO<sub>2 </sub>incubator overnight. The next day, compounds (10 mM stock in DMSO) are added with the ECHO acoustic liquid handler system (Beckman Coulter), including DMSO controls. Plates are incubated for 120 h, and cell viability is measured using Ce"
+  },
+  {
+   "step": 4,
+   "t_s": 26.9,
+   "tool": "bash",
+   "intent": "I’ll check the full table, including continuation rows, to verify that the highest ratio belongs to one example.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re\nfrom fractions import Fraction\ns=BeautifulSoup(open('patent.html','rb'),'lxml'); tables=s.select('tables'); ind=next(i for i,t in enumerate(tables) if t.get('id')=='TABLE-US-00100');print([(t['id'],len(t.select('tr')),t.get_text(' ',strip=True)[:100]) for t in tables[ind:ind+4]])\nrows=[]; allrows=[]\nfor tr in tables[ind].select('tr'):\n a=[x.get_text(' ',strip=True) for x in tr.find_all('td',recursive=False)];\n if len(a)==7 and a[0] and a[0]!='Ex #':\n  allrows.append(a); a4,a6=a[4],a[6];\n  if all(re.fullmatch(r'\\d+\\.?\\d*',v) for v in [a4,a6]):rows.append((Fraction(a6)/Fraction(a4),a))\nprint('rows',len(allrows),'valid',len(rows));print('non-numeric values',set(v for a in allrows for v in [a[4],a[6]] if not re.fullmatch(r'\\d+\\.?\\d*',v))); print('top',[(float(k),a) for k,a in sorted(rows,reverse=True)[:10]]);\nPY",
+   "returncode": 0,
+   "output_chars": 1214,
+   "output_preview": "[('TABLE-US-00100', 249, 'TABLE 76 H358 H358 H2122 (assay 1) (assay 2) AsPC-1 GP2D SAS IC50 IC50 IC50 IC50 IC50 IC50 Ex # (nM)'), ('TABLE-US-00101', 243, 'TABLE 77 MKN1 MKN1 MKN1 SK- (assay 1) (assay 2) (assay 3) CO-1 LOVO A375 IC50 IC50 IC50 IC50 IC50 IC'), ('TABLE-US-00102', 248, 'TABLE 78 HLM QH Ex # [%] I-1 79 I-2 44 I-3 <24 I-4 <24 I-5 <24 I-6 <24 I-7 <24 I-8 <24 I-9 <24 I-10 '), ('TABLE-US-00103', 245, 'TABLE 79 PPB 10% FCS Ex # (% fu) I-1 53 I-2 69 I-3 68 I-5 51 I-6 94 I-7 36 I-8 77 I-9 80 I-10 70 I-1')]\nrows 239 valid 230\nnon-numeric values {'', '>25000'}\ntop [(110.25, ['II-184', '', '"
+  },
+  {
+   "step": 5,
+   "t_s": 35.3,
+   "tool": "bash",
+   "intent": "I’ll match example II-184 to its chemical structure and reported mass before calculating QED.",
+   "command": "grep -n -E 'II[-–—]184' patent.txt; grep -n -E 'II[-–—]184' patent.html | cut -c1-1800; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html','rb'),'lxml');\nfor td in s.find_all('td',string=lambda x:x and x.strip()=='II-184'):\n tr=td.find_parent('tr'); print(str(tr)[:2200]); t=td.find_parent('tables');print(t.get_text(' ',strip=True)[:560])\nPY\ncurl -sSL --compressed -w '\\nstatus %{http_code}\\n' 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20250002504/cids/JSON' -o pubchem.json; head -c 600 pubchem.json",
+   "returncode": 0,
+   "output_chars": 9992,
+   "output_preview": "7996:II-184\n9731:II-184\n10720:II-184\n11970:II-184\n12823:II-184\n13432:II-184\n13941:II-184\n14855:II-184\n15377:II-184\n18213:                <td class=\"description-td\">II-184</td>\n24155:                <td class=\"description-td\">II-184</td>\n24423:    </li> <li> <div class=\"description-line\" id=\"p-0913\" num=\"0000\"> <tables id=\"TABLE-US-00099\" num=\"00099\"> <patent-tables colsep=\"0\" frame=\"none\" rowsep=\"0\"> <table align=\"left\" class=\"description-table\" cols=\"5\" colsep=\"0\" rowsep=\"0\" width=\"100%\"> <thead> <tr class=\"description-tr\"> <td class=\"description-td\" colspan=\"5\" nameend=\"5\" namest=\"1\" rowsep="
+  },
+  {
+   "step": 6,
+   "t_s": 56.2,
+   "tool": "bash",
+   "intent": "I’ll check whether a machine-readable structure is available for II-184 and compare it with the patent’s structure table.",
+   "command": "sed -n '7945,8026p' patent.txt; grep -ioE '.{1,90}(smiles|WO[0-9]{8,}A1).{1,140}' patent.html | cut -c1-300 | head -40; grep -in 'Example II-17' patent.txt | head -20; curl -sSL --compressed 'https://patentimages.storage.googleapis.com/fc/c9/f7/3bd1068bbb0265/US20250002504A1-20250102-C00604.png' -o ex.png; file ex.png; python - <<'PY'\nimport requests,concurrent.futures as cf\nu='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/{}/cids/JSON'; ids=['US-20250002504-A1','US20250002504A1'];\ndef f(i):\n r=requests.get(u.format(i),timeout=20);print(i,r.status_code,r.text[:260]);open(i+'.json','w').write(r.text)\nwith cf.ThreadPoolExecutor(3) as e: list(e.map(f,ids))\nPY",
+   "returncode": 0,
+   "output_chars": 4525,
+   "output_preview": "1.75\n689\nA\nII-10\n1.49\n619\nA\nII-11\n1.48\n621\nA\nII-12\n1.66\n643\nA\nII-13\n1.40\n631\nA\nII-14\n1.63\n629\nA\nII-15\n1.52\n621\nA\nII-16\n1.43\n602\nA\nExperimental Procedure for the Synthesis of II-17\nII-1 (0.10 g, 0.18 mmol, 1.0 equiv.) is suspended in DMSO (0.50 ml). DIPEA (0.11 mL, 0.57 mmol, 3.1 equiv.) and (R)-5-methyl-4,7-diazaspiro[2.5]octane dihydrochloride (42 mg, 0.20 mmol, 1.1 equiv.) is added and the reaction mixture is stirred for 2 h at 80° C. After full conversion the reaction mixture is purified with RP chromatography.\nThe following final compounds II (Table 61) are available in an analogous manner"
+  },
+  {
+   "step": 7,
+   "t_s": 72.1,
+   "tool": "bash",
+   "intent": "I’ll check the patent-linked chemical records for a match to the mass reported for II-184.",
+   "command": "python - <<'PY'\nimport json\nids=json.load(open('US-20250002504-A1.json'))['IdentifierList']['CID'];print('n CIDs',len(ids),ids[-25:]);\nPY\ncat /vecura/docs/apis/kb-batch.md | head -110; sed -n '7750,7825p' patent.txt; python - <<'PY'\nfrom PIL import Image\nimport numpy as np\nim=Image.open('ex.png');box=im.point(lambda x:255 if x<170 else 0).getbbox();print('box',box);im=im.crop(box); w,h=im.size; im=im.resize((264,round(h/w*264)));arr=np.asarray(im)<193\nfor row in range(0,arr.shape[0],4):\n print(''.join(chr(0x2800+sum((1<<bit) if row+dy<arr.shape[0] and col+dx<arr.shape[1] and arr[row+dy,col+dx] else 0 for dx,dy,bit in [(0,0,0),(0,1,1),(0,2,2),(0,3,6),(1,0,3),(1,1,4),(1,2,5),(1,3,7)])) for col in range(0,arr.shape[1],2)))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 8,
+   "t_s": 96.7,
+   "tool": "bash",
+   "intent": "I’ll compare the drawing with structures indexed for the patent family, since several examples have the same nominal mass.",
+   "command": "cat > cross.py <<'PY'\nimport concurrent.futures as cf,requests,json\nu='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound'; ids=json.load(open('US-20250002504-A1.json'))['IdentifierList']['CID'];\ndef f(arg):\n name,url=arg; r=requests.get(url,timeout=35);print(name,r.status_code,len(r.content),r.text[:50]);open(name+'.json','wb').write(r.content)\nwith cf.ThreadPoolExecutor(4) as e:list(e.map(f,[(f'c{i}',f'{u}/cid/'+','.join(map(str,ids[i:i+165]))+'/property/MolecularFormula,ExactMass,SMILES,Title/JSON') for i in range(0,len(ids),165)]+[('WO',u+'/xref/PatentID/WO-2023099624-A1/cids/JSON')]))\nfor i in [0,165]:\n ps=json.load(open(f'c{i}.json'))['PropertyTable']['Properties'];print([p for p in ps if 629.5 < float(p['ExactMass']) <630.5]);\nPY\npython cross.py; python - <<'PY'\nimport json\nprint('wo',len(json.load(open('WO.json')).get('IdentifierList',{}).get('CID',[])))\nPY\nsed -n '7720,7790p' patent.txt; grep -niE '(EP[0-9]{7}[A-Z]|EP *[0-9]{7,8})' patent.txt | tail -30; which osra; ls /usr/share/java | head; which java; grep -n 'box' bash_outputs/call_76389b70ec6f444999c6c9a1b45feb2c.txt; python - <<'PY'\nfrom PIL import Image\nimport numpy as np\nim=Image.open('ex.png');box=im.point(lambda x:255 if x<170 else 0).getbbox(); im=im.crop(box); w,h=im.size; im=im.resize((220,round(h/w*220)));arr=np.asarray(im)<205\nfor row in range(0,80,4):\n print(''.join(chr(0x2800+sum((1<<bit) if row+dy<arr.shape[0] and col+dx<arr.shape[1] and arr[row+dy,col+dx] else 0 for dx,dy,bit in [(0,0,0),(0,1,1),(0,2,2),(0,3,6),(1,0,3),(1,1,4),(1,2,5),(1,3,7)])) for col in range(0,arr.shape[1],2)))\nPY",
+   "returncode": 0,
+   "output_chars": 4079,
+   "output_preview": "WO 200 22350 {\n  \"IdentifierList\": {\n    \"CID\": [\n      222,\n  \nc165 200 44368 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\nc0 200 36493 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n[]\n[]\nwo 1404\nThe following final compounds I (Table 55) are available in an analogous manner. The crude product is purified by chromatography if necessary.\nTABLE 55\n#\nstructure\nt\nret\n[min]\n[M + H]\n+\nHPLC method\nI-37\n1.44\n649\nA\nI-38\n1.23\n719\nB\nI-39\n1.57\n633\nA\nI-46\n0.92\n659\nC\nI-47\n0.94\n629\nC\nI-48\n1.48\n686\nA\nI-49\n1.45\n631\n4\nI-50\n1.53\n645\nA\nExperimental Procedure for the Synthesis of I-40\nI-2 (52 mg, 87 μm"
+  },
+  {
+   "step": 9,
+   "t_s": 112.5,
+   "tool": "bash",
+   "intent": "I’ll narrow the patent-family records to the reported mass and check which remaining structure matches the drawing.",
+   "command": "cat > family.py <<'PY'\nimport requests,concurrent.futures as cf,json\nfrom rdkit import Chem\nfrom rdkit.Chem import QED\nids=json.load(open('WO.json'))['IdentifierList']['CID']; print('last',ids[-15:]);us=json.load(open('US-20250002504-A1.json'))['IdentifierList']['CID'];ids=[i for i in ids if i not in set(us)]; u='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound';\ndef f(batch):\n url=f'{u}/cid/'+','.join(map(str,batch))+'/property/MolecularFormula,ExactMass,SMILES,Title/JSON';r=requests.get(url,timeout=35);r.raise_for_status();return r.json()['PropertyTable']['Properties']\nwith cf.ThreadPoolExecutor(4) as e:data=[x for group in e.map(f,[ids[i:i+180] for i in range(0,len(ids),180)]) for x in group]\njson.dump(data,open('wo_props.json','w')); cand=[p for p in data if 629.5<float(p['ExactMass'])<630.5];print(len(cand));\nfor p in cand:print(p['CID'],p['Title'],p['MolecularFormula'],p['SMILES'],QED.weights_mean(Chem.MolFromSmiles(p['SMILES'])))\nPY\npython family.py; sed -n '168,210p' bash_outputs/call_76389b70ec6f444999c6c9a1b45feb2c.txt | head -16; grep -inE 'procedure for the synthesis of II-[1-6]$' patent.txt | head -20; grep -in 'oxazol' patent.txt | tail -30 | cut -c1-300",
+   "returncode": 0,
+   "output_chars": 5476,
+   "output_preview": "last [174071542, 174071543, 174071551, 174071552, 174071556, 174071559, 174071561, 174071563, 174071572, 174071573, 174071574, 174071575, 174071797, 175711748, 175899569]\n1\n174071332 ethyl 2-amino-4-[2-[(7S)-2'-amino-3'-cyanospiro[5,6-dihydro-4H-1,2-benzoxazole-7,4'-6,7-dihydro-5H-1-benzothiophene]-3-yl]-6-[(1S)-1-[(2S)-1-methylpyrrolidin-2-yl]ethoxy]pyrimidin-4-yl]iminobut-2-enoate C32H38N8O4S CCOC(=O)C(=CC=NC1=CC(=NC(=N1)C2=NOC3=C2CCC[C@@]34CCCC5=C4C(=C(S5)N)C#N)O[C@@H](C)[C@@H]6CCCN6C)N 0.20217694009846907\n⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣸⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣰⢠⠏⠁"
+  },
+  {
+   "step": 10,
+   "t_s": 137.2,
+   "tool": "bash",
+   "intent": "I’ll verify the ring sizes and substituents directly from the II-184 drawing, then check the calculated mass against Table 61.",
+   "command": "cat > structure.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import QED,rdMolDescriptors,Descriptors\ns1='CN1CCC(OC)C1C(C)Oc1cc(N2CCNC3(CC3)C2)nc(-c2noc3c2CCC[C@@]34CCCC5=C4C(=C(S5)N)C#N)n1'\nfor n1 in [1,2,3]:\n for n2 in [1,2,3]:\n  s=s1.replace('c2CCC[','c2'+'C'*n1+'[').replace('34CCCC5','34'+'C'*n2+'C5');m=Chem.MolFromSmiles(s);print(n1,n2,rdMolDescriptors.CalcMolFormula(m),Descriptors.ExactMolWt(m)+1.007276,QED.weights_mean(m),Chem.MolToSmiles(m))\nPY\npython structure.py\npython - <<'PY'\nfrom PIL import Image\nimport numpy as np,cv2\nim=cv2.imread('ex.png',0); edges=cv2.Canny(im,100,200); lines=cv2.HoughLinesP(edges,1,np.pi/360,35,minLineLength=30,maxLineGap=6)\n# long lines beneath y=250 (lower part)\nfor x1,y1,x2,y2 in sorted([list(l[0]) for l in lines],key=lambda l:min(l[1],l[3])):\n if max(y1,y2)>280 and max(x1,x2)<550: print(x1,y1,x2,y2)\nPY\nsed -n '7840,7930p' patent.txt",
+   "returncode": 0,
+   "output_chars": 4100,
+   "output_preview": "1 1 C29H34N8O3S 575.2547339480001 0.44890063313167883 COC1CCN(C)C1C(C)Oc1cc(N2CCNC3(CC3)C2)nc(-c2noc3c2C[C@@]32Cc3sc(N)c(C#N)c32)n1\n1 2 C30H36N8O3S 589.2703840119999 0.4395050049650282 COC1CCN(C)C1C(C)Oc1cc(N2CCNC3(CC3)C2)nc(-c2noc3c2C[C@@]32CCc3sc(N)c(C#N)c32)n1\n1 3 C31H38N8O3S 603.286034076 0.4299043478806281 COC1CCN(C)C1C(C)Oc1cc(N2CCNC3(CC3)C2)nc(-c2noc3c2C[C@@]32CCCc3sc(N)c(C#N)c32)n1\n2 1 C30H36N8O3S 589.2703840119999 0.4395050049650282 COC1CCN(C)C1C(C)Oc1cc(N2CCNC3(CC3)C2)nc(-c2noc3c2CC[C@@]32Cc3sc(N)c(C#N)c32)n1\n2 2 C31H38N8O3S 603.286034076 0.4299043478806281 COC1CCN(C)C1C(C)Oc1cc(N2CC"
+  }
+ ],
+ "n_steps": 10,
+ "final_answer": "0.41",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

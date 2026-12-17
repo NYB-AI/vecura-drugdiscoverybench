@@ -1,0 +1,64 @@
+{
+ "task": "DD49",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9329",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll locate the three cell-viability columns in the patent and check how it reports missing or bounded measurements.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md | head -100; curl -Ls https://patents.google.com/patent/US20250268894A1/en -o patent.html; wc -c patent.html; grep -inoE '.{0,120}cell viability.{0,180}' patent.html | tail -25",
+   "returncode": 0,
+   "output_chars": 3568,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 11.5,
+   "tool": "bash",
+   "intent": "I’ll read the assay headers and apply both strict ratios only to rows with three exact values.",
+   "command": "sed -n '3138,3220p' patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html').read(),'lxml');h=s.find(id='h-0082');t=h.find_next('table');print(t.get_text(' ',strip=True)[:400]);print([(i,len(t.find_all('tr')),t.get_text(' ',strip=True)[:80]) for i,t in enumerate(s.find_all('table')) if t.find_parent('div',class_='description') or 'invention in KRAS' in t.get_text(' ',strip=True)][:100])\nPY",
+   "returncode": 0,
+   "output_chars": 4374,
+   "output_preview": "            </thead>\n            \n              <tbody><tr class=\"description-tr\">\n                <td namest=\"1\" nameend=\"1\" align=\"center\" rowsep=\"1\" class=\"description-td\" colspan=\"1\"> </td>\n              </tr>\n              <tr class=\"description-tr\">\n                <td class=\"description-td\">Activity of Examples and Compounds of present</td>\n              </tr>\n              <tr class=\"description-tr\">\n                <td class=\"description-td\">invention in KRAS Cell viability assay</td>\n              </tr>\n            \n          </tbody></table>\n          <table align=\"left\" colsep=\"0\" "
+  },
+  {
+   "step": 3,
+   "t_s": 23.6,
+   "tool": "bash",
+   "intent": "I’ll verify the matching example number and locate its chemical identity in the patent.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom decimal import Decimal\ns=BeautifulSoup(open('patent.html').read(),'lxml');t=s.find_all('table')[16];n=0\nfor r in t.find_all('tr'):\n v=[x.get_text(' ',strip=True) for x in r.find_all('td')];\n try: a,b,c=map(Decimal,v[-3:]);n+=1\n except:continue\n if a>2*c and b<12*c:print(v,a/c,b/c)\nprint(n,len(t.find_all('tr')))\nPY\ngrep -ionE '.{0,100}Example 6.{0,380}' patent.html | head -20; grep -in 'publicationDate\\|publication date' patent.html |head -c 1000",
+   "returncode": 0,
+   "output_chars": 2793,
+   "output_preview": "['', 'Example 6', '0.005', '0.020', '0.002'] 2.5 10\n16 18\n1196:        <span itemprop=\"subject\">Example 6</span>\n1206:        <span itemprop=\"subject\">Example 6</span>\n2748:    </li> <heading id=\"h-0049\">Example 6</heading>\n2759:sup>.0<sup>22,26</sup>]octacosa-1 (25),2,5 (28), 19,22 (26),23-hexaene-8,14-dione (Intermediate C). Example 6 (8.8 mg) was obtained as an off-white solid. MS calc&#39;d 1095.5 (MH<sup>+</sup>), measured 1095.5 (MH<sup>+</sup>). <sup>1</sup>H NMR (400 MHZ, Methanol-d<sub>4</sub>) δ=8.71 (d, J=7.2 Hz, 1H), 8.45-8.38 (m, 1H), 7.69 (d, J=2.0 Hz, 1H), 7.63-7.56 (m, 1H), 7.4"
+  },
+  {
+   "step": 4,
+   "t_s": 27.8,
+   "tool": "bash",
+   "intent": "I’ll check the structure indexed for Example 6 against the patent’s reported molecular ion before calculating logP.",
+   "command": "curl -sL 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/US20250268894%2C%20Example%206/property/MolecularFormula,SMILES,ExactMass/JSON' -o pc.json; cat pc.json; sed -n '2748,2760p' patent.html | cut -c1-1700; grep '<title>' patent.html |head",
+   "returncode": 0,
+   "output_chars": 3625,
+   "output_preview": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 176873888,\n        \"MolecularFormula\": \"C51H66F6N10O7S\",\n        \"SMILES\": \"C[C@@H](C1=C(C=C(C=N1)N2CCN(CC2)CC(F)(F)F)C3=C4CC(COC(=O)[C@@H]5CCCN(N5)C(=O)[C@H](CC6=NC(=CS6)C7=CC4=C(N3CC(F)(F)F)C=C7)NC(=O)[C@H](C(C)C)N(C)C(=O)N8CCOCC8)(C)C)OC\",\n        \"ExactMass\": \"1076.47408463\"\n      }\n    ]\n  }\n}\n    </li> <heading id=\"h-0049\">Example 6</heading>\n    <li> <para-num num=\"[0325]\"> </para-num> <div id=\"p-0306\" num=\"0325\" class=\"description-line\">N-[(1S)-1-[[(7S,13S)-24-fluoro-(20M)-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluor"
+  },
+  {
+   "step": 5,
+   "t_s": 40.8,
+   "tool": "bash",
+   "intent": "PubChem’s Example 6 lacks the patent’s 24-fluoro substituent, so I’ll reconstruct the named compound and check its mass and logP directly.",
+   "command": "cat > calc.py <<'PY'\nimport requests,urllib.parse,json\nfrom rdkit import Chem\nfrom rdkit.Chem import Crippen,rdMolDescriptors,Descriptors\nname='N-[(1S)-1-[[(7S,13S)-24-fluoro-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluoroethyl)piperazin-1-yl]-3-pyridyl]-17,17-dimethyl-8,14-dioxo-21-(2,2,2-trifluoroethyl)-15-oxa-4-thia-9,21,27,28-tetrazapentacyclo[17.5.2.1^2,5.1^9,13.0^22,26]octacosa-1(25),2,5(28),19,22(26),23-hexaen-7-yl]carbamoyl]-2-methyl-propyl]-N-methyl-morpholine-4-carboxamide'\nr=requests.get('https://opsin.ch.cam.ac.uk/opsin/'+urllib.parse.quote(name,safe='')+'.json');print(r.status_code,r.text[:600]);s=json.load(open('pc.json'))['PropertyTable']['Properties'][0]['SMILES'];s=s.replace('F)C=C7','F)C=C7F');\nfor sm in [s,r.json().get('smiles') if r.status_code==200 else None]:\n if sm:\n  m=Chem.MolFromSmiles(sm);print(Chem.MolToSmiles(m), Crippen.MolLogP(m),rdMolDescriptors.CalcMolFormula(m),Descriptors.ExactMolWt(m)+1.007276)\nPY\npython calc.py",
+   "returncode": 0,
+   "output_chars": 1015,
+   "output_preview": "200 {\"status\":\"SUCCESS\",\"message\":\"\",\"cml\":\"<cml xmlns=\\\"http://www.xml-cml.org/schema\\\" convention=\\\"conventions:molecular\\\" xmlns:conventions=\\\"http://www.xml-cml.org/convention/\\\" xmlns:cmlDict=\\\"http://www.xml-cml.org/dictionary/cml/\\\" xmlns:nameDict=\\\"http://www.xml-cml.org/dictionary/cml/name/\\\">\\n  <molecule id=\\\"m1\\\">\\n    <name dictRef=\\\"nameDict:unknown\\\">N-[(1S)-1-[[(7S,13S)-24-fluoro-20-[2-[(1S)-1-methoxyethyl]-5-[4-(2,2,2-trifluoroethyl)piperazin-1-yl]-3-pyridyl]-17,17-dimethyl-8,14-dioxo-21-(2,2,2-trifluoroethyl)-15-oxa-4-thia-9,21,27,28-tetrazapentacyclo[17.5.2.1^2,5.1^9,13.0^22"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "**Compound X is Example 6 of US20250268894A1. Its RDKit Crippen $\\log P$ is 6.98.**\n\nAfter excluding rows with missing or bounded values, Example 6 was the only compound in Table 3 that passed both strict cutoffs. Its cell-viability $\\mathrm{IC}_{50}$ values were $0.005$, $0.020$, and $0.002\\ \\mu\\mathrm{M}$ for G12C, G12D, and G12V, respectively. The ratios are therefore **$2.5>2$** for G12C/G12V and **$10<12$** for G12D/G12V. [1](https://patents.google.com/patent/US20250268894A1/en)\n\nI calculated `Crippen.MolLogP` on the neutral **24-fluoro** structure named in the patent, not on PubChem’s Example 6 record, which omits that fluorine. The patent structure gives a calculated $[M+H]^+$ of $1095.472$, consistent with the measured $1095.5$ reported in paragraph [0326]. [1](https://patents.google.com/patent/US20250268894A1/en) [2](https://pubchem.ncbi.nlm.nih.gov/compound/176873888)\n\n## References\n1. US20250268894A1, *Macrocycle compounds for the treatment of cancer* — https://patents.google.com/patent/US20250268894A1/en\n2. PubChem CID 176873888, indexed as US20250268894 Example 6 — https://pubchem.ncbi.nlm.nih.gov/compound/176873888",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

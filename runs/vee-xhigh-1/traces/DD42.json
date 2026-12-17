@@ -1,0 +1,84 @@
+{
+ "task": "DD42",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c634",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll compare the two bound ligands in a common KRAS coordinate frame and check the growth vector against the original PDB atom labels.",
+   "command": "pwd; ls -la; python - <<'PY'\nimport requests,concurrent.futures\nurls={i+'.pdb':'https://files.rcsb.org/download/'+i+'.pdb' for i in ('5V9U','6P8Z')}; urls.update({i+'.cif':'https://files.rcsb.org/download/'+i+'.cif' for i in ('5V9U','6P8Z')})\ndef f(kv):\n k,v=kv;r=requests.get(v);print(k,r.status_code,len(r.content)); r.raise_for_status();open(k,'wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor() as e: list(e.map(f,urls.items()))\nPY\nfor i in 5V9U 6P8Z; do grep -E '^(TITLE|HET   |HETNAM|LINK|JRNL|COMPND)' $i.pdb | head -120; grep -i 'covale' $i.cif | head; done",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "/work/[id]\ntotal 4\ndrwx------ 3 10219 10219   26 Dec  7 08:05 .\ndrwx--x--x 1 root  root  4096 Dec  7 08:05 ..\ndrwx------ 2 10219 10219   10 Dec  7 08:05 .tmp\n5V9U.cif 200 719254\n5V9U.pdb 200 588060\n6P8Z.pdb 200 309015\n6P8Z.cif 200 413695\nTITLE     CRYSTAL STRUCTURE OF SMALL MOLECULE ARS-1620 COVALENTLY BOUND TO K-RAS\nTITLE    2 G12C                                                                 \nCOMPND    MOL_ID: 1;                                                            \nCOMPND   2 MOLECULE: GTPASE KRAS;                                               \nCOMPND"
+  },
+  {
+   "step": 2,
+   "t_s": 8.7,
+   "tool": "bash",
+   "intent": "I’ll identify the tetrahydroisoquinoline atoms from their bonds and check how the crystallographers described the pocket.",
+   "command": "grep '^HETATM.* 91S A' 5V9U.pdb; grep '^HETATM.* O5S A' 6P8Z.pdb; cat /vecura/docs/apis/kb-fulltext.md | head -100; python - <<'PY'\nimport requests,concurrent.futures\nurls={'91S.cif':'https://files.rcsb.org/ligands/download/91S.cif','O5S.cif':'https://files.rcsb.org/ligands/download/O5S.cif','pm.json':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/31531201/unicode'}\ndef f(it):\n k,u=it; r=requests.get(u,timeout=30);print(k,r.status_code,len(r.content),r.text[:100]);open(k,'w').write(r.text)\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 6026,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\nHETATM 2853  O1  91S A 204      -7.332   5.965   7.749  1.00  8.10           O  \nHETATM 2854  C18 91S A 204      -6.411   5.950   8.595  1.00  7.71           C  \nHETATM 2855  C19 91S A 204      -5.059   5.637   8.054  1.00  7.26           C  \nHETATM 2856  C20 91S A 204      -5.043   4.376   7.264  1.00  7.13           C  \nHETATM 2857  N3  91S A 204      -6.677   6.127   9.862  1.00  8.29           N  \nHETATM 2858  C15 91S A 204      -8.058   6.363  10.432  1.00 10.96           C  \nHETATM 2859  C14 91S A 204      -7.973   7.361  11.576  1.00  9.70           C  \nHETATM 2860  C16 91S A 204      -"
+  },
+  {
+   "step": 3,
+   "t_s": 21.0,
+   "tool": "bash",
+   "intent": "I’ll superpose the matched KRAS chains and measure which ARS-1620 atom lies closest to the ring in each copy.",
+   "command": "cat > overlay.py <<'PY'\nfrom Bio.PDB import PDBParser,Superimposer\nfrom scipy.spatial.distance import cdist\nimport numpy as np\nps=[PDBParser(QUIET=True).get_structure(p,p+'.pdb')[0] for p in ('5V9U','6P8Z')]; rng=['N21','C22','C23','C24','C25','C28','C29','C30','C31','C32']; ar=['C24','C25','C28','C29','C30','C31']\nfor ch1 in 'AB':\n for ch2 in 'AB':\n  a=ps[0][ch1]; b=ps[1][ch2]; match=[r.id for r in a if r.id[0]==' ' and r.id in b and 'CA' in b[r.id] and 'CA' in r];p=Superimposer();p.set_atoms([a[r]['CA'] for r in match],[b[r]['CA'] for r in match]); rot,tran=p.rotran; r=a['H_91S',204,' '];s=b['H_O5S',304,' ']; names=np.array([t.name for t in r]); x=np.array([t.coord for t in r]);y={t.name:t.coord@rot+tran for t in s};print('chains, CA fit RMSD',ch1,ch2,round(p.rms,2));\n  for sel in (rng,ar,['N21'],['C19'],['O20']):\n   yi=np.array([y[n] for n in sel]);d=cdist(x,yi); cen=np.linalg.norm(x-yi.mean(0),axis=1);print(sel[0], 'min',[(names[z],round(d[z].min(),2),sel[d[z].argmin()]) for z in d.min(1).argsort()[:5]],'centroid',[(names[z],round(cen[z],2)) for z in cen.argsort()[:5]])\nPY\npython overlay.py; curl -fsSL --max-time 20 'https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/?ids=31531201&format=json' | head -c 800",
+   "returncode": 0,
+   "output_chars": 8625,
+   "output_preview": "chains, CA fit RMSD A A 0.65\nN21 min [(np.str_('F1'), np.float64(2.12), 'N21'), (np.str_('N1'), np.float64(2.97), 'C32'), (np.str_('C13'), np.float64(3.26), 'N21'), (np.str_('C12'), np.float64(3.41), 'C32'), (np.str_('C11'), np.float64(3.9), 'C31')] centroid [(np.str_('N1'), np.float64(3.71)), (np.str_('C11'), np.float64(4.17)), (np.str_('F1'), np.float64(4.28)), (np.str_('C12'), np.float64(4.68)), (np.str_('C13'), np.float64(4.97))]\nC24 min [(np.str_('N1'), np.float64(3.39), 'C31'), (np.str_('C11'), np.float64(3.9), 'C31'), (np.str_('F1'), np.float64(4.0), 'C31'), (np.str_('C12'), np.float64("
+  },
+  {
+   "step": 4,
+   "t_s": 34.7,
+   "tool": "bash",
+   "intent": "I’ll check which way the bonds point, since an atom near the pocket entrance need not point toward the pocket itself.",
+   "command": "curl -fsSL --max-time 25 https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC6746093/unicode -o paper.json; python - <<'PY'\nimport json\ntry:\n for p in json.load(open('paper.json'))[0]['documents'][0]['passages']:\n  t=p['text'];\n  if any(w in t.lower() for w in ['pocket','groove','crystal structure','isoquinoline']):print(t[:3000])\nexcept Exception as e:print(e)\nPY\ncat > direction.py <<'PY'\nexec(open('overlay.py').read().split('for ch1')[0]);a=ps[0]['A'];b=ps[1]['A'];match=[r.id for r in a if r.id[0]==' ' and r.id in b and 'CA' in b[r.id] and 'CA' in r];p=Superimposer();p.set_atoms([a[r]['CA'] for r in match],[b[r]['CA'] for r in match]);rot,tran=p.rotran;r=a['H_91S',204,' '];s=b['H_O5S',304,' '];x={t.name:t.coord for t in r};y={t.name:t.coord@rot+tran for t in s}; norm=lambda v:v/np.linalg.norm(v)\nfor from_,nbs in [('F1',['C13']),('C11',['N','N1']),('N1',['C12','C11']),('N',['C10','C11']),('C13',['C6','C12']),('C8',['C9','C7'])]:\n u=norm(sum(norm(x[from_]-x[n]) for n in nbs));\n for region in [rng,ar,['N21'],['C19']]:\n  xyz=np.mean([y[k] for k in region],axis=0);v=xyz-x[from_];angle=np.degrees(np.arccos(np.clip(sum(norm(v)*u),-1,1)));print(from_,region[0],'ang',round(angle,1),'axis miss',round(np.linalg.norm(np.cross(v,u)),1),'projection',round(v@u,1))\nPY\npython direction.py",
+   "returncode": 0,
+   "output_chars": 1145,
+   "output_preview": "Expecting value: line 1 column 2 (char 1)\nF1 N21 ang 67.5 axis miss 4.0 projection 1.6\nF1 C24 ang 75.8 axis miss 5.2 projection 1.3\nF1 N21 ang 43.7 axis miss 1.5 projection 1.5\nF1 C19 ang 43.6 axis miss 0.9 projection 0.9\nC11 N21 ang 66.7 axis miss 3.8 projection 1.6\nC11 C24 ang 58.4 axis miss 3.7 projection 2.3\nC11 N21 ang 91.4 axis miss 4.2 projection -0.1\nC11 C19 ang 101.1 axis miss 3.9 projection -0.8\nN1 N21 ang 39.9 axis miss 2.4 projection 2.8\nN1 C24 ang 54.4 axis miss 3.5 projection 2.5\nN1 N21 ang 25.0 axis miss 1.3 projection 2.8\nN1 C19 ang 35.9 axis miss 1.6 projection 2.2\nN N21 ang 1"
+  },
+  {
+   "step": 5,
+   "t_s": 48.0,
+   "tool": "bash",
+   "intent": "I’ll check the structural literature for which part of the ring occupies the cryptic pocket, rather than its entrance.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls={'shin.xml':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=6746093&retmode=xml','shin.html':'https://pmc.ncbi.nlm.nih.gov/articles/PMC6746093/','arscompare.xml':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=ARS-1620+AMG+510+cryptic+pocket+quinazoline&retmax=5&retmode=json'}\ndef f(it):\n k,u=it;r=requests.get(u,timeout=25); print(k,r.status_code,len(r.content),r.text[:90]);open(k,'w').write(r.text)\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,urls.items()))\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('shin.xml').read(),'xml'); print('\\n'.join(p.get_text(' ',strip=True) for p in s.find_all(['p','caption']) if any(w in p.get_text().lower() for w in ['his95','cryptic','groove','isoquinoline','pocket']))[:14000]);\nPY",
+   "returncode": 0,
+   "output_chars": 1265,
+   "output_preview": "shin.xml 200 12573 <?xml version=\"1.0\"  ?><!DOCTYPE pmc-articleset PUBLIC \"-//NLM//DTD ARTICLE SET 2.0//EN\" \"\narscompare.xml 200 1676 {\"header\":{\"type\":\"esearch\",\"version\":\"0.3\"},\"esearchresult\":{\"count\":\"0\",\"retmax\":\"0\",\"re\nshin.html 200 21300 <!doctype html><html lang=\"en-US\" dir=\"ltr\"><head><base href=\"https://www.google.com/recap\nKRAS\nregulates many cellular processes including proliferation,\nsurvival, and differentiation. Point mutants of KRAS have long been\nknown to be molecular drivers of cancer. KRAS p.G12C , which occurs in approximately 14% of lung adenocarcinomas, 3–5%\nof colorectal"
+  },
+  {
+   "step": 6,
+   "t_s": 64.2,
+   "tool": "bash",
+   "intent": "I’ll compare the ARS-1620 positions with the His95/Tyr96/Gln99 groove identified in the 6P8Z paper.",
+   "command": "cat > groove.py <<'PY'\nexec(open('direction.py').read().split('for from_')[0]);\nfor i in [95,96,99]:\n br=b[i];ar_=a[i];print(br.resname,i)\n for atom in br:\n  if atom.name in ('C','CA','N','O'):continue\n  v=atom.coord@rot+tran;vs={k:np.linalg.norm(v-c) for k,c in x.items()}; closest=min(vs,key=vs.get);ds={n:np.linalg.norm(v-y[n]) for n in rng};ring=min(ds,key=ds.get);print(atom.name,closest,round(vs[closest],1),'N1',round(vs['N1'],1),'C11',round(vs['C11'],1),'F1',round(vs['F1'],1), 'THIQ',ring,round(ds[ring],1))\nfor n in rng:\n c=y[n];ds=sorted([(np.linalg.norm(c-v),k) for k,v in x.items()]);print(n, [(k, round(float(d),1)) for d,k in ds[:4]])\nPY\npython groove.py; python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup\nurls={'pfig':'https://pubs.acs.org/doi/10.1021/acsmedchemlett.9b00258','pfull':'https://pmc.ncbi.nlm.nih.gov/articles/PMC6746093/?report=xml','lit':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=discovery+of+AMG+510&retmax=4&retmode=json'}\ndef f(it):\n k,u=it; r=requests.get(u,timeout=20);print(k,r.status_code,len(r.content)); open(k,'w').write(r.text)\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 1513,
+   "output_preview": "HIS 95\nCB F1 6.7 N1 6.8 C11 7.4 F1 6.7 THIQ C24 3.3\nCG N1 7.9 N1 7.9 C11 8.3 F1 8.0 THIQ C25 3.7\nND1 F1 8.6 N1 8.7 C11 9.1 F1 8.6 THIQ C25 4.3\nCD2 N1 8.5 N1 8.5 C11 8.7 F1 8.9 THIQ C28 3.8\nCE1 N1 9.7 N1 9.7 C11 9.9 F1 9.8 THIQ C25 4.9\nNE2 N1 9.6 N1 9.6 C11 9.7 F1 10.0 THIQ C28 4.7\nTYR 96\nCB F 4.7 N1 6.8 C11 7.6 F1 6.1 THIQ C32 4.8\nCG F 4.5 N1 5.8 C11 6.4 F1 5.5 THIQ C32 4.2\nCD1 F 3.5 N1 4.8 C11 5.5 F1 4.5 THIQ C32 3.8\nCD2 F 5.8 N1 6.1 C11 6.5 F1 6.4 THIQ C30 4.1\nCE1 C9 3.5 N1 4.1 C11 4.6 F1 4.5 THIQ C32 3.9\nCE2 C9 5.5 N1 5.6 C11 5.7 F1 6.4 THIQ C30 3.8\nCZ C9 4.2 N1 4.6 C11 4.7 F1 5.6 THIQ C30 "
+  },
+  {
+   "step": 7,
+   "t_s": 81.4,
+   "tool": "bash",
+   "intent": "I’ll check how the related KRAS inhibitor series used the pocket-facing position on the quinazoline core.",
+   "command": "python - <<'PY'\nfrom vecura import lit\nimport inspect\nprint(inspect.signature(lit.search))\nPY\npython - <<'PY'\nfrom vecura import lit\nfor q in ['KRAS G12C \"ARS-1620\" \"N1\" quinazoline','\"Discovery of AMG 510\"','\"ARS-1620\" \"His95\" quinazolinone N1']:\n try: print(str(lit.search(q))[:3200])\n except Exception as e:print(str(e)[:200])\nPY",
+   "returncode": 0,
+   "output_chars": 4245,
+   "output_preview": "(query, source='pubmed', size=10)\n{'query': 'KRAS G12C \"ARS-1620\" \"N1\" quinazoline', 'papers': [], 'source': 'https://pubmed.ncbi.nlm.nih.gov', 'no_hits': \"0 hits — these indexes AND every term, so a question-shaped query usually matches nothing. Retry with 2-3 keywords (not a sentence, no author names or model strains) before concluding the work does not exist. If you do fall back to a raw HTTP call, note that its result carries no `source` and no citation hint: build each record's own url yourself so the answer can still cite it.\"}\n{'query': '\"Discovery of AMG 510\"', 'papers': [{'pmid': '316"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "N1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

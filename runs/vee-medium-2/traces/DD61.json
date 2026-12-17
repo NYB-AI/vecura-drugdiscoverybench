@@ -1,0 +1,44 @@
+{
+ "task": "DD61",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9371",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited chain A ligand geometry and which nitrogen and oxygen atoms carry hydrogens.",
+   "command": "curl -sS https://files.rcsb.org/download/7RT5.cif -o s.cif; curl -sS https://files.rcsb.org/ligands/download/7OE.cif -o l.cif; grep -E '^(HETATM.* 7OE |7OE .*SMILES|_struct.title|covale)' s.cif l.cif | head -80",
+   "returncode": 0,
+   "output_chars": 4888,
+   "output_preview": "s.cif:_struct.title                        \ns.cif:HETATM 1366 C  C15   . 7OE C 3 .   ? 5.180   2.154   -20.723 1.00 11.79 ? 202 7OE A C15   1 \ns.cif:HETATM 1367 C  C14   . 7OE C 3 .   ? 6.200   3.232   -21.078 1.00 12.26 ? 202 7OE A C14   1 \ns.cif:HETATM 1368 C  C16   . 7OE C 3 .   ? -2.182  3.833   -25.931 1.00 14.27 ? 202 7OE A C16   1 \ns.cif:HETATM 1369 C  C17   . 7OE C 3 .   ? -3.514  4.071   -26.349 1.00 15.10 ? 202 7OE A C17   1 \ns.cif:HETATM 1370 C  C13   . 7OE C 3 .   ? 5.980   3.352   -23.636 1.00 12.23 ? 202 7OE A C13   1 \ns.cif:HETATM 1371 C  C12   . 7OE C 3 .   ? 6.778   2.823   -2"
+  },
+  {
+   "step": 2,
+   "t_s": 12.5,
+   "tool": "bash",
+   "intent": "I’ll test the donor–hydrogen–acceptor angles and check whether protonation changes the count.",
+   "command": "grep -E '(N05|N06)' l.cif | head -45; grep -Ei 'pH |pH_value|MRTX|KRAS' s.cif | tail -25; python - <<'PY'\nimport numpy as n\nx={a[3]:n.array(a[10:13],float) for l in open('s.cif') if l.startswith('HETATM') and (a:=l.split())[5]=='7OE'}\nfor d,ns in [('N05',['C11','C12']),('N06',['C25','C28','C29'])]:\n u=lambda v:v/n.linalg.norm(v); h=x[d]+u(-sum(u(x[z]-x[d]) for z in ns));print(d,[(k,round(n.linalg.norm(x[k]-x[d]),2),round(n.degrees(n.arccos(n.dot(u(x[k]-h),u(x[d]-h)))),2)) for k in x if k!=d and k[0] in 'NO' and n.linalg.norm(x[k]-x[d])<3.5])\nPY",
+   "returncode": 0,
+   "output_chars": 1265,
+   "output_preview": "7OE  N05  N5   N  0  1  N  N  N   6.610   1.316  -22.413  -3.498  -4.669   0.300  N05  7OE  40  \n7OE  N06  N6   N  0  1  N  N  N   4.944   9.680  -23.064  -4.477   3.776   0.116  N06  7OE  41  \n7OE  C29  N06  SING  N  N  20  \n7OE  N06  C28  SING  N  N  27  \n7OE  N06  C25  SING  N  N  28  \n7OE  C12  N05  SING  N  N  35  \n7OE  N05  C11  SING  N  N  37  \n7OE  N05  H32  SING  N  N  81  \n_citation.title                     'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.' \n1 polymer     man 'Isoform 2B of GTPase KRas' 19364.730 1   3.6.5.2 'G12D, C51S, C80L, C1"
+  },
+  {
+   "step": 3,
+   "t_s": 17.9,
+   "tool": "bash",
+   "intent": "I’ll check both hydrogen directions on the protonated secondary amine against the angle cutoff.",
+   "command": "python - <<'PY'\nimport numpy as n\nx={a[3]:n.array(a[10:13],float) for l in open('s.cif') if l.startswith('HETATM') and (a:=l.split())[5]=='7OE'};u=lambda v:v/n.linalg.norm(v);d=x['N05'];v,w=[u(x[z]-d) for z in ['C11','C12']];b=-u(v+w);p=u(n.cross(v,w));t=(-1/3)/n.dot(b,v)\nfor s in [1,-1]:\n h=d+1.02*(t*b+s*n.sqrt(1-t*t)*p);print(n.degrees(n.arccos(n.dot(u(x['N04']-h),u(d-h)))))\nPY\n grep -E '^7OE  H32' l.cif",
+   "returncode": 0,
+   "output_chars": 133,
+   "output_preview": "74.9992963202493\n15.667748073021821\n7OE  H32  H32  H  0  1  N  N  N   6.717   0.924  -23.327  -3.194  -5.631   0.298  H32  7OE  74  \n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "1",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

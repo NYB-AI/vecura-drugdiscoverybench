@@ -1,0 +1,147 @@
+{
+ "task": "DD71",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01b1",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the assay tables and compound structures in the original A1 publication, keeping later versions out of the analysis.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; curl -Ls https://patents.google.com/patent/WO2020055672A1/en -o patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'html.parser');print(s.title);print([(a.get_text(strip=True),a.get('href')) for a in s.select('a[href*=\".pdf\"]')][:10]); t=s.get_text('\\n',strip=True);open('text','w').write(t);print(t[-1500:]);\nPY\nrg -in 'G810R|pTyr1062' text | tail -25",
+   "args": {
+    "timeout": 600
+   },
+   "returncode": 0,
+   "output_chars": 2702,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 6.7,
+   "tool": "bash",
+   "intent": "I’ll locate the assay table headings and the PDF linked to this publication number.",
+   "command": "gzip -dfS .html patent.html; mv patent patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'html.parser');print(s.title);print([(a.get_text(strip=True),a.get('href')) for a in s.select('a[href*=\".pdf\"]')][:4]);open('text','w').write(s.get_text('\\n',strip=True)); print(len(s.select('table')))\nPY\ngrep -inE 'G810R|pTyr1062' text | tail -35 | cut -c1-350",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "<title>WO2020055672A1 - Fused heterocyclic compounds as ret kinase inhibitors \n        - Google Patents</title>\n[('Download PDF', 'https://patentimages.storage.googleapis.com/01/37/be/efb42d8f55f99e/WO2020055672A1.pdf')]\n15\n9242:[00479] In some embodiments, provided herein are methods for treating a RET-associated cancer in a subject in need of such treatment, the method comprising (a) detecting the fusion protein KIF5B-RET in a sample from the subject; and (b) administering to the subject a therapeutically effective amount of a first RET inhibitor, wherein the first \n9250: comprising (a) dete"
+  },
+  {
+   "step": 3,
+   "t_s": 15.4,
+   "tool": "bash",
+   "intent": "I’ll identify which pages contain numerical cell potencies and check whether the published tables are machine-readable.",
+   "command": "curl -Ls https://patentimages.storage.googleapis.com/01/37/be/efb42d8f55f99e/WO2020055672A1.pdf -o pat.pdf; file pat.pdf; pdftotext -layout pat.pdf layout; wc -c layout; grep -inE 'G810R|1062' layout | tail -20 | cut -c1-200; sed -n '9644,9668p' text | cut -c1-400; grep -inE 'Table [0-9]+[.: ]+.*(IC|ctivit|otenc|ssay)|data (are|is) (summarized|presented)' text | tail -40 | cut -c1-250",
+   "returncode": 0,
+   "output_chars": 6554,
+   "output_preview": "pat.pdf: PDF document, version 1.4, 437 page(s)\n437 layout\n[00670] RET G810R and G810S mutant cell assay\n[00671] The cellular potency of compounds inhibiting RET kinase were determined in HEK-293 cells expressing a G810R or G810S mutant RET Kif5b-RET fusion protein. Briefly, HEK-293 cells expressing a G810R or G810S mutant RET Kif5b-RET fusion protein were plated at 50K cells /well in 96 well poly-D- Lysine coated plates the day prior to the assay. The cells were incubated for 1 hour with test compou\n5\no value is the point where the curve crosses 50 POC. IC\n5\no values for the compounds tested "
+  },
+  {
+   "step": 4,
+   "t_s": 21.1,
+   "tool": "bash",
+   "intent": "I’ll map Table 5 to its scanned pages so each value can be read under its original column heading.",
+   "command": "grep -n -A22 'of compounds tested in the assay of Example A' patent.html | tail -30 |cut -c1-1200; cat /vecura/docs/apis/kb-cocrystal-analogs.md | tail -35",
+   "returncode": 0,
+   "output_chars": 6660,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 26.9,
+   "tool": "bash",
+   "intent": "I’ll extract all seven Table 5 panels and check the column order before filtering the examples.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport requests,concurrent.futures as f\nimgs=BeautifulSoup(open('patent.html'),'html.parser').select('#p1633 img');\ndef get(z): i,a=z;open(f't{i}.png','wb').write(requests.get(a['src']).content)\nlist(f.ThreadPoolExecutor(7).map(get,enumerate(imgs)))\nPY\nfile t*.png; tesseract t0.png stdout --psm 6 2>/dev/null | head -35; pdfimages -f 259 -l 261 -list pat.pdf",
+   "returncode": 0,
+   "output_chars": 1234,
+   "output_preview": "t0.png: PNG image data, 1728 x 2406, 1-bit grayscale, non-interlaced\nt1.png: PNG image data, 1728 x 2588, 1-bit grayscale, non-interlaced\nt2.png: PNG image data, 1728 x 2588, 1-bit grayscale, non-interlaced\nt3.png: PNG image data, 1728 x 2588, 1-bit grayscale, non-interlaced\nt4.png: PNG image data, 1728 x 2588, 1-bit grayscale, non-interlaced\nt5.png: PNG image data, 1728 x 2588, 1-bit grayscale, non-interlaced\nt6.png: PNG image data, 1728 x 1218, 1-bit grayscale, non-interlaced\nRET RET RET KIFSB-RET | KIF5B- | KIFSB-\nRET Enz V804M | G810R | G810S | pTYR1062 RET RET\nFRET WT Enz Enz Enz Cell ICs"
+  },
+  {
+   "step": 6,
+   "t_s": 35.1,
+   "tool": "bash",
+   "intent": "I’ll use the table grid to separate the cells, so blanks and ND entries stay aligned with the right compounds.",
+   "command": "python - <<'PY'\nfrom PIL import Image\nimport numpy as np,itertools\nfor i in range(7):\n a=~np.array(Image.open(f't{i}.png')).astype(bool)\n for d in [0,1]:\n  b=a.mean(d);print(i,d,[(k[0],k[-1]) for t,g in itertools.groupby(range(len(b)),lambda j:b[j]>.65) if t and (k:=list(g))])\nPY",
+   "returncode": 0,
+   "output_chars": 3052,
+   "output_preview": "0 0 [(10, 12), (253, 255), (520, 522), (710, 712), (892, 894), (1066, 1068), (1324, 1326), (1519, 1521), (1714, 1716)]\n0 1 [(10, 12), (381, 383), (473, 475), (564, 566), (656, 658), (747, 749), (838, 840), (930, 932), (1021, 1023), (1112, 1114), (1204, 1206), (1295, 1297), (1386, 1388), (1478, 1480), (1569, 1571), (1661, 1663), (1752, 1754), (1843, 1845), (1935, 1937), (2026, 2028), (2117, 2119), (2209, 2211), (2300, 2302), (2392, 2394)]\n1 0 [(10, 12), (253, 255), (520, 522), (710, 712), (892, 894), (1066, 1068), (1324, 1326), (1519, 1521), (1714, 1716)]\n1 1 [(10, 12), (381, 383), (473, 475), "
+  },
+  {
+   "step": 7,
+   "t_s": 42.8,
+   "tool": "bash",
+   "intent": "I’ll transcribe the example number and the three cell-assay columns, leaving out the biochemical assay columns.",
+   "command": "cat > ocr.py <<'PY'\nfrom PIL import Image\nimport numpy as np,itertools,subprocess,concurrent.futures as f\ndef go(i):\n a=np.array(Image.open(f't{i}.png')).astype(bool);b=~a\n for d in [0,1]:\n  l=b.mean(d)>.65\n  for t,g in itertools.groupby(range(len(l)),lambda j:l[j]):\n   if not t:continue\n   k=list(g);a[:,max(0,k[0]-4):k[-1]+5]=True if d==0 else a[:,max(0,k[0]-4):k[-1]+5];\n   if d:a[k[0]-4:k[-1]+5,:]=True\n a=np.concatenate([a[385:,0:250],a[385:,1070:]],1);Image.fromarray(a).save(f'v{i}.png'); s=subprocess.check_output(['tesseract',f'v{i}.png','stdout','--psm','6'],stderr=subprocess.DEVNULL).decode();open(f'v{i}.txt','w').write(s)\nlist(f.ThreadPoolExecutor(4).map(go,range(7)))\nPY\nOMP_THREAD_LIMIT=1 python ocr.py; cat v?.txt",
+   "returncode": 0,
+   "output_chars": 2208,
+   "output_preview": "1 17 179 N/A\n2 99 406 N/A\n3 40 195 81\n4 60 290 N/A\n5 75 459 N/A\n6 64 287 N/A\n7 135 660 N/A\n8 91 302 N/A\n9 N/A N/A N/A\n10 28 254 N/A\n11 N/A N/A N/A\n12 143 705 N/A\n13 119 596 N/A\n14 N/A N/A N/A\n15 N/A N/A N/A\n16 N/A N/A N/A\n17 N/A N/A N/A\n18 N/A N/A N/A\n19 53 262 184\n20 28 160 111\n21 28 87 83\n22 65 496 N/A\n23 20 133 107\n24 40 181 N/A\n25 7 142 N/A\n26 22 196 N/A\n27 N/A N/A N/A\n28 N/A N/A N/A\n29 12 71 37\n30 155 2161 N/A\n31 N/A N/A N/A\n32 N/A N/A N/A\n33 N/A N/A N/A\n34 N/A N/A N/A\n35 35 831 N/A\n36 53 144 255\n37 N/A N/A N/A\n38 N/A N/A N/A\n39 N/A N/A N/A\n40 N/A N/A N/A\n41 N/A N/A N/A\n42 45 385 N/A\n43 1"
+  },
+  {
+   "step": 8,
+   "t_s": 51.3,
+   "tool": "bash",
+   "intent": "I’ll apply both strict inequalities and retrieve the synthetic example for every compound that passes.",
+   "command": "python - <<'PY'\nimport glob\nfor f in sorted(glob.glob('v?.txt')):\n for l in open(f):\n  try:i,p,r,s=map(int,l.replace('A6','46').split());\n  except: continue\n  if p<50 and r/s>2:print(i,p,r,s,r/s)\nPY\ngrep -inE '^Example (3|61|65|77|150)([^0-9]|$)' text | tail -30 |cut -c1-550; grep -inE 'Example (3|61|65|77|150)([^0-9]|$)' text|grep -Ei 'Example (3|61|65|77|150)([:.]|$)' | tail -40 |cut -c1-400",
+   "returncode": 0,
+   "output_chars": 228,
+   "output_preview": "3 40 195 81 2.4074074074074074\n61 33 281 101 2.782178217821782\n65 45 621 290 2.1413793103448278\n77 13 89 32 2.78125\n150 4 40 18 2.2222222222222223\n10413:Example 61\n10413:Example 61\n10423:Example 64 Example 65\n10810: Example 150\n"
+  },
+  {
+   "step": 9,
+   "t_s": 59.8,
+   "tool": "bash",
+   "intent": "I’ll check each qualifying example’s chemical name, stereochemistry and reported mass against the A1 text.",
+   "command": "sed -n '10408,10433p;10808,10821p' text|cut -c1-650; grep -inE 'Example (3|77)([^0-9]|$)' text |tail -20|cut -c1-500; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'html.parser');\nfor d in s.select('.description-paragraph'):\n t=d.get_text(' ',strip=True)\n if t in ['Example 3','Example 61','Example 65','Example 77','Example 150'] or ('Example 77' in t and len(t)<80):print(d['id'],t, [a.get_text(' ',strip=True)[:220] for a in d.find_next_siblings('div',limit=7)])\nPY",
+   "returncode": 0,
+   "output_chars": 8338,
+   "output_preview": "B: 5-50% (MeOH:IPA:DEA 80:20:0.1)). The combined product fractions from the second eluted peak (\"peak 2\") was arbitrarily assigned as the (S)-enantiomer, which was later confirmed through X-ray structural determination. MS (apci) m/z = 354.2 (M+H). \n\n Example 60\nll-amino-3-cvclopropyl-7-isopropyl-5-methyl-6.7- dihvdroisoxazolo[4\",3\":6',7'lcvclohepta[l',2':4,5lpyrrolo[2,3-dlpyrimidin-4 -one\nTo a solution of ll-amino-3-cyclopropyl-7-isopropyl-6,7- dihydroisoxazolo[4\",3\":6',7']cyclohepta[l',2':4,5]pyrrolo[2,3-d]pyrimidin-4(5H)-one (Example 25) (19 mg, 0.056 mmol) in THF (375 pL) cooled to -78 °C "
+  },
+  {
+   "step": 10,
+   "t_s": 66.7,
+   "tool": "bash",
+   "intent": "I’ll locate Examples 3 and 77, including any structures reported together as a series rather than under individual headings.",
+   "command": "grep -nEi '^ *(Examples?|Examp)[ :]*(1|2|4|5|7[3-9]|80)([^0-9]|$)' text |tail -50 |cut -c1-300; sed -n '10448,10495p' text|cut -c1-450; grep -n 'Example 1$' text|tail",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "10093:Example 1\n10487:Example 73\n10490:Example 74\n10493:Example 75\n10496:Example 76\nStep 2: Preparation of ethyl (E)-3-(4-((2,4-dimethoxybenzyl)amino)-5-(lH-indol-2-yl)-7-isopropyl-7H- pyrrolo[2.3-dlpyrimidin-6-yl)acrylate. To a solution of 4-((2,4-dimethoxybenzyl)amino)-5-(lH-indol-2-yl)- 7-isopropyl-7H-pyrrolo[2,3-d]pyrimidine-6-carbaldehyde (14 mg, 0.030 mmol) in DCM (149 pL) was added ethyl 2-(triphenyl-l5-phosphanylidene)acetate (11.9 mg, 0.034 mmol) at RT. After 30 min stirring, reaction was concentrated and purified using\nStep 3: Preparation of ethyl 3-(4-((2.4-dimethoxybenzyl)amino)-5-"
+  },
+  {
+   "step": 11,
+   "t_s": 72.3,
+   "tool": "bash",
+   "intent": "I’ll identify the table images that give the structures and masses for the grouped examples.",
+   "command": "sed -n '10093,10110p;10496,10512p' text | cut -c1-310; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'html.parser');\nfor d in s.select('.description-paragraph'):\n t=d.get_text(' ',strip=True)\n if ('Example 1'==t or t=='Example 76'):\n  for a in [d]+d.find_next_siblings('div',limit=22): print(a['id'],a.get_text(' ',strip=True)[:150],[z['id'] for z in a.select('img')])\nPY",
+   "returncode": 0,
+   "output_chars": 9747,
+   "output_preview": "Example 1\nll-amino-3-cvclopropyl-5-ethyl-7-isopropyl-6.7-dihvdroisoxazolo[4.3-clpyrimido[5'.4':4.5lpyrrolo[3.2- elazepin-4 one\nStep 1: Preparation of 3-cvclopropyl-ll-((2.4-dimethoxybenzyl)amino)-5-ethyl-7-isopropyl-6.7- dihvdroisoxazolo[4,3-clpyrimido[5',4':4,5lpyrrolo[3,2-elazepin-4(5H)-one. A mixture of ethyl 5- cyclopropyl-3-(4-((2,4-dimethoxybenzyl)amino)-7-isopropyl-6-(((methylsulfonyl)oxy)methyl)-7H- pyrrolo[2,3-d]pyrimidin-5-\n(S)\n, filtered, and concentrated in vacuo to afford the title compound (22 mg, 97% yield). MS (apci) m/z = 517.2 (M+FI). \n\n Step 2: Preparation of ll-amino-3-cvcl"
+  },
+  {
+   "step": 12,
+   "t_s": 79.5,
+   "tool": "bash",
+   "intent": "I’ll read the relevant entries in Tables A and G to resolve the two remaining structures.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html'),'html.parser');\nfor i,sel in [('A','#p1888 img'),('G','#p2142 img')]:open(i+'.png','wb').write(requests.get(s.select_one(sel)['src']).content)\nPY\nfor i in A G; do tesseract $i.png stdout --psm 6 2>/dev/null|head -40; tesseract $i.png stdout --psm 3 2>/dev/null|head -60; done",
+   "returncode": 0,
+   "output_chars": 1918,
+   "output_preview": "Chemical Name MS apci\n(m/z)\nse)\nNo | O 11-amino-3-cyclopropyl-5-(2-hydroxypropyl)-7-\nNH2 isopropyl-6,7-dihydroisoxazolo[4,3- 397.2\nNZ i N c]pyrimido[5',4':4,5]pyrrolo[3,2-e]azepin-4(5H)- (M+H)\npe)\nNH N\\ i 11-amino-3-cyclopropyl-5-(2-hydroxyethyl)-7-\nN= oO isopropyl-6,7-dihydroisoxazolo[4,3- 383.2\n& / \\ N c]pyrimido[5',4':4,5]pyrrolo[3,2-e]azepin-4(5H)- (M+H)\nN N L one\nA OH\nRe)\nNH2 N | 11-amino-3-cyclopropyl-7-isopropyl-5-propyl-\nN= Oo 6,7-dihydroisoxazolo[4,3- 381.2\n& / \\ N c]pyrimido[5',4':4,5]pyrrolo[3,2-e]azepin-4(5H)- (M+H)\nN~ Sy L one\n11-amino-3-cyclopropyl-5-(2-hydroxypropyl)-7-\nisopropy"
+  },
+  {
+   "step": 13,
+   "t_s": 94.7,
+   "tool": "bash",
+   "intent": "I’ll verify the five structures against their reported masses, then calculate their complete-ring maximum common substructure and shared attachment points.",
+   "command": "cat > core.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors\nfrom vecura import struct\nD={'3':'Nc1ncnc2n(C(C)C)c3c(c12)-c1noc(C4CC4)c1C(=O)N(CCO)C3','61':'Nc1ncnc2n(C(C)C)c3c(c12)-c1noc(C4CC4)c1C(O)C(C)C3','65':'Nc1ncnc2n(C(C)C)c3c(c12)-c1noc(C4CC4)c1[C@H](O)[C@@H](C)C3','77':'Nc1ncnc2n(C(C)C)c3c(c12)-c1cc4cc(Cl)ccc4n1C(=O)NC3','150':'Nc1ncnc2n(C4(C)CC4)c3c(c12)-c1noc(C4CC4)c1[C@H](O)CC3'}\nfor k,s in D.items():\n m=Chem.MolFromSmiles(s);print(k,Chem.MolToSmiles(m),round(Descriptors.ExactMolWt(m)+1.007276,2),Chem.FindMolChiralCenters(m))\n if k in ['65','150']:\n  desired=['R','S'] if k=='65' else ['R'];\n  for (j,c),target in zip(Chem.FindMolChiralCenters(m),desired):\n   if c!=target:m.GetAtomWithIdx(j).InvertChirality()\n  D[k]=Chem.MolToSmiles(m)\nprint(struct.scaffold(D))\nPY\npython core.py",
+   "returncode": 0,
+   "output_chars": 995,
+   "output_preview": "3 CC(C)n1c2c(c3c(N)ncnc31)-c1noc(C3CC3)c1C(=O)N(CCO)C2 383.18 []\n61 CC1Cc2c(c3c(N)ncnc3n2C(C)C)-c2noc(C3CC3)c2C1O 354.19 []\n65 CC(C)n1c2c(c3c(N)ncnc31)-c1noc(C3CC3)c1[C@H](O)[C@@H](C)C2 354.19 [(21, 'R'), (23, 'S')]\n77 CC(C)n1c2c(c3c(N)ncnc31)-c1cc3cc(Cl)ccc3n1C(=O)NC2 381.12 []\n150 CC1(n2c3c(c4c(N)ncnc42)-c2noc(C4CC4)c2[C@H](O)CC3)CC1 352.18 [(22, 'R')]\n{'scaffold': '*c1c(*)n(*)c2ncnc(N)c12', 'core_atoms': 10, 'attachment_points': 3, 'partial_attachment_points': {}, 'stereocentres_cleared': [], 'matched': ['150', '3', '61', '65', '77'], 'unmatched': [], 'unparsed': [], 'mcs_timed_out': False,"
+  }
+ ],
+ "n_steps": 13,
+ "final_answer": "`[*]c1c([*])n([*])c2ncnc(N)c12`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

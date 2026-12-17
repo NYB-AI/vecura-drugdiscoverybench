@@ -1,0 +1,34 @@
+{
+ "task": "DD03",
+ "dataset_task_id": "69b03699a937c74c3ac4222a",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the ligand’s deposited charge and whether it is covalently linked to KRAS.",
+   "command": "curl -s https://files.rcsb.org/download/7RT2.cif -o 7.cif; grep -Ei 'covale|_struct.title|_chem_comp.id|pH |inhibitor' 7.cif | head -40; cat /vecura/docs/apis/kb-ligand-charge.md | head -65; vecura struct.ligand_charge --pdb_id 7RT2 | head -c 4000",
+   "returncode": 0,
+   "output_chars": 727,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n_citation.title                     'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.' \n_chem_comp.id \n_exptl_crystal_grow.pH              ? \n_exptl_crystal_grow.pdbx_details    '28% PEG8000, 100 mM sodium citrate, pH 5.0, 200 mM ammonium acetate' \n_struct.title                        \n_struct_keywords.text            'Oncoprotein, G12D, GTPase, KRAS, Oncology, KRAS4B, MRTX-1133, HYDROLASE-INHIBITOR complex' \n_struct_keywords.pdbx_keywords   HYDROLASE/INHIBITOR \n\n{\n \"pdb_id\": \"7RT2\",\n \"ligand\": \"7NL\",\n \"chain\": \"A\",\n \"seq\": 203,\n \"heavy_atoms\": 41,\n \"formal"
+  },
+  {
+   "step": 2,
+   "t_s": 8.8,
+   "tool": "bash",
+   "intent": "I’ll distinguish explicit charge assignments from missing values and check the likely protonation state at the crystallization pH.",
+   "command": "grep '^HETATM.*7NL' 7.cif | head -3; curl -s https://files.rcsb.org/ligands/download/7NL.cif -o l.cif; grep -i 'SMILES' l.cif; grep -A3 _struct.title 7.cif; grep -A22 '^_atom_site.group_PDB' 7.cif | head -22; python - <<'PY'\nfrom dimorphite_dl import protonate_smiles\nfrom rdkit import Chem\nimport gemmi\nb=gemmi.cif.read('l.cif').sole_block(); t=b.find('_pdbx_chem_comp_descriptor.', ['type','descriptor']);s=next(gemmi.cif.as_string(r[1]) for r in t if r[0]=='SMILES_CANONICAL'); print(s);print([(x,Chem.GetFormalCharge(Chem.MolFromSmiles(x))) for x in protonate_smiles(s,ph_min=5,ph_max=5,precision=0)])\nPY",
+   "returncode": 0,
+   "output_chars": 2064,
+   "output_preview": "HETATM 1371 C  C1    . 7NL D 4 .   ? 2.533   3.134   -24.902 1.00 13.37 ? 203 7NL A C1    1 \nHETATM 1372 C  C2    . 7NL D 4 .   ? 1.715   4.204   -24.531 1.00 14.35 ? 203 7NL A C2    1 \nHETATM 1373 C  C4    . 7NL D 4 .   ? 3.566   5.286   -23.738 1.00 17.16 ? 203 7NL A C4    1 \n7NL  SMILES            ACDLabs               12.01  \"FC1CC2(CCCN2C1)COc1nc2c(F)c(ncc2c(n1)N1CC2CCC(N2)C1)c1cc(O)cc2ccccc21\"  \n7NL  SMILES_CANONICAL  CACTVS                3.385  \"Oc1cc2ccccc2c(c1)c3ncc4c(nc(OC[C@@]56CCCN5C[C@H](F)C6)nc4c3F)N7C[C@H]8CC[C@@H](C7)N8\"  \n7NL  SMILES            CACTVS                3.385  \"O"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "+2",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

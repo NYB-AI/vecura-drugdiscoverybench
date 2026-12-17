@@ -1,0 +1,64 @@
+{
+ "task": "DD02",
+ "dataset_task_id": "69b03699a937c74c3ac42225",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the pET-28a(+) reading frame and translate the reverse primer to see which tags remain after TEV cleavage.",
+   "command": "python - <<'PY'\nfrom Bio.Seq import Seq\ns=Seq('CTCGAGGCTCTGAAAATACAGATTCTCGAAGACAGGCAGCCTCGGGG').reverse_complement();print(s);print([str(s[i:].translate()) for i in range(3)])\nimport requests\nu='https://www.snapgene.com/plasmids/pet_and_duet_vectors_(novagen)/pET-28a(%2B)';r=requests.get(u);print(r.status_code);open('pet.html','w').write(r.text)\nPY\nvecura lit.search --query 'RAF1 \"pJET\"' |head -c 3000; grep -oE 'https?[^\"<> ]+\\.dna[^\"<> ]*' pet.html|head -c 1000",
+   "returncode": 0,
+   "output_chars": 847,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/Bio/Seq.py:2874: BiopythonWarning: Partial codon, len(sequence) not a multiple of three. Explicitly trim the sequence or add trailing N before translation. This may become an error in future.\n  warnings.warn(\nCCCCGAGGCTGCCTGTCTTCGAGAATCTGTATTTTCAGAGCCTCGAG\n['PRGCLSSRICIFRAS', 'PEAACLRESVFSEPR', 'PRLPVFENLYFQSLE']\n200\n{\n \"query\": \"RAF1 \\\"pJET\\\"\",\n \"papers\": [],\n \"source\": \"https://pubmed.ncbi.nlm.nih.gov\",\n \"no_hits\": \"0 hits — these indexes AND every term, so a question-shaped query usually matches nothing. Retry with 2-3 keywords (not a sentence, no aut"
+  },
+  {
+   "step": 2,
+   "t_s": 14.8,
+   "tool": "bash",
+   "intent": "I’ll look up the RAF1 X1 sequence and check the documented interactions for the four untagged proteins.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls={'x':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&term=Homo+sapiens[organism]+AND+RAF1[gene]+AND+%22isoform+X1%22&retmode=json','raf':'https://rest.uniprot.org/uniprotkb/P04049.json','pet':'https://www.snapgene.com/local/fetch.php?set=pet_and_duet_vectors_(novagen)&plasmid=pET-28a(%2B)'}\ndef f(kv):\n k,u=kv;r=requests.get(u);print(k,r.status_code,len(r.content),r.content[:400]);open(k,'wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor() as p:list(p.map(f,urls.items()))\nPY\ngrep -Eo '.{0,80}(MGSSHH|\\.dna|\\.gb|ATGGGCAGC).{0,150}' pet.html|head -c 2500\nvecura lit.search --query 'RAF1 K375M Escherichia coli expression' |head -c 1500",
+   "returncode": 0,
+   "output_chars": 4870,
+   "output_preview": "pet 200 27646 b'\\t\\x00\\x00\\x00\\x0eSnapGene\\x00\\x01\\x00\\x0f\\x00\\x13\\x00\\x00\\x00\\x14\\xfa\\x1fATCCGGATATAGTTCCTCCTTTCAGCAAAAAACCCCTCAAGACCCGTTTAGAGGCCCCAAGGGGTTATGCTAGTTATTGCTCAGCGGTGGCAGCAGCCAACTCAGCTTCCTTTCGGGCTTTGTTAGCAGCCGGATCTCAGTGGTGGTGGTGGTGGTGCTCGAGTGCGGCCGCAAGCTTGTCGACGGAGCTCGAATTCGGATCCGCGACCCATTTGCTGTCCACCAGTCATGCTAGCCATATGGCTGCCGCGCGGCACCAGGCCGCTGCTGTGATGATGATGATGATGGCTGCTGCCCATGGTATATCTCCTTCTTAAAGTTAAACAAAATTATTTCTAGAGGGGAATTGTTATCCGCTCACAATTCCCCTATAGT'\nx 200 653 b'{\"header\":{\"type\":\"esearch\",\"version\":\"0.3\"},\"esearchresult\":{\"count\":\"6\",\"retmax\":\"6\",\"retstart\":\"0\",\"idlist\":[\"24625916"
+  },
+  {
+   "step": 3,
+   "t_s": 28.4,
+   "tool": "bash",
+   "intent": "I’ll align the primer ends to the RefSeq isoforms and check which RAF1 interactions depend on phosphorylation or nucleotide loading.",
+   "command": "python - <<'PY'\nimport json,requests\nfrom Bio import SeqIO\nfrom io import StringIO\nj=json.load(open('raf'));print(j['sequence']);\nfor c in j['comments']:\n if c['commentType'] in ('SUBUNIT','PTM'):print(c['texts'][0]['value'])\nu='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi';r=requests.get(u,params=dict(db='protein',id=','.join(json.load(open('x'))['esearchresult']['idlist']),rettype='fasta',retmode='text'));open('iso.fa','w').write(r.text)\nfor a in SeqIO.parse(StringIO(r.text),'fasta'):print(a.description,len(a.seq),a.seq[:25],a.seq[374],a.seq[-25:])\nPY\nvecura lit.search --query 'p38 MAPK Raf-1 physical interaction kinase inactive'|head -c 3000\nvecura lit.search --query 'Raf-1 unphosphorylated 14-3-3 cysteine rich domain binding'|head -c 3000",
+   "returncode": 0,
+   "output_chars": 6820,
+   "output_preview": "{'value': 'MEHIQGAWKTISNGFGFKDAVFDGSSCISPTIVQQFGYQRRASDDGKLTDPSKTSNTIRVFLPNKQRTVVNVRNGMSLHDCLMKALKVRGLQPECCAVFRLLHEHKGKKARLDWNTDAASLIGEELQVDFLDHVPLTTHNFARKTFLKLAFCDICQKFLLNGFRCQTCGYKFHEHCSTKVPTMCVDWSNIRQLLLFPNSTIGDSGVPALPSLTMRRMRESVSRMPVSSQHRYSTPHAFTFNTSSPSSEGSLSQRQRSTSTPNVHMVSTTLPVDSRMIEDAIRSHSESASPSALSSSPNNLSPTGWSQPKTPVPAQRERAPVSGTQEKNKIRPRGQRDSSYYWEIEASEVMLSTRIGSGSFGTVYKGKWHGDVAVKILKVVDPTPEQFQAFRNEVAVLRKTRHVNILLFMGYMTKDNLAIVTQWCEGSSLYKHLHVQETKFQMFQLIDIARQTAQGMDYLHAKNIIHRDMKSNNIFLHEGLTVKIGDFGLATVKSRWSGSQQVEQPTGSVLWMAPEVIRMQDNNPFSFQSDVYSYGIVLYELMTGELPYSHINNRDQIIFMVGRGYASPDLSKLYKNCPKAMKRLVADCV"
+  },
+  {
+   "step": 4,
+   "t_s": 43.2,
+   "tool": "bash",
+   "intent": "I’ll calculate the two His-tagged cleavage products and check whether the partner proteins could change the predicted mass list.",
+   "command": "python - <<'PY'\nfrom Bio import SeqIO\nfrom Bio.SeqUtils import molecular_weight as mw\nfrom Bio.Seq import Seq\nimport requests,concurrent.futures\ns=str(SeqIO.read('pet','snapgene').seq.reverse_complement()).upper(); a=s[s.index('ATGGGCAGCAGC'):];n=str(Seq(a[:a.index('GGATCC')+6]).translate());c=str(Seq(a[a.index('CTCGAG'):]).translate()).split('*')[0]; print(n,c);r=str(next(SeqIO.parse('iso.fa','fasta')).seq);r=n+r[:374]+'M'+r[375:]+'ENLYFQ';print(mw(r,'protein'),mw(r[1:],'protein'),mw('S'+c,'protein'))\ndef f(i):\n j=requests.get('https://rest.uniprot.org/uniprotkb/'+i+'.json').json(); print(i,j['sequence']['molWeight'],[c['texts'][0]['value'][:1800] for c in j['comments'] if c['commentType']=='SUBUNIT']);\nwith concurrent.futures.ThreadPoolExecutor() as p:list(p.map(f,['P31946','Q04917','Q16539','P01111']))\nPY\nvecura lit.search --query 'Raf-1 phosphorylation independent binding 14-3-3 zinc finger'|head -c 2500\nvecura lit.search --query '14-3-3 eta Raf-1 K375M'|head -c 2500",
+   "returncode": 0,
+   "output_chars": 5511,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/Bio/Seq.py:2874: BiopythonWarning: Partial codon, len(sequence) not a multiple of three. Explicitly trim the sequence or add trailing N before translation. This may become an error in future.\n  warnings.warn(\nMGSSHHHHHHSSGLVPRGSHMASMTGGQQMGRGS LEHHHHHH\n77392.5079 77261.3119 1170.2\nP01111 21229 ['Interacts (active GTP-bound form preferentially) with RGS14 (By similarity). Interacts (active GTP-bound form) with RASSF7 (PubMed:21278800). Interacts (active GTP-bound form) with both SHOC2 and PP1c (all isoforms) to form a tertiary complex; SHOC2 and PP1c pref"
+  },
+  {
+   "step": 5,
+   "t_s": 58.0,
+   "tool": "bash",
+   "intent": "I’ll check whether the interaction evidence specifically tested kinase-dead RAF1, rather than assuming wild-type binding carries over.",
+   "command": "python - <<'PY'\nimport json\nj=json.load(open('raf'));print([x for x in j['features'] if x['location']['start']['value']==375]);from Bio import SeqIO\nfor a in SeqIO.parse('iso.fa','fasta'): print(a.id,[(i+1,x,y) for i,(x,y) in enumerate(zip(a.seq,j['sequence']['value'])) if x!=y]);\nPY\nvecura web.search --query 'RAF1 K375M \"14-3-3\" beta eta kinase dead binding RAF-1 K375M fails to bind 14-3-3'|head -c 3500\nvecura lit.search --query 'Raf cysteine-rich domain 14-3-3' | head -c 3500",
+   "returncode": 0,
+   "output_chars": 7811,
+   "output_preview": "[{'type': 'Binding site', 'location': {'start': {'value': 375, 'modifier': 'EXACT'}, 'end': {'value': 375, 'modifier': 'EXACT'}}, 'description': '', 'featureCrossReferences': [{'database': 'ChEBI', 'id': 'CHEBI:30616'}], 'evidences': [{'evidenceCode': 'ECO:0000255', 'source': 'PROSITE-ProRule', 'id': 'PRU00159'}], 'ligand': {'name': 'ATP', 'id': 'ChEBI:CHEBI:30616'}}, {'type': 'Mutagenesis', 'location': {'start': {'value': 375, 'modifier': 'EXACT'}, 'end': {'value': 375, 'modifier': 'EXACT'}}, 'description': 'Catalytically inactive.', 'evidences': [{'evidenceCode': 'ECO:0000269', 'source': 'Pu"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "**1.2 kDa, 77.4 kDa**\n\nThese are the two products predicted to elute from the construct itself. TEV cuts at `ENLYFQ|S`, leaving a His tag on **both** fragments: the 1.2 kDa peptide is `SLEHHHHHH`, and the 77.4 kDa product is N-terminally His-tagged RAF1-K375M ending in `ENLYFQ`.\n\nThe complete list of co-eluting partners is not uniquely determined. For example, if NRAS was GTP-loaded and bound RAF1, the mass list would be **1.2 kDa, 21.2 kDa, 77.4 kDa**. The protocol does not specify NRAS nucleotide loading or establish 14-3-3 binding to the bacterially expressed RAF1. Preserving interactions during washing does not establish which complexes formed before the wash.",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

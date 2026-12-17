@@ -1,0 +1,34 @@
+{
+ "task": "DD09",
+ "dataset_task_id": "69b34fde93a696047cbf9c73",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the ligand identities and residue numbering in both crystal structures before comparing their contacts.",
+   "command": "for id in 6USX 6UT0; do curl -fsSL https://files.rcsb.org/download/$id.pdb -o $id.pdb & done; wait; for id in 6USX 6UT0; do echo ===$id; grep -E '^(TITLE|COMPND|JRNL|HET |HETNAM|LINK |REMARK   2 RESOLUTION|DBREF)' $id.pdb | head -110; done",
+   "returncode": 0,
+   "output_chars": 9655,
+   "output_preview": "===6USX\nTITLE     IDENTIFICATION OF THE CLINICAL DEVELOPMENT CANDIDATE MRTX849, A       \nTITLE    2 COVALENT KRASG12C INHIBITOR FOR THE TREATMENT OF CANCER              \nCOMPND    MOL_ID: 1;                                                            \nCOMPND   2 MOLECULE: GTPASE KRAS;                                               \nCOMPND   3 CHAIN: A, B;                                                         \nCOMPND   4 SYNONYM: K-RAS 2,KI-RAS,C-K-RAS,C-KI-RAS;                            \nCOMPND   5 ENGINEERED: YES;                                                     \nCOMPND   6 MUTATION: YES "
+  },
+  {
+   "step": 2,
+   "t_s": 21.2,
+   "tool": "bash",
+   "intent": "I’ll compare side-chain orientations and count close contacts with each inhibitor across all six KRAS chains.",
+   "command": "cat > compare.py <<'PY'\nfrom Bio.PDB import PDBParser, Superimposer, calc_dihedral\nimport numpy as np\nfrom scipy.spatial.distance import cdist\nss = {k:PDBParser(QUIET=True).get_structure(k,k+'.pdb')[0] for k in ['6USX','6UT0']}\nref = ss['6USX']['A']\ndata={}\nfor k,s in ss.items():\n for c in s:\n  lig=next(r for r in c if r.resname in ['M1R','M1X'])\n  la=[a for a in lig if a.element in ['C','CL']]; laa=np.array([a.coord for a in la]);\n  sup=Superimposer(); ids=[r.id[1] for r in ref if r.id[0]==' ' and r.id in c and 'CA' in r and 'CA' in c[r.id]];sup.set_atoms([ref[i]['CA'] for i in ids],[c[i]['CA'] for i in ids]); rot,t=sup.rotran\n  for r in c:\n   if r.id[0]!=' ': continue\n   ha=[a for a in r if a.element not in ['H','D'] and a.name not in ['N','CA','C','O']]; ca=[a for a in ha if a.element in ['C','S']];\n   if not ca:continue\n   d=cdist([a.coord for a in ca],laa); xyz={a.name: a.coord@rot+t for a in ha}; dihed={}\n   for n in ['CG','CG1','OG1','OG','SG']:\n    if n in r: dihed['chi1']=np.degrees(calc_dihedral(*[r[q].get_vector() for q in ['N','CA','CB',n]]));break\n   for n in ['CD','CD1','SD','ND1','OD1']:\n    if n in r and 'CG' in r: dihed['chi2']=np.degrees(calc_dihedral(*[r[q].get_vector() for q in ['CA','CB','CG',n]]));break\n   data.setdefault((r.id[1],r.resname),{})[k+c.id]=((d<4.5).sum(), d.min(), xyz, dihed)\nkeys=[k+c.id for k,s in ss.items() for c in s]\nprint('contacts at 4.5, min distance, max displacement chainA, chi1 & chi2 across chains');\nfor (n,r),v in sorted(data.items()):\n if min([i[1] for i in v.values()])>5.2:continue\n if keys[0] not in v or keys[2] not in v:continue\n x,y=v[keys[0]][2],v[keys[2]][2]; mx=max([(np.linalg.norm(x[a]-y[a]),a) for a in x.keys()&y.keys()]);\n print(n,r,[v[q][0] if q in v else '-' for q in keys],[round(v[q][1],1) if q in v else '-' for q in keys],(round(mx[0],1),mx[1]), [tuple(round(a) for a in v[q][3].values()) if q in v else '-' for q in keys])\nPY\npython compare.py\ncat /vecura/docs/apis/kb-fulltext.md | head -80",
+   "returncode": 0,
+   "output_chars": 5372,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\ncontacts at 4.5, min distance, max displacement chainA, chi1 & chi2 across chains\n9 VAL [np.int64(1), np.int64(1), np.int64(3), np.int64(3), np.int64(3), np.int64(3)] [np.float64(4.3), np.float64(4.3), np.float64(3.9), np.float64(3.9), np.float64(3.7), np.float64(3.7)] (np.float64(0.4), 'CG2') [(-62,), (-61,), (-56,), (-54,), (-64,), (-59,)]\n12 CYS [np.int64(8), np.int64(8), np.int64(8), np.int64(8), np.int64(7), np.int64(7)] [np.float64(1.7), np.float64(1.7), np.float64(1.6), np.float64(1.7), np.float64(1.7), np.float64(1.6)] (np.float64(0.2), 'SG') [(-70,), (-71,), (-68,), (-69,), (-68,), (-"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "**THR 58**",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,67 @@
+{
+ "task": "DD73",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01b5",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the original A1 publication and look for structure records that can be matched to its examples.",
+   "command": "pwd; ls -la; cat /vecura/docs/apis/kb-patent-chemistry.md; cat /vecura/docs/apis/kb-fulltext.md | head -90; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup as B\nu='https://patents.google.com/patent/US20220306652A1/en';r=requests.get(u,timeout=60);print(r.status_code,len(r.content));open('patent.html','wb').write(r.content);s=B(r.content,'lxml');print(s.title); print([(m.get('scheme'),m.get('content')) for m in s.select('meta[scheme]')][:50]); print([(a.get('itemprop'),a.get('href')) for a in s.select('a[itemprop=\"fullTextUrl\"]')]);print([(k,len(s.select(k))) for k in ['img','chemistry','.description','tr','chemical','figure']]);\nPY",
+   "returncode": 0,
+   "output_chars": 4988,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 12.3,
+   "tool": "bash",
+   "intent": "I’ll compare PubChem’s patent cross-reference with the compound names, drawings, and example numbers in the September 2022 document.",
+   "command": "cat > fetch.py <<'PY'\nimport requests,concurrent.futures as cf\nurls={'pug':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US2022306652A1/cids/JSON','pug0':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20220306652A1/cids/JSON','pug1':'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US20220306652/cids/JSON','pat':'https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/patent/US-2022306652-A1/JSON'}\ndef f(item):\n k,u=item\n try:\n  r=requests.get(u,timeout=45);print(k,r.status_code,len(r.content),r.text[:350]);open(k+'.json','wb').write(r.content)\n except Exception as e: print(k,e)\nwith cf.ThreadPoolExecutor(4) as p:list(p.map(f,urls.items()))\nPY\npython fetch.py &\npython - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html').read(),'lxml');print('date',s.select_one('[itemprop=publicationDate]'));d=s.select_one('.description');print('description',d.get_text(' ',strip=True)[:4500]);print('end',d.get_text(' ',strip=True)[-3000:]);print('example of chemistry',str(s.chemistry)[:3000]);print('tables');\nfor i,t in enumerate(d.select('table')): print(i,len(t.select('tr')),t.get_text(' ',strip=True)[:170]);\ntext=d.get_text('\\n',strip=True);open('patent.txt','w').write(text);print('examples', [(x.get_text(' ',strip=True)[:180]) for x in d.find_all(['h2','h3','h4','heading']) if 'Example' in x.get_text(' ',strip=True)][:15]);print('links',[(a.get('itemprop'),a.get('href')) for a in s.select('a[href$=\".pdf\"]')][:3]);\nPY\nwait",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "date <time datetime=\"2022-09-29\" itemprop=\"publicationDate\">2022-09-29</time>\ndescription CROSS-REFERENCE TO RELATED APPLICATIONS This application is a continuation of U.S. patent application Ser. No. 16/866,983, filed on May 5, 2020, which is a continuation of U.S. patent application Ser. No. 16/777,717, filed on Jan. 30, 2020, which is a continuation which claims priority under 35 U.S.C. § 120 to International Application No. PCT/US2018/066158 filed on Dec. 18, 2018, which claims priority under 35 U.S.C. § 119(e) to U.S. Provisional Application Ser. No. 62/607,528 filed on Dec. 19, 2017, U.S"
+  },
+  {
+   "step": 3,
+   "t_s": 20.1,
+   "tool": "bash",
+   "intent": "I’ll check which PubChem compound links belong to this exact publication, then compare their structures with the patent tables.",
+   "command": "python - <<'PY'\nimport json\np=json.load(open('pat.json'));print(json.dumps(p,indent=1)[:2000]);\nfor line in json.dumps(p,indent=1).splitlines():\n if any(w.lower() in line.lower() for w in ['Chemical','Compound','CID','PubChem','Structure','PatentID','2022-09-29']):print(line[:500]);\nPY\ncurl -s -w '%{http_code}\\n' 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/US-2022306652-A1/cids/JSON' -o cids.json; head -c 1000 cids.json; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html').read(),'lxml');d=s.select_one('.description');t=d.select('table')[0];print('\\n');print(str(t.select('tr')[1])[:1600]); print([(m.get('itemprop'),m.get('content')) for m in s.select('meta[itemprop]')][:80]);print('patent indexed SMILES',len(s.select('[itemprop=smiles]')));print(s.select_one('[itemprop=smiles]'))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "{\n \"Record\": {\n  \"RecordType\": \"Patent\",\n  \"RecordAccession\": \"US-2022306652-A1\",\n  \"RecordTitle\": \"Macrocyclic compounds for treating disease\",\n  \"Section\": [\n   {\n    \"TOCHeading\": \"Record Description\",\n    \"Description\": \"Record Description\",\n    \"DisplayControls\": {\n     \"HideThisSection\": true,\n     \"MoveToTop\": true\n    },\n    \"Information\": [\n     {\n      \"ReferenceNumber\": 2,\n      \"Name\": \"Record Description\",\n      \"Value\": {\n       \"StringWithMarkup\": [\n        {\n         \"String\": \"This web page summarizes information in PubChem about patent US-2022306652-A1. This includes chemical"
+  },
+  {
+   "step": 4,
+   "t_s": 32.6,
+   "tool": "bash",
+   "intent": "I’ll filter by allowed elements, molecular weight, and ring size, then rank the qualifying structures by unrounded RDKit QED.",
+   "command": "cat > rank.py <<'PY'\nimport json,requests,os,concurrent.futures as cf\nfrom rdkit import Chem,rdBase\nfrom rdkit.Chem import Crippen,Descriptors,QED,rdMolDescriptors\nimport pandas as pd\nids=json.load(open('cids.json'))['IdentifierList']['CID'];print('ids',len(ids), 'rdkit',rdBase.rdkitVersion)\ndef fetch(ii):\n u='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,ii))+'/property/SMILES,MolecularFormula,InChIKey,IUPACName,Title/JSON';fn='props'+str(ii[0])+'.json';\n if not os.path.exists(fn):\n  r=requests.get(u,timeout=60);r.raise_for_status();open(fn,'wb').write(r.content)\n return json.load(open(fn))['PropertyTable']['Properties']\nwith cf.ThreadPoolExecutor(3) as p:props=sum(p.map(fetch,[ids[i:i+80] for i in range(0,len(ids),80)]),[])\nprint(type(props),len(props),props[0]);rows=[]\nfor v in props:\n m=Chem.MolFromSmiles(v['SMILES']);allowed=all(a.GetAtomicNum() in (1,6,7,8,16,9,17,35) for a in m.GetAtoms());r=max([len(r) for r in m.GetRingInfo().AtomRings()] or [0]);mw=Descriptors.MolWt(m);rows.append(dict(**v,allowed=allowed,maxRing=r,MW=mw,QED=QED.qed(m),LogP=Crippen.MolLogP(m)))\ndf=pd.DataFrame(rows);df.to_csv('all.csv',index=False);sel=df[df.allowed & (df.maxRing>=12) & df.MW.between(400,500)].sort_values('QED',ascending=False);sel.to_csv('ranked.csv',index=False);print('passing',len(sel));print(sel[['CID','MolecularFormula','maxRing','MW','QED','LogP','SMILES']].head(10).to_string(index=False));print(sel[['CID','IUPACName','Title']].head(3).to_string(index=False));\nPY\npython rank.py\npython - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('patent.html').read(),'lxml');d=s.select_one('.description');t=d.select('table')[0];print('\\nnumbered compounds in table');print('\\n'.join(r.get_text(' ',strip=True)[:220] for r in t.select('tr') if r.get_text(' ',strip=True)))\nPY",
+   "args": {
+    "comment": ""
+   },
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[08:30:15] WARNING: not removing hydrogen atom without neighbors\n[08:30:15] WARNING: not removing hydrogen atom without neighbors\n[08:30:15] WARNING: not removing hydrogen atom without neighbors\n[08:30:15] WARNING: not removing hydrogen atom without neighbors\n[08:30:15] WARNING: not removing hydrogen atom without neighbors\n[08:30:15] WARNING: not removing hydrogen atom without neighbors\n[08:30:15] WARNING: not removing hydrogen atom without neighbors\n[08:30:15] WARNING: not removing hydrogen atom without neighbors\n[08:30:15] WARNING: not removing hydrogen atom without neighbors\n[08:30:15] WARN"
+  },
+  {
+   "step": 5,
+   "t_s": 43.4,
+   "tool": "bash",
+   "intent": "I’ll verify the top-ranked structure against Compound 2 in the original patent and check its lead before rounding the descriptors.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,Crippen,QED,rdMolDescriptors\nimport pandas as pd\ns=B(open('patent.html').read(),'lxml');tables=s.select_one('.description').select('table');\nfor i in (0,7):\n for r in tables[i].select('tr'):\n  v=[td.get_text(' ',strip=True) for td in r.select('td')];\n  if v and v[0]=='2': print('as published',i,v)\ndf=pd.read_csv('ranked.csv');row=df.iloc[0];m=Chem.MolFromSmiles(row.SMILES);print('unique max',df.QED.eq(row.QED).sum(),'gap',row.QED-df.QED.iloc[1]);print('ring sizes',[len(r) for r in m.GetRingInfo().AtomRings()]);print('elements',set(a.GetSymbol() for a in m.GetAtoms()),'Formula',rdMolDescriptors.CalcMolFormula(m),'protonated mass',rdMolDescriptors.CalcExactMolWt(m)+1.007276);print(f'`{row.CID}`, `{QED.qed(m):.2f}`, `{Crippen.MolLogP(m):.2f}`')\nPY",
+   "returncode": 0,
+   "output_chars": 688,
+   "output_preview": "as published 0 ['2', '', '(7S)-3-amino-11-fluoro-7-methyl-4-oxo-14- (propan-2-yl)-4,5,6,7,13,14-hexahydro-1,15- ethenopyrazolo[4,3- f][1,4,8,10]benzoxatriazacyclotridecine-12- carbonitrile']\nas published 7 ['2', '', '424.3', '(300 MHz) 9.52 (br d, J = 5.78 Hz, 1 H) 8.63 (s, 1 H) 8.02 (s, 1 H) 7.21 (dd, J = 8.99 ,2.29 Hz, 1 H) 6.97 − 7.13 (m, 2 H) 5.46 (d, J = 15.04 Hz, 1 H) 4.45 − 4.59 (m, 1 H) 4.07 − 4.27 (m, 3 H) 3.86 − 3.99 (m, 1 H) 3.06 − 3.19 (m, 1 H) 1.63 − 2.22 (m, 5 H) 1.44 (d, J = 6.05 Hz, 3 H)']\nunique max 1 gap 0.0067276766441606295\nring sizes [5, 6, 6, 13]\nelements {'C', 'O', 'F', "
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "`137455312`, `0.62`, `2.25`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

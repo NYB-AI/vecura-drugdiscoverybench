@@ -1,0 +1,44 @@
+{
+ "task": "DD35",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c617",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll locate the Gilgamesh application by its publication date, then check the CYP2D6 assay in the patent itself.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md | head -80; vecura web.search --query 'Gilgamesh Pharmaceuticals patent February 26 2026 mood disorders CYP2D6 compounds February 26 2026 Gilgamesh US patent application'",
+   "returncode": 0,
+   "output_chars": 5138,
+   "output_preview": "[platform documentation omitted: kb-patent-chemistry.md]\n \"query\": \"Gilgamesh Pharmaceuticals patent February 26 2026 mood disorders CYP2D6 compounds February 26 2026 Gilgamesh US patent application\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"US20260055059A1 - METHODS OF TREATING MOOD DISORDERS\",\n   \"url\": \"https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/20260055059\",\n   \"snippet\": \"METHODS OF TREATING MOOD DISORDERS US 2026/0055059 A1 · Patent application publication (utility) · Published 2026-02-26 * Application: 19/374,544, filed 2025-10-30 * Assignee: Gilgamesh Pharmaceuticals, Inc. (North Chicago, IL, U"
+  },
+  {
+   "step": 2,
+   "t_s": 6.5,
+   "tool": "bash",
+   "intent": "I’ll check the CYP2D6 column and its headers so the ranking uses percentage inhibition rather than potency.",
+   "command": "curl -Ls https://patents.google.com/patent/US20260055059A1/en -o pat.html; curl -Ls https://patents.justia.com/patent/20260055059 -o just.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re\nfor f in ['pat.html','just.html']:\n s=' '.join(BeautifulSoup(open(f).read(),'lxml').stripped_strings);print(f,len(s));ms=list(re.finditer('CYP2D6|CYP 2D6',s,re.I));print(len(ms));print(s[max(ms[-1].start()-1300,0):ms[-1].end()+1800] if ms else '')\nPY",
+   "returncode": 0,
+   "output_chars": 3141,
+   "output_preview": "pat.html 146767\n3\n test compounds (Table 8). For indicated compounds, a fixed test concentration of 10 μM was used and inhibition expressed as a percentage. For the remainder, multiple concentrations were tested and an ICso was determined. The test compounds generally exhibited limited inhibition of CYPs. At most of the CYPs tested, Compounds 2 and 4 exhibited the least inhibition. In particular, Compounds 2 and 4 showed substantially less inhibition of CYP2D6 than their ethylpropyl analogs Compounds 1 and 3, respectively. Test Compounds. Compounds 3 and 4 were prepared as described above. All"
+  },
+  {
+   "step": 3,
+   "t_s": 15.4,
+   "tool": "bash",
+   "intent": "I’ll verify psilocin’s structure and distinguish its named row from the higher value listed under a compound number.",
+   "command": "curl -sL 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/psilocin/property/SMILES,InChIKey,MolecularFormula/JSON' > ps.json; python - <<'PY'\nimport json\nfrom rdkit import Chem\nfrom bs4 import BeautifulSoup\ns=' '.join(BeautifulSoup(open('pat.html').read(),'lxml').stripped_strings)\nprint(open('ps.json').read()[:1000]);\ntry:\n d=json.load(open('ps.json'))['PropertyTable']['Properties'][0];print(Chem.MolToSmiles(Chem.MolFromSmiles(d['SMILES'])))\nexcept: pass\nimport re\nfor m in list(re.finditer(r'\\(Compound 1\\)|\\(1\\)[.;]|ethyl-N-propyl',s,re.I))[:12]:print(s[m.start()-100:m.end()+90])\nprint(max({'DMT':5.8,'5-MeO-DMT':4.4,'Psilocin':13.7}.items(),key=lambda v:v[1]))\nPY",
+   "returncode": 0,
+   "output_chars": 279,
+   "output_preview": "{\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 4980,\n        \"MolecularFormula\": \"C12H16N2O\",\n        \"SMILES\": \"CN(C)CCC1=CNC2=C1C(=CC=C2)O\",\n        \"InChIKey\": \"SPCIYGNTAMCTRO-UHFFFAOYSA-N\"\n      }\n    ]\n  }\n}\n\nCN(C)CCc1c[nH]c2cccc(O)c12\n('Psilocin', 13.7)\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "`CN(C)CCc1c[nH]c2cccc(O)c12`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "task": "DD08",
+ "dataset_task_id": "69b34fde93a696047cbf9c6d",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited chain A coordinates, including waters, and identify the atoms of ligand X.",
+   "command": "curl -s https://files.rcsb.org/download/7BUC.pdb > x.pdb; head -35 x.pdb; grep '^HET ' x.pdb; grep '^HETATM' x.pdb | grep ' A ' | head -45",
+   "returncode": 0,
+   "output_chars": 3807,
+   "output_preview": "HEADER    TRANSFERASE/TRANSFERASE INHIBITOR       06-APR-20   7BUC              \nTITLE     CRYSTAL STRUCTURE OF EHMT2 SET DOMAIN IN COMPLEX WITH COMPOUND 13     \nCOMPND    MOL_ID: 1;                                                            \nCOMPND   2 MOLECULE: HISTONE-LYSINE N-METHYLTRANSFERASE EHMT2;                  \nCOMPND   3 CHAIN: A, B;                                                         \nCOMPND   4 SYNONYM: EUCHROMATIC HISTONE-LYSINE N-METHYLTRANSFERASE 2,HLA-B-     \nCOMPND   5 ASSOCIATED TRANSCRIPT 8,HISTONE H3-K9 METHYLTRANSFERASE 3,H3-K9-     \nCOMPND   6 HMTASE 3,LYSINE N-METH"
+  },
+  {
+   "step": 2,
+   "t_s": 6.7,
+   "tool": "bash",
+   "intent": "I’ll measure nearby polar atoms and check which intraligand pairs could form hydrogen bonds.",
+   "command": "grep '^HETATM.*F80 A' x.pdb|head -30; grep '^LINK' x.pdb|tail -5; cat > a.py <<'PY'\nimport numpy as np\nfrom scipy.spatial.distance import cdist\nlines=[l for l in open('x.pdb') if l.startswith(('ATOM  ','HETATM')) and l[21]=='A']; name=lambda l:l[12:16].strip(); el=lambda l:l[76:78].strip(); pos=lambda l:np.array([float(l[i:i+8]) for i in (30,38,46)]);lig=[l for l in lines if l[17:20]=='F80'];p={name(l):pos(l) for l in lig};dist=lambda a,b:np.linalg.norm(a-b)\nfor l in lig:\n if el(l) not in ('N','O'):continue\n print(name(l),[(r[12:27].strip(),round(dist(pos(l),pos(r)),2)) for r in lines if el(r) in ('O','N','S') and r!=l and dist(pos(l),pos(r))<=4]);print('bonded', [name(r) for r in lig if r!=l and dist(pos(l),pos(r))<1.7]);\nPY\npython a.py",
+   "returncode": 0,
+   "output_chars": 3468,
+   "output_preview": "HETATM 4246  C2  F80 A1506      11.627  19.780  26.973  1.00 61.13           C  \nHETATM 4247  C1  F80 A1506      10.182  19.335  26.995  1.00 60.00           C  \nHETATM 4248  N1  F80 A1506       9.950  18.087  27.448  1.00 59.28           N  \nHETATM 4249  C3  F80 A1506       9.139  20.170  26.572  1.00 59.88           C  \nHETATM 4250  C5  F80 A1506       7.858  19.627  26.650  1.00 60.67           C  \nHETATM 4251  N2  F80 A1506       6.749  20.377  26.255  1.00 62.32           N  \nHETATM 4252  C4  F80 A1506       5.412  19.797  26.340  1.00 62.77           C  \nHETATM 4253  N3  F80 A1506       "
+  },
+  {
+   "step": 3,
+   "t_s": 16.8,
+   "tool": "bash",
+   "intent": "I’ll place donor hydrogens using planar or tetrahedral geometry as appropriate, then apply the angle cutoff to each candidate.",
+   "command": "cat >> a.py <<'PY'\nu=lambda x:x/np.linalg.norm(x)\ndef hs(d,b,c,two=False):\n i,j=u(b-d),u(c-d); out=-u(i+j); perp=u(np.cross(i,j));return [d+out] if not two else [d+out*np.cos(.9553)+s*perp*np.sin(.9553) for s in [1,-1]]\ndef angle(d,h,a):return round(np.degrees(np.arccos(np.clip(u(d-h)@u(a-h),-1,1))),1)\nacc=lambda r:el(r) in ('O','S') or r in lig and name(r) in ('N3','N2','N5')\nhits=[]\nfor k in ['N1','N2','N5','N4']:\n d=p[k];bb=[v for v in p.values() if 0<dist(v,d)<1.7];\n for r in lines:\n  if not acc(r) or not 2.5<dist(d,pos(r))<=4:continue\n  ang=[angle(d,h,pos(r)) for h in hs(d,*bb,two=k=='N4')]; print(k,r[12:27],ang);hits.extend([1 for a in ang if a>100]);\nfor k in ['N2','N3','N5']:\n for r in lines:\n  d=pos(r);\n  if r in lig or el(r)!='N' or dist(d,p[k])>4:continue\n  bb=[pos(l) for l in lines if .7<dist(pos(l),d)<1.65];\n  if len(bb)==2:hh=hs(d,*bb)\n  else:\n   c=bb[0]; v=u(c-d);z=next(pos(l) for l in lines if 0.5<dist(pos(l),c)<1.7 and dist(d,pos(l))>0.5);w=u(np.cross(np.cross(v,z-c),v));hh=[d-.5*v+s*.866*w for s in [-1,1]]\n  ang=[angle(d,h,p[k]) for h in hh];print(r[12:27],k,ang);hits.extend([1 for a in ang if a>100]);\nprint('h and + 1 group bridge',sum(hits),sum(hits)+1)\nPY\npython a.py|tail -15; grep 'CYS A1098' x.pdb|head",
+   "returncode": 0,
+   "output_chars": 1227,
+   "output_preview": "N4 [('O   SER A1084', np.float64(3.93)), ('O   LEU A1086', np.float64(2.82))]\nbonded ['C16', 'C15']\nN1  OD2 ASP A1088  [np.float64(140.1)]\nN1  SG  CYS A1098  [np.float64(83.7)]\nN2  O   ALA A1077  [np.float64(90.8)]\nN2  OD1 ASP A1078  [np.float64(137.8)]\nN5  OD1 ASP A1088  [np.float64(133.1)]\nN5  OD2 ASP A1088  [np.float64(156.1)]\nN4  O   SER A1084  [np.float64(67.6), np.float64(90.3)]\nN4  O   LEU A1086  [np.float64(167.4), np.float64(47.3)]\n N   ASP A1078  N2 [np.float64(57.1)]\n NH1 ARG A1157  N2 [np.float64(95.7), np.float64(94.6)]\n NH1 ARG A1157  N3 [np.float64(73.0), np.float64(79.7)]\n NE  "
+  },
+  {
+   "step": 4,
+   "t_s": 20.5,
+   "tool": "bash",
+   "intent": "I’ll verify the closest aspartate contact and include it in the final count if its angle passes.",
+   "command": "sed -i 's/not 2.5<dist(d,pos(r))/not 0<dist(d,pos(r))/' a.py; python a.py|tail -23",
+   "returncode": 0,
+   "output_chars": 935,
+   "output_preview": "bonded ['C20', 'C6']\nO1 [('O   ASP A1083', np.float64(3.42))]\nbonded ['C11', 'C10']\nN4 [('O   SER A1084', np.float64(3.93)), ('O   LEU A1086', np.float64(2.82))]\nbonded ['C16', 'C15']\nN1  OD1 ASP A1088  [np.float64(160.5)]\nN1  OD2 ASP A1088  [np.float64(140.1)]\nN1  SG  CYS A1098  [np.float64(83.7)]\nN1  N3  F80 A1506  [np.float64(22.2)]\nN1  N5  F80 A1506  [np.float64(67.8)]\nN2  O   ALA A1077  [np.float64(90.8)]\nN2  OD1 ASP A1078  [np.float64(137.8)]\nN2  N3  F80 A1506  [np.float64(20.8)]\nN5  OD1 ASP A1088  [np.float64(133.1)]\nN5  OD2 ASP A1088  [np.float64(156.1)]\nN5  N3  F80 A1506  [np.float64("
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "7",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

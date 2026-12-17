@@ -1,0 +1,74 @@
+{
+ "task": "DD52",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa933a",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the 9C80 structure and its primary paper to identify the inhibitor before screening it for alerts.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures as cf\nfrom pathlib import Path\nurls={'9c80.cif':'https://files.rcsb.org/download/9C80.cif','entry.json':'https://data.rcsb.org/rest/v1/core/entry/9C80','paper.json':'https://data.rcsb.org/rest/v1/core/pubmed/9C80'}\ndef get(x):\n k,u=x\n try:\n  r=requests.get(u,timeout=25);print(k,r.status_code);r.raise_for_status();Path(k).write_bytes(r.content)\n except Exception as e:print(e)\nwith cf.ThreadPoolExecutor() as ex:list(ex.map(get,urls.items()))\nimport gemmi\nif Path('9c80.cif').exists():\n b=gemmi.cif.read_file('9c80.cif').sole_block();print('TITLE',b.find_value('_struct.title'));print('Citations',b.get_mmcif_category('_citation.'));print('COMP',b.get_mmcif_category('_pdbx_entity_nonpoly.'))\n c=b.get_mmcif_category('_struct_conn.');\n for i,t in enumerate(c.get('conn_type_id',[])):\n  if t=='covale': print('COVALE',{k:c[k][i] for k in c if 'label' in k or 'dist' in k})\nfrom rdkit import rdBase\nfrom rdkit.Chem import FilterCatalog as fc\nprint('RDKit',rdBase.rdkitVersion,fc.FilterCatalogParams.FilterCatalogs.names)\nPY",
+   "returncode": 0,
+   "output_chars": 3270,
+   "output_preview": "entry.json 200\npaper.json 200\n9c80.cif 200\nTITLE 'Co-structure of SARS-CoV-2 (COVID-19 with covalent inhibitor'\nCitations {'abstract': [None], 'abstract_id_CAS': [None], 'book_id_ISBN': [None], 'book_publisher': [None], 'book_publisher_city': [None], 'book_title': [None], 'coordinate_linkage': [None], 'country': ['US'], 'database_id_Medline': [None], 'details': [None], 'id': ['primary'], 'journal_abbrev': ['J.Med.Chem.'], 'journal_id_ASTM': ['JMCMAR'], 'journal_id_CSD': ['0151'], 'journal_id_ISSN': ['0022-2623'], 'journal_full': [None], 'journal_issue': [None], 'journal_volume': ['67'], 'langu"
+  },
+  {
+   "step": 2,
+   "t_s": 10.7,
+   "tool": "bash",
+   "intent": "The structure contains a covalent adduct. I’ll check which compound the authors added and how it changed on binding.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -150; python - <<'PY'\nimport json\nx=json.load(open('paper.json'));print(str(x)[:4900]);\nPY\npython - <<'PY'\nimport requests,concurrent.futures as cf\nfrom pathlib import Path\nurls={'pmid.html':'https://pubmed.ncbi.nlm.nih.gov/39332817/','si_search.json':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facs.jmedchem.4c01404','pubid.json':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_json/39332817/unicode','si1.pdf':'https://acs.figshare.com/doi/suppl/10.1021/acs.jmedchem.4c01404','A1AUX.cif':'https://files.rcsb.org/ligands/download/A1AUX.cif'}\ndef f(x):\n k,u=x\n try:\n  r=requests.get(u,timeout=30);print(k,r.status_code,r.url,len(r.content));\n  if r.ok:Path(k).write_bytes(r.content)\n except Exception as e:print(e)\nwith cf.ThreadPoolExecutor() as ex:list(ex.map(f,urls.items()))\nPY\ngrep -oE 'PMC[0-9]{5,}' pmid.html | sort -u; head -c 1300 si_search.json",
+   "returncode": 0,
+   "output_chars": 6626,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n{'rcsb_id': '39332817', 'rcsb_pubmed_container_identifiers': {'pubmed_id': 39332817}, 'rcsb_pubmed_central_id': 'PMC11472307', 'rcsb_pubmed_doi': '10.1021/acs.jmedchem.4c01404', 'rcsb_pubmed_abstract_text': 'The COVID-19 pandemic highlights the ongoing risk of zoonotic transmission of coronaviruses to global health. To prepare for future pandemics, it is essential to develop effective antivirals targeting a broad range of coronaviruses. Targeting the essential and clinically validated coronavirus main protease (M <sup>pro </sup>), we constructed a structurally diverse M <sup>pro </sup> panel b"
+  },
+  {
+   "step": 3,
+   "t_s": 21.5,
+   "tool": "bash",
+   "intent": "I’ll compare the paper’s 9C80 assignment with the compound structures in its supporting information.",
+   "command": "python - <<'PY'\nimport requests,json,concurrent.futures as cf\nfrom pathlib import Path\nlst=json.load(open('si_search.json'));urls={'body.json':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC11472307/unicode',**{str(x['id'])+'.json':x['url'] for x in lst},'rdkit.html':'https://www.rdkit.org/docs/source/rdkit.Chem.rdfiltercatalog.html'}\ndef f(x):\n k,u=x\n try:\n  r=requests.get(u,timeout=35);print(k,r.status_code,len(r.content));\n  if r.ok:Path(k).write_bytes(r.content)\n except Exception as e:print(e)\nwith cf.ThreadPoolExecutor() as ex:list(ex.map(f,urls.items()))\nfor x in lst:\n j=json.load(open(str(x['id'])+'.json'));print(j['doi'],[(a['name'],a['size'],a['downloadUrl']) for a in j['files']] if j['files'] and 'downloadUrl' in j['files'][0] else [(a['name'],a['size'],a['downloadUrl'] if 'downloadUrl' in a else a['download_url']) for a in j['files']])\nwith open('paper.txt','w') as f:\n for d in json.load(open('body.json'))[0]['documents']:\n  for p in d['passages']: f.write(p.get('text','')+'\\n')\nPY\ngrep -in '9c80\\|leaving group\\|crystal structure of.*with\\|Cocrystal Structure' paper.txt | cut -c1-1900 | head -35",
+   "returncode": 0,
+   "output_chars": 6252,
+   "output_preview": "body.json 200 190212\nrdkit.html 406 226\n27123442.json 200 10826\n27123445.json 200 10764\n27123448.json 200 10904\n10.1021/acs.jmedchem.4c01404.s003 [('jm4c01404_si_003.pdf', 6885707, 'https://ndownloader.figshare.com/files/49460086')]\n10.1021/acs.jmedchem.4c01404.s002 [('jm4c01404_si_002.csv', 3668, 'https://ndownloader.figshare.com/files/49460083')]\n10.1021/acs.jmedchem.4c01404.s001 [('jm4c01404_si_001.xlsx', 240167, 'https://ndownloader.figshare.com/files/49460080')]\n2:The COVID-19 pandemic highlights the ongoing risk of zoonotic transmission of coronaviruses to global health. To prepare for f"
+  },
+  {
+   "step": 4,
+   "t_s": 33.2,
+   "tool": "bash",
+   "intent": "The paper identifies the crystallization sample as racemic compound 1. I’ll check its published SMILES and screen that structure.",
+   "command": "sed -n '30,33p' paper.txt; grep -in 'accession\\|diastereomer\\|racem\\|addition of C145' paper.txt | cut -c1-1050 | head -20; python - <<'PY'\nimport requests,concurrent.futures as cf\nfrom pathlib import Path\nurls={'compounds.csv':'https://ndownloader.figshare.com/files/49460083','si.xlsx':'https://ndownloader.figshare.com/files/49460080','rdkitcat.h':'https://raw.githubusercontent.com/rdkit/rdkit/master/Code/GraphMol/FilterCatalog/FilterCatalogEntry.cpp','alerts.csv':'https://raw.githubusercontent.com/chembl/chembl_structure_pipeline/master/chembl_structure_pipeline/data/structural_alerts.csv'}\ndef f(x):\n k,u=x\n try:\n  r=requests.get(u,timeout=30);print(k,r.status_code,len(r.content));\n  if r.ok:Path(k).write_bytes(r.content)\n except Exception as e:print(e)\nwith cf.ThreadPoolExecutor() as ex:list(ex.map(f,urls.items()))\nPY\nhead -c 900 compounds.csv; printf '\\n'; python - <<'PY'\nimport openpyxl as x\nw=x.load_workbook('si.xlsx',read_only=True);print(w.sheetnames); \nfor s in w:\n print(s.title,s.max_row,s.max_column); print(str(next(s.values))[:500]);\nPY",
+   "returncode": 0,
+   "output_chars": 3536,
+   "output_preview": "Cocrystal structure of 1 covalently bound\nto the catalytic\nC145 of SARS-CoV-2 Mpro (PDB ID 9C8O).\nThe cocomplex structure revealed that the fluorophenyl group of 1 occupies the S1 pocket and interacts with the side chain of H163 via fluorine hydrogen bonding. Hydrogen bonding between the carboxylic acid and the backbone nitrogen of C145 was observed, along with hydrogen bonding between the nitrogen of the pyrazole core and the backbone nitrogen of E166. Interestingly, the ligand was discovered to be covalently bound in the active site forming a C–S bond with the catalytic C145. The second fluo"
+  },
+  {
+   "step": 5,
+   "t_s": 47.9,
+   "tool": "bash",
+   "intent": "I’ll run RDKit’s combined ChEMBL catalog and record the exact alert names and rule sets that match compound 1.",
+   "command": "python - <<'PY'\nimport csv\nfrom rdkit import Chem,rdBase\nfrom rdkit.Chem import FilterCatalog as fc, rdMolDescriptors\nrow=next(csv.DictReader(open('compounds.csv',encoding='latin-1')));m=Chem.MolFromSmiles(row['Structure']);print('SMILES',Chem.MolToSmiles(m),'InChIKey',Chem.MolToInchiKey(m),'Formula',rdMolDescriptors.CalcMolFormula(m));print('atoms',[(x.GetIdx(),x.GetSymbol()) for x in m.GetAtoms()]);\nfor name,typ in fc.FilterCatalogParams.FilterCatalogs.names.items():\n if not name.startswith('CHEMBL'):continue\n p=fc.FilterCatalogParams();p.AddCatalog(typ);c=fc.FilterCatalog(p);hits=c.GetMatches(m);print(name,c.GetNumEntries(),len(hits));\n if name!='CHEMBL': continue\n for e in hits:\n  print(e.GetDescription(), {k:e.GetProp(k) for k in e.GetPropList()}); print([(h.filterMatch.GetName(),list(h.atomPairs)) for h in e.GetFilterMatches(m)])\nPY\npython - <<'PY'\nimport csv,requests,concurrent.futures as cf\nfrom pathlib import Path\nfrom rdkit import Chem\ns=next(csv.DictReader(open('compounds.csv',encoding='latin-1')))['Structure'];ik=Chem.MolToInchiKey(Chem.MolFromSmiles(s));urls={'chemid.json':f'https://www.ebi.ac.uk/chembl/api/data/molecule.json?molecule_structures__standard_inchi_key={ik}&only=molecule_chembl_id','cid.json':f'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/{ik}/cids/JSON','rdkitparams.cpp':'https://raw.githubusercontent.com/rdkit/rdkit/master/Code/GraphMol/FilterCatalog/FilterCatalogParams.cpp','catalog.cpp':'https://raw.githubusercontent.com/rdkit/rdkit/master/Code/GraphMol/FilterCatalog/Filters.cpp'}\ndef f(x):\n k,u=x\n try:\n  r=requests.get(u,timeout=25);print(k,r.status_code,len(r.content),r.text[:220] if k.endswith('json') else '');\n  if r.ok:Path(k).write_bytes(r.content)\n except Exception as e:print(e)\nwith cf.ThreadPoolExecutor() as ex:list(ex.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 2033,
+   "output_preview": "SMILES O=C(O)C1=CC(c2ccccc2F)n2ncc(C(=O)Nc3ccccc3F)c2N1 InChIKey ZLWFPIGAYLODCY-UHFFFAOYSA-N Formula C20H14F2N4O3\natoms [(0, 'O'), (1, 'C'), (2, 'O'), (3, 'C'), (4, 'C'), (5, 'C'), (6, 'C'), (7, 'C'), (8, 'C'), (9, 'C'), (10, 'C'), (11, 'C'), (12, 'F'), (13, 'N'), (14, 'N'), (15, 'C'), (16, 'C'), (17, 'C'), (18, 'O'), (19, 'N'), (20, 'C'), (21, 'C'), (22, 'C'), (23, 'C'), (24, 'C'), (25, 'C'), (26, 'F'), (27, 'C'), (28, 'N')]\nCHEMBL_Glaxo 55 0\nCHEMBL_Dundee 105 0\nCHEMBL_BMS 180 0\nCHEMBL_SureChEMBL 166 0\nCHEMBL_MLSMR 116 1\nCHEMBL_Inpharmatica 91 1\nCHEMBL_LINT 57 0\nCHEMBL 770 2\nvinyl michael acc"
+  },
+  {
+   "step": 6,
+   "t_s": 74.5,
+   "tool": "bash",
+   "intent": "I’ll verify the two matching rules against their published SMARTS definitions so the result is reproducible.",
+   "command": "grep -in -m6 'MLSMR\\|Inpharmatica' catalog.cpp; python - <<'PY'\nimport requests,pandas as pd,io\nu='https://raw.githubusercontent.com/PatWalters/rd_filters/master/rd_filters/data/alert_collection.csv';r=requests.get(u,timeout=20);print('rule source',r.status_code); \nif r.ok:\n t=pd.read_csv(io.BytesIO(r.content));print(t[t.apply(lambda s:s.astype(str).str.contains('vinyl michael acceptor1|Filter44_michael_acceptor2',regex=True)).any(axis=1)].to_string(index=False))\nPY",
+   "returncode": 0,
+   "output_chars": 768,
+   "output_preview": "424:// # Chembl 23 structural alert, rule set CHEMBL_MLSMR\n426:#include \"chembl_mlsmr.in\"\n428:const unsigned int NUM_CHEMBL_MLSMR =\n429:    static_cast<unsigned int>(sizeof(CHEMBL_MLSMR) / sizeof(FilterData_t));\n431:const FilterProperty_t CHEMBL_MLSMR_PROPS[] = {\n432:    {\"FilterSet\", \"ChEMBL23_MLSMR\"},\nrule source 200\n rule_id  rule_set                description                                                                    smarts rule_set_name  priority  max\n    1069         6    vinyl michael acceptor1                                              [#6]-[CH1]=C-C(=O)[#6,#7,#8]         ML"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "Inhibitor X is **compound 1** (ChEMBL ID **CHEMBL6170921**). RDKit’s combined ChEMBL catalog returned **two structural alerts** for the unreacted inhibitor. I screened the parent SMILES from the authors’ supporting data, not `A1AUX`, the component covalently bound to Cys145 in PDB 9C80. [1](https://doi.org/10.1021/acs.jmedchem.4c01404.s002) [2](https://www.rcsb.org/structure/9C80)\n\n| ChEMBL rule set | Exact RDKit alert name |\n|---|---|\n| MLSMR | `vinyl michael acceptor1` |\n| Inpharmatica | `Filter44_michael_acceptor2` |\n\nBoth rules flag **the same alkene conjugated to the carboxylic acid** as a potential Michael acceptor; they do not indicate two separate reactive sites. [3](https://github.com/PatWalters/rd_filters/blob/master/rd_filters/data/alert_collection.csv)\n\n**RDKit canonical SMILES screened:** `O=C(O)C1=CC(c2ccccc2F)n2ncc(C(=O)Nc3ccccc3F)c2N1`\n\n## References\n1. *Identification of Potent, Broad-Spectrum Coronavirus Main Protease Inhibitors for Pandemic Preparedness* — supporting compound structures — https://doi.org/10.1021/acs.jmedchem.4c01404.s002\n2. RCSB PDB 9C80 — SARS-CoV-2 main protease with covalent inhibitor — https://www.rcsb.org/structure/9C80\n3. ChEMBL structural alert definitions — https://github.com/PatWalters/rd_filters/blob/master/rd_filters/data/alert_collection.csv",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

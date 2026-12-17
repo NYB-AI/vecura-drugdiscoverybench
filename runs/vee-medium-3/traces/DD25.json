@@ -1,0 +1,44 @@
+{
+ "task": "DD25",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fb",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited ligand, nearby protein atoms, and waters before applying your distance and angle criteria.",
+   "command": "curl -fsSL https://files.rcsb.org/download/7K6M.cif -o 7k.cif; python - <<'PY'\nimport gemmi as g\nb=g.cif.read('7k.cif').sole_block();print(b.find_value('_struct.title'), b.find_values('_chem_comp.id'));s=g.make_structure_from_block(b); print([(c.name,len(c),[(r.name,str(r.seqid)) for r in c if r.het_flag=='H' and r.name!='HOH'][:40]) for c in s[0]]);print(list(b.find_values('_struct_conn.conn_type_id')));print(list(b.find_values('_citation.title')))\nPY",
+   "returncode": 0,
+   "output_chars": 241,
+   "output_preview": "'Crystal structure of PI3Kalpha selective Inhibitor PF-06843195' <gemmi.cif.Column _chem_comp.id length 22>\n[('A', 1141, [('VXY', '9001')])]\n[]\n[\"'Structure-Based Drug Design and Synthesis of PI3K alpha-Selective Inhibitor (PF-06843195).'\"]\n"
+  },
+  {
+   "step": 2,
+   "t_s": 12.0,
+   "tool": "bash",
+   "intent": "I’ll identify the ligand’s donors and acceptors and measure contacts in the crystal, including symmetry-related neighbors.",
+   "command": "curl -fsSL https://files.rcsb.org/ligands/download/VXY.cif -o vxy.cif; grep '^VXY' vxy.cif |tail -90; cat > calc.py <<'PY'\nimport gemmi as g,numpy as np\nfrom scipy.spatial.distance import cdist\ns=g.read_structure('7k.cif');m=s[0];c=m[0];l=next(r for r in c if r.name=='VXY'); ns=g.NeighborSearch(s,4).populate();print(s.spacegroup_hm)\nfor a in l:\n if a.element.name not in ['O','N']:continue\n print('\\n',a.name,end=': ')\n for hit in ns.find_neighbors(a,0.1,3.6):\n  k=hit.to_cra(m);t=k.atom\n  if t.element.name not in ['O','N']:continue\n  print(k.residue.name,k.residue.seqid,t.name,round(ns.dist(a.pos,hit.pos),2),'sym',hit.image_idx,end='; ')\n print()\nPY\npython calc.py",
+   "returncode": 0,
+   "output_chars": 5961,
+   "output_preview": "VXY  H59  H10  H  0  1  N  N  N  -14.468  11.001  31.007   4.521  -2.578   0.514  H59  VXY  45  \nVXY  H49  H11  H  0  1  N  N  N  -19.925  10.395  32.782  -2.690   0.803  -2.364  H49  VXY  46  \nVXY  H48  H12  H  0  1  N  N  N  -19.965  11.925  31.843  -3.299  -0.861  -2.573  H48  VXY  47  \nVXY  H55  H13  H  0  1  N  N  N  -16.400  14.438  32.166   1.747  -5.308   1.002  H55  VXY  48  \nVXY  H56  H14  H  0  1  N  N  N  -16.480  14.339  30.374   2.367  -5.796  -0.595  H56  VXY  49  \nVXY  H58  H15  H  0  1  N  N  N  -13.222  12.932  30.087   5.070  -4.328   2.159  H58  VXY  50  \nVXY  H57  H16  H  "
+  },
+  {
+   "step": 3,
+   "t_s": 23.5,
+   "tool": "bash",
+   "intent": "I’ll measure each angle at the acceptor, including both possible donor directions where applicable.",
+   "command": "sed '/for a in l:/,$d' calc.py > angles.py; cat >> angles.py <<'PY'\ndef at(i,n):return (l if i==0 else next(r for r in c if r.seqid.num==i)).find_atom(n,'*').pos\ndef angle(d,a,*ne):\n p=at(*d);q=at(*a);print(d,a,round(p.dist(q),3),[round(np.degrees(g.calculate_angle(p,q,at(a[0],v))),2) for v in ne]);\nangle((802,'NZ'),(0,'N3'),'C2','C4');\nfor i,n in [(933,'N'),(9112,'O')]:angle((i,n),(0,'N7'),'C2','C6')\nfor i,n in [(933,'OD1'),(810,'OD1'),(805,'OD2')]:angle((0,'N1'),(i,n),'CG')\nangle((0,'N13'),(774,'OG'),'CB');angle((774,'OG'),(0,'N13'),'C12','C14');angle((0,'N13'),(0,'O16'),'C15');angle((0,'O16'),(0,'N13'),'C12','C14');angle((859,'NE2'),(0,'O22'),'C21');angle((851,'N'),(0,'O33'),'C32','C34');angle((0,'O16'),(919,'O'),'C');angle((9141,'O'),(0,'O16'),'C15');\nPY\npython angles.py",
+   "returncode": 0,
+   "output_chars": 818,
+   "output_preview": "P 21 21 21\n(802, 'NZ') (0, 'N3') 2.717 [np.float64(133.92), np.float64(108.36)]\n(933, 'N') (0, 'N7') 3.306 [np.float64(122.78), np.float64(88.61)]\n(9112, 'O') (0, 'N7') 2.671 [np.float64(133.29), np.float64(111.41)]\n(0, 'N1') (933, 'OD1') 3.583 [np.float64(98.4)]\n(0, 'N1') (810, 'OD1') 2.78 [np.float64(117.92)]\n(0, 'N1') (805, 'OD2') 3.212 [np.float64(139.44)]\n(0, 'N13') (774, 'OG') 3.205 [np.float64(129.09)]\n(774, 'OG') (0, 'N13') 3.205 [np.float64(128.61), np.float64(105.16)]\n(0, 'N13') (0, 'O16') 2.772 [np.float64(63.69)]\n(0, 'O16') (0, 'N13') 2.772 [np.float64(103.21), np.float64(58.32)]\n("
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "9",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

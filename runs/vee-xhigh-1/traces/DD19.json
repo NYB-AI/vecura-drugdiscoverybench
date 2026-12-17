@@ -1,0 +1,64 @@
+{
+ "task": "DD19",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f3",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look up PA3518 and its FlcD structures, then use the deposited coordinates to measure metal contacts.",
+   "command": "cat /vecura/docs/apis/kb-pdb.md | head -100; vecura help pdb; vecura help uniprot",
+   "returncode": 0,
+   "output_chars": 3561,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 10.2,
+   "tool": "bash",
+   "intent": "I’ll cross-check the gene and protein names against UniProt so the PDB search includes entries deposited before FlcD was named.",
+   "command": "python - <<'PY'\nfrom vecura import uniprot,pdb\nfrom concurrent.futures import ThreadPoolExecutor\nimport json\njobs={'gene':lambda:uniprot.search('gene:PA3518 AND organism_id:208964',fields='accession,id,gene_names,protein_name,organism_name,length,xref_pdb'),'FlcD':lambda:pdb.ids(text='FlcD'),'PA3518':lambda:pdb.ids(text='PA3518')}\ndef run(k,f):\n try:\n  d=f(); open(k+'.json','w').write(json.dumps(d)); print(k,str(d)[:7000],flush=True)\n except Exception as e: print(k,e)\nwith ThreadPoolExecutor() as t: list(t.map(lambda x:run(*x),jobs.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 2236,
+   "output_preview": "FlcD ['9B9N', '9B9M', '9B9O', '8W1Q']\nPA3518 ['3BJD']\ngene [{'entryType': 'UniProtKB reviewed (Swiss-Prot)', 'primaryAccession': 'Q9HY91', 'uniProtkbId': 'FLCD_PSEAE', 'organism': {'scientificName': 'Pseudomonas aeruginosa (strain ATCC 15692 / DSM 22644 / CIP 104116 / JCM 14847 / LMG 12228 / 1C / PRS 101 / PAO1)', 'taxonId': 208964, 'lineage': ['Bacteria', 'Pseudomonadati', 'Pseudomonadota', 'Gammaproteobacteria', 'Pseudomonadales', 'Pseudomonadaceae', 'Pseudomonas']}, 'proteinDescription': {'recommendedName': {'fullName': {'evidences': [{'evidenceCode': 'ECO:0000305'}], 'value': 'S-succinyl-2"
+  },
+  {
+   "step": 3,
+   "t_s": 19.7,
+   "tool": "bash",
+   "intent": "I’ll check the resolution cutoff in RCSB and retrieve the deposited records for the two apparent matches, 3BJD and 8W1Q.",
+   "command": "python - <<'PY'\nfrom vecura import pdb\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests,json\nids=['3BJD','8W1Q','9B9M','9B9N','9B9O']\nfields='''rcsb_id struct {title} rcsb_accession_info {deposit_date initial_release_date} exptl {method} rcsb_entry_info { resolution_combined } rcsb_primary_citation {title pdbx_database_id_DOI pdbx_database_id_PubMed} polymer_entities {rcsb_polymer_entity_container_identifiers {auth_asym_ids chem_comp_nstd_monomers uniprot_ids} entity_poly {rcsb_sample_sequence_length}} nonpolymer_entities {nonpolymer_comp {chem_comp {id name}}}'''\ndef getid(i):\n r=requests.get('https://files.rcsb.org/download/'+i+'.cif',timeout=45); r.raise_for_status(); open(i+'.cif','wb').write(r.content); return (i,len(r.content))\njobs={'cut':lambda:pdb.ids(uniprot='Q9HY91',max_resolution=2.0,method='X-RAY DIFFRACTION'),'allids':lambda:pdb.ids(uniprot='Q9HY91'),'meta':lambda:pdb.entries(ids,fields=fields),'3BJD':lambda:getid('3BJD'),'8W1Q':lambda:getid('8W1Q')}\ndef run(k,f):\n try:\n  d=f(); open(k+'.json','w').write(json.dumps(d)); print(k,str(d)[:7000],flush=True)\n except Exception as e: print(k,e)\nwith ThreadPoolExecutor() as t: list(t.map(lambda x:run(*x),jobs.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 4936,
+   "output_preview": "cut ['3BJD', '8W1Q']\nallids ['3BJD', '8W1Q', '9B9M', '9B9N', '9B9O']\n8W1Q ('8W1Q', 711383)\nmeta [{'rcsb_id': '3BJD', 'struct': {'title': 'Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa'}, 'rcsb_accession_info': {'deposit_date': '2007-12-03T00:00:00Z', 'initial_release_date': '2007-12-11T00:00:00Z'}, 'exptl': [{'method': 'X-RAY DIFFRACTION'}], 'rcsb_entry_info': {'resolution_combined': [1.85]}, 'rcsb_primary_citation': {'title': 'Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa.', 'pdbx_datab"
+  },
+  {
+   "step": 4,
+   "t_s": 31.7,
+   "tool": "bash",
+   "intent": "I’ll measure every protein atom within 2.5 Å of each active-site metal and check the phasing method recorded for each crystal.",
+   "command": "cat > measure.py <<'PY'\nfrom Bio.PDB.MMCIF2Dict import MMCIF2Dict\nimport numpy as np,pandas as pd\nfor i in ['3BJD','8W1Q']:\n d=MMCIF2Dict(i+'.cif'); print('\\n',i)\n for k in ['_pdbx_database_status.recvd_initial_deposition_date','_struct.title','_symmetry.space_group_name_H-M','_refine.ls_d_res_high','_refine.pdbx_method_to_determine_struct','_refine.pdbx_starting_model','_exptl.method','_chem_comp.id','_struct_conn.conn_type_id']:\n  print(k,d.get(k))\n print('metal notes', [(k,x) for k,xx in d.items() if k.endswith('details') for x in xx if ('metal' in x.lower() or 'iron' in x.lower() or 'nickel' in x.lower()) and len(x)<2000][:15]);\n t=pd.DataFrame({k.split('.')[1]:v for k,v in d.items() if k.startswith('_atom_site.')}); print('models:',t.pdbx_PDB_model_num.unique())\n xyz=t[['Cartn_x','Cartn_y','Cartn_z']].to_numpy(float); protent=[n for n,e in zip(d['_entity.id'],d['_entity.type']) if e=='polymer']; prot=t.label_entity_id.isin(protent) & ~t.type_symbol.isin(['H','D']); means={}\n for ix,m in t[t.type_symbol.isin(['FE','NI','MG','K'])].iterrows():\n  dist=np.linalg.norm(xyz-xyz[ix],axis=1); n=t[prot & (dist <= 2.5)].copy(); n['d']=dist[n.index]; print('metal:',m.auth_asym_id,m.auth_comp_id,m.auth_seq_id,m.occupancy,'mean',n.d.mean(),'contacts',n[['auth_asym_id','auth_comp_id','auth_seq_id','auth_atom_id','label_alt_id','occupancy','d']].to_dict(orient='split')['data']);\n  if m.type_symbol in ['FE','NI'] and len(n)>0: means[(m.auth_asym_id,m.auth_seq_id)]=n.d.mean()\n print('all Ni/Fe mean over centers',means,np.mean(list(means.values())))\nPY\npython measure.py; cat /vecura/docs/apis/kb-fulltext.md | head -65",
+   "returncode": 0,
+   "output_chars": 3575,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n 3BJD\n_pdbx_database_status.recvd_initial_deposition_date ['2007-12-03']\n_struct.title ['Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa']\n_symmetry.space_group_name_H-M ['C 2 2 21']\n_refine.ls_d_res_high ['1.850']\n_refine.pdbx_method_to_determine_struct ['SAD']\n_refine.pdbx_starting_model ['?']\n_exptl.method ['X-RAY DIFFRACTION']\n_chem_comp.id ['ALA', 'ARG', 'ASN', 'ASP', 'EDO', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH', 'ILE', 'LEU', 'LYS', 'MSE', 'NI', 'PHE', 'PRO', 'SER', 'THR', 'TRP', 'TYR', 'VAL']\n_struct_conn.conn_type_id ['covale', 'covale', "
+  },
+  {
+   "step": 5,
+   "t_s": 41.9,
+   "tool": "bash",
+   "intent": "I’ll check how the authors interpret the iron in the aerobic crystal, since its deposited label need not establish its oxidation state.",
+   "command": "python - <<'PY'\nimport requests\nu='https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/39220707/unicode'\nr=requests.get(u,timeout=20);print(r.status_code, r.text[:300]);\nif r.text.lstrip().startswith('['):\n import json\n data=r.json(); passages=[p['text'] for c in data for doc in c['documents'] for p in doc['passages'] if 'text' in p];open('study.txt','w').write('\\n\\n'.join(passages))\n for p in passages:\n  if any(k in p.lower() for k in ['8w1q','3bjd','aerobic crystal','penta-coordinate']): print(p[:3500])\nelse:\n print(requests.get('https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=39220707&format=json',timeout=20).text[:700]);\nPY",
+   "returncode": 0,
+   "output_chars": 4817,
+   "output_preview": "200 [{\"bioctype\": \"BioCCollection\", \"source\": \"PMC\", \"date\": \"20260217\", \"key\": \"pmc.key\", \"version\": \"1.0\", \"infons\": {}, \"documents\": [{\"bioctype\": \"BioCDocument\", \"id\": \"PMC11363339\", \"infons\": {\"license\": \"CC BY\"}, \"passages\": [{\"bioctype\": \"BioCPassage\", \"offset\": 0, \"infons\": {\"article-id_doi\": \"1\nStructural analysis of characterized HDOs revealed a conserved E-H-E-H-(D/E)-H motif that is responsible for binding dinuclear metal cofactors (Figure 1B), with a seventh residue (E) involved in iron binding in SznF. FlcD contains a divergent sequence in the conserved dimetal-binding motif in w"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "**8W1Q (1.56 Å) is the highest-resolution FlcD structure.** It shows one iron ion per active site, coordinated by Glu181, His191, and His274. The only other FlcD structure at 2.0 Å or better, 3BJD, has nickel at the same site. The authors interpret that nickel as likely nonphysiological: FlcD activity requires iron. [1](https://www.rcsb.org/structure/8W1Q) [2](https://www.rcsb.org/structure/3BJD) [3](https://pmc.ncbi.nlm.nih.gov/articles/PMC11363339/)\n\n| PDB ID | Deposition year | Resolution (Å) | Deposited title | Active-site metal identity | Coordinating amino acid residues within 2.5 Å (donor atom) | Mean metal–protein distance (Å), averaged across ASU chains | Structure determination method |\n|---|---:|---:|---|---|---|---|---|\n| 3BJD [2](https://www.rcsb.org/structure/3BJD) | 2007 | 1.85 | Crystal structure of putative 3-oxoacyl-(acyl-carrier-protein) synthase from Pseudomonas aeruginosa | Nickel(II), deposited as `NI` | Glu181 (OE1), His191 (ND1), His274 (NE2) | **2.098** (A: 2.115; B: 2.094; C: 2.086) | X-ray diffraction; single-wavelength anomalous diffraction (SAD) phasing |\n| 8W1Q [1](https://www.rcsb.org/structure/8W1Q) | 2024 | 1.56 | Aerobic crystal structure of iron-bound FlcD from Pseudomonas aeruginosa | Iron, deposited as Fe(II) (`FE2`) | Glu181 (OE1), His191 (ND1), His274 (NE2) | **2.215** (A: 2.200; B: 2.230) | X-ray diffraction; molecular replacement |\n\n*First-deposition footnote:* **3BJD**, deposited 3 December 2007, contains **3 protein chains** (A, B, C) in the asymmetric unit, with a deposited sequence length of **332 residues per chain**. Its non-water, nonpolymer components are **1,2-ethanediol** (ethylene glycol, `EDO`) and **nickel(II)** (`NI`). **Selenomethionine** (`MSE`) is also present, incorporated into the protein rather than bound as a free ligand. [2](https://www.rcsb.org/structure/3BJD)\n\nDistances were calculated from the deposited coordinates using only protein atoms within 2.5 Å of the active-site metal; waters and other nonprotein atoms were excluded. Each chain contributed three donor atoms, and the chain means were averaged before rounding. [1](https://www.rcsb.org/structure/8W1Q) [2](https://www.rcsb.org/structure/3BJD)\n\n## References\n1. RCSB PDB 8W1Q — https://www.rcsb.org/structure/8W1Q\n2. RCSB PDB 3BJD — https://www.rcsb.org/structure/3BJD\n3. Structural Basis for Methine Excision by a Heme Oxygenase-like Enzyme — https://pmc.ncbi.nlm.nih.gov/articles/PMC11363339/",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

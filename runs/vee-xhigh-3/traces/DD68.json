@@ -1,0 +1,64 @@
+{
+ "task": "DD68",
+ "dataset_task_id": "69fa3ea7653acbc6d63b0184",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor is bound to chain A and how its charge is recorded in 2PIY.",
+   "command": "pwd; cat /vecura/docs/apis/kb-ligand-charge.md; curl -fsSL https://files.rcsb.org/download/2PIY.cif -o 2PIY.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('2PIY.cif').sole_block()\nfor p in ['_struct.title','_citation.title','_citation.pdbx_database_id_PubMed','_citation.pdbx_database_id_DOI','_exptl_crystal_grow.pH','_exptl_crystal_grow.pdbx_details']:\n print(p,list(b.find_values(p)))\nfor name in ['_chem_comp.','_pdbx_nonpoly_scheme.','_struct_conn.']:\n c=b.find_mmcif_category(name); print(name,c.tags); [print(list(r)) for r in c if name!='_chem_comp.' or r[0] not in gemmi.ResidueInfo.__doc__] if False else [print(list(r)) for r in c if name!='_pdbx_nonpoly_scheme.' or 'HOH' not in r]\nPY\nvecura help struct.ligand_charge",
+   "returncode": 1,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 14.7,
+   "tool": "bash",
+   "intent": "I’ll check the ligand atoms and their contacts with zinc and nearby residues to assess which groups carry charge.",
+   "command": "python - <<'PY'\nfrom vecura import struct\nprint(struct.ligand_charge('2PIY',ccd='528'))\nimport gemmi\nfrom collections import Counter\nb=gemmi.cif.read('2PIY.cif').sole_block(); a=b.get_mmcif_category('_atom_site.');print(a.keys()); rows=[dict(zip(a,i)) for i in zip(*a.values())]; l=[r for r in rows if r['auth_asym_id']=='A' and r['auth_comp_id']=='528']; print('elements',Counter(r['type_symbol'] for r in l));print('charges',Counter(r.get('pdbx_formal_charge') for r in l));\nfrom math import dist\nxyz=lambda r:tuple(float(r['Cartn_'+i]) for i in 'xyz');\nfor r in l:\n if r['type_symbol'] not in ('O','N','P'):continue\n print(r['auth_atom_id'],[(q['auth_atom_id'],round(dist(xyz(r),xyz(q)),3)) for q in l if r!=q and dist(xyz(r),xyz(q))<2],[(q['auth_comp_id']+q['auth_seq_id']+':'+q['auth_atom_id'],round(dist(xyz(r),xyz(q)),2)) for q in rows if q['auth_asym_id']=='A' and q['auth_comp_id']!='528' and q['type_symbol'] in ('O','N','ZN') and dist(xyz(r),xyz(q))<3.6])\nPY",
+   "returncode": 0,
+   "output_chars": 1473,
+   "output_preview": "{'pdb_id': '2PIY', 'ligand': '528', 'chain': 'A', 'seq': 401, 'heavy_atoms': 33, 'formal_charge': 0, 'charged_atoms': {}, 'formal_charge_source': \"_atom_site.pdbx_formal_charge, this entry's own per-atom values\"}\ndict_keys(['group_PDB', 'id', 'type_symbol', 'label_atom_id', 'label_alt_id', 'label_comp_id', 'label_asym_id', 'label_entity_id', 'label_seq_id', 'pdbx_PDB_ins_code', 'Cartn_x', 'Cartn_y', 'Cartn_z', 'occupancy', 'B_iso_or_equiv', 'pdbx_formal_charge', 'auth_seq_id', 'auth_comp_id', 'auth_asym_id', 'auth_atom_id', 'pdbx_PDB_model_num'])\nelements Counter({'C': 23, 'O': 6, 'N': 2, 'S':"
+  },
+  {
+   "step": 3,
+   "t_s": 14.7,
+   "tool": "bash",
+   "intent": "I’ll compare the reference ligand formula with the authors’ description of the bound inhibitor.",
+   "command": "curl -fsSL https://files.rcsb.org/ligands/download/528.cif -o 528.cif; python - <<'PY'\nimport requests,gemmi\nb=gemmi.cif.read('528.cif').sole_block();print(b.get_mmcif_category('_chem_comp.'));print(b.get_mmcif_category('_pdbx_chem_comp_descriptor.'))\nfrom bs4 import BeautifulSoup\nu='https://pubmed.ncbi.nlm.nih.gov/18219114/';r=requests.get(u);print(r.status_code); soup=BeautifulSoup(r.text,'html.parser');print(soup.select_one('#enc-abstract').get_text(' ',strip=True) if soup.select_one('#enc-abstract') else soup.select_one('meta[name=description]'));print([(a.get_text(' ',strip=True),a.get('href')) for a in soup.select('.full-text-links-list a')]);\nPY",
+   "returncode": 0,
+   "output_chars": 1884,
+   "output_preview": "{'id': ['528'], 'name': ['(2S)-2-[3-(AMINOMETHYL)PHENYL]-3-{(R)-HYDROXY[(1R)-2-METHYL-1-{[(3-PHENYLPROPYL)SULFONYL]AMINO}PROPYL]PHOSPHORYL}PROPANOIC ACID'], 'type': ['NON-POLYMER'], 'pdbx_type': ['HETAIN'], 'formula': ['C23 H33 N2 O6 P S'], 'mon_nstd_parent_comp_id': [None], 'pdbx_synonyms': [None], 'pdbx_formal_charge': ['0'], 'pdbx_initial_date': ['2007-04-20'], 'pdbx_modified_date': ['2011-06-04'], 'pdbx_ambiguous_flag': [None], 'pdbx_release_status': ['REL'], 'pdbx_replaced_by': [None], 'pdbx_replaces': [None], 'formula_weight': ['496.557'], 'one_letter_code': [None], 'three_letter_code': "
+  },
+  {
+   "step": 4,
+   "t_s": 32.4,
+   "tool": "bash",
+   "intent": "I’ll verify the hydrogen count and net charge for the carboxylate, phosphinate, and protonated amine together.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem.rdMolDescriptors import CalcMolFormula\nimport gemmi,dimorphite_dl as d\nb=gemmi.cif.read('528.cif').sole_block(); t=b.get_mmcif_category('_pdbx_chem_comp_descriptor.'); smi=next(s for s,p,q in zip(t['descriptor'],t['program'],t['type']) if p=='OpenEye OEToolkits' and q=='SMILES_CANONICAL'); m=Chem.MolFromSmiles(smi);print('CCD', smi,CalcMolFormula(m));print('pH check',d.protonate_smiles(smi,ph_min=6.5,ph_max=6.5,precision=0));m=Chem.RWMol(m)\nfor label,pattern,charge,nh in [('carboxylate','[O;H1]-C(=O)',-1,0),('phosphinate','[O;H1]-P(=O)',-1,0),('benzylammonium','[N;H2]-[CH2]-[c]',1,3)]:\n matches=m.GetSubstructMatches(Chem.MolFromSmarts(pattern)); assert len(matches)==1; i=matches[0][0]; a=m.GetAtomWithIdx(i);a.SetNoImplicit(True);a.SetNumExplicitHs(nh);a.SetFormalCharge(charge);print(label,i,nh,charge)\nChem.SanitizeMol(m); print('inferred bound state',CalcMolFormula(m),Chem.GetFormalCharge(m));\nPY",
+   "returncode": 0,
+   "output_chars": 285,
+   "output_preview": "CCD CC(C)[C@H](NS(=O)(=O)CCCc1ccccc1)[P@@](=O)(C[C@@H](c2cccc(c2)CN)C(=O)O)O C23H33N2O6PS\npH check ['CC(C)[C@H](NS(=O)(=O)CCCc1ccccc1)[P@](=O)([O-])C[C@H](C(=O)[O-])c1cccc(C[NH3+])c1']\ncarboxylate 31 0 -1\nphosphinate 32 0 -1\nbenzylammonium 28 3 1\ninferred bound state C23H32N2O6PS- -1\n"
+  },
+  {
+   "step": 5,
+   "t_s": 32.4,
+   "tool": "bash",
+   "intent": "I’ll check the primary paper for the authors’ interpretation of the inhibitor’s binding contacts.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -65; python - <<'PY'\nimport requests,concurrent.futures\nfrom bs4 import BeautifulSoup as B\nurls=['https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:18219114&format=json&resultType=core','https://doi.org/10.1107/S0907444907057228','https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=18219114&retmode=xml','https://api.crossref.org/works/10.1107/S0907444907057228']\ndef f(t):\n i,u=t\n try:\n  r=requests.get(u,timeout=12);print(i,r.status_code,r.url,len(r.content));open(f'paper{i}.txt','w').write(r.text);s=B(r.text,'html.parser') if i==1 else None\n  if i==2: print('abstract',B(r.content,'xml').find('AbstractText'))\n  if i==3: print('crossref',r.json().get('message',{}).get('link'))\n  if i==1: print(s.get_text(' ',strip=True)[:800]);\n except Exception as e:print(str(e)[:200])\nwith concurrent.futures.ThreadPoolExecutor(4) as e:list(e.map(f,enumerate(urls)))\nPY",
+   "returncode": 0,
+   "output_chars": 2388,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n3 200 https://api.crossref.org/works/10.1107/S0907444907057228 5776\ncrossref [{'URL': 'http://journals.iucr.org/d/issues/2008/02/00/sx5078/sx5078.pdf', 'content-type': 'unspecified', 'content-version': 'vor', 'intended-application': 'text-mining'}, {'URL': 'http://journals.iucr.org/d/issues/2008/02/00/sx5078/sx5078.pdf', 'content-type': 'unspecified', 'content-version': 'vor', 'intended-application': 'similarity-checking'}]\n2 200 https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=18219114&retmode=xml 7539\nabstract <AbstractText>This article reports the crystal structures of"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "$\\mathbf{C_{23}H_{32}N_{2}O_{6}PS^{-}}$ is the inferred protein-bound formula of inhibitor 528 in author-assigned chain A, residue 401, of 2PIY. [1](https://www.rcsb.org/structure/2PIY)\n\nAt the crystallization pH of 6.5, the carboxylate and phosphinate each carry a charge of $-1$, while the protonated primary amine carries $+1$, giving the inhibitor a net charge of $-1$. This assignment is consistent with the carboxylate contact to Arg145, phosphinate coordination to zinc, and the amine salt bridge to Asp255. The ligand hydrogens were not modeled directly. [1](https://www.rcsb.org/structure/2PIY) [2](https://pubmed.ncbi.nlm.nih.gov/18219114/)\n\n## References\n1. RCSB PDB 2PIY — https://www.rcsb.org/structure/2PIY\n2. Structures of potent selective peptide mimetics bound to carboxypeptidase B — https://pubmed.ncbi.nlm.nih.gov/18219114/",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

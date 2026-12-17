@@ -1,0 +1,34 @@
+{
+ "task": "DD44",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c638",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the ligand’s atom labels against the deposited structure and its primary citation.",
+   "command": "curl -sS https://files.rcsb.org/download/6PGP.pdb -o x.pdb; head -60 x.pdb; grep -E '^(HETNAM|LINK)' x.pdb; grep '^HETATM' x.pdb | grep -v HOH | head -55",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "HEADER    SIGNALING PROTEIN/INHIBITOR             24-JUN-19   6PGP              \nTITLE     CRYSTAL STRUCTURE OF HUMAN KRAS G12C COVALENTLY BOUND TO A            \nTITLE    2 QUINAZOLINONE INHIBITOR                                              \nCOMPND    MOL_ID: 1;                                                            \nCOMPND   2 MOLECULE: GTPASE KRAS;                                               \nCOMPND   3 CHAIN: A, B;                                                         \nCOMPND   4 SYNONYM: K-RAS 2,KI-RAS,C-K-RAS,C-KI-RAS;                            \nCOMPND   5 ENGINEERED: YES;      "
+  },
+  {
+   "step": 2,
+   "t_s": 6.0,
+   "tool": "bash",
+   "intent": "I’ll verify the bond connecting the ortho-isopropylphenyl ring to the inhibitor core.",
+   "command": "grep '^HETNAM.*OHY\\|^CONECT 2759\\|^CONECT 2760' x.pdb; curl -sSL https://pubmed.ncbi.nlm.nih.gov/31820981/ | grep -m1 'name=\"description\"' | cut -c1-800",
+   "returncode": 0,
+   "output_chars": 405,
+   "output_preview": "HETNAM     OHY 6-CHLORO-7-(2-FLUORO-6-HYDROXYPHENYL)-4-(4-                      \nHETNAM   2 OHY  PROPANOYLPIPERAZIN-1-YL)-1-[2-(PROPAN-2-YL)                     \nHETNAM   3 OHY  PHENYL]QUINAZOLIN-2(1H)-ONE                                     \nCONECT 2759 2754 2758 2760                                                      \nCONECT 2760 2759 2761 2763                                                      \n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "N2, C10",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

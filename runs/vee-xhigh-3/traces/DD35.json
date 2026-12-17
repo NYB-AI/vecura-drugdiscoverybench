@@ -1,0 +1,74 @@
+{
+ "task": "DD35",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c617",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll look for the Gilgamesh application by publication date and check its CYP2D6 assay table directly.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; vecura help web; ls -la",
+   "returncode": 0,
+   "output_chars": 3013,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.6,
+   "tool": "bash",
+   "intent": "I’ll check which U.S. applications match the assignee and the February 26 publication date.",
+   "command": "vecura web.search --query 'Gilgamesh Pharmaceuticals Inc February 26 2026 patent mood disorders CYP2D6 inhibition US 2026/ February 26 Gilgamesh' --max_results 10 > hits.json & python - <<'PY'\nimport requests\nq='assignee=Gilgamesh+Pharmaceuticals&country=US&after=publication:20260225&before=publication:20260227'\nr=requests.get('https://patents.google.com/xhr/query',params={'url':q,'exp':''}, timeout=45);print(r.status_code,r.text[:12000]);open('pquery.json','w').write(r.text)\nPY\nwait; head -c 18000 hits.json",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "200 {\"results\":{\"total_num_results\":1,\"total_num_pages\":1,\"many_results\":false,\"num_page\":0,\"cluster\":[{\"result\":[{\"id\":\"patent/US20260055059A1/en\",\"rank\":0,\"patent\":{\"title\":\" Methods of treating mood disorders\",\"snippet\":\" Methods of treating mood disorders with compounds disclosed herein. Also provided are pharmaceutical compositions that include those compounds.\",\"priority_date\":\"2020-02-18\",\"filing_date\":\"2025-10-30\",\"publication_date\":\"2026-02-26\",\"inventor\":\"Andrew Carry Kruegel\",\"assignee\":\"<b>Gilgamesh Pharmaceuticals</b>, Inc.\",\"publication_number\":\"US20260055059A1\",\"language\":\"en\",\""
+  },
+  {
+   "step": 3,
+   "t_s": 16.4,
+   "tool": "bash",
+   "intent": "I found the matching application, *Methods of treating mood disorders*. I’ll compare the CYP2D6 entries and check the assay conditions.",
+   "command": "curl -fsSL 'https://patents.google.com/patent/US20260055059A1/en' -o patent.html && python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re\ns=BeautifulSoup(open('patent.html').read(),'lxml');t=s.get_text('\\n',strip=True);open('patent.txt','w').write(t)\nprint('n',len(t));\nfor m in list(re.finditer('CYP2D6|CYP 2D6|P450 Inhibition',t,re.I))[-22:]:print(m.start(),repr(t[m.start()-230:m.end()+350]))\nfor tag in s.find_all('meta',scheme='dateSubmitted'):print(tag)\nPY",
+   "returncode": 1,
+   "output_chars": 210,
+   "output_preview": "Traceback (most recent call last):\n  File \"<stdin>\", line 3, in <module>\n  File \"<frozen codecs>\", line 322, in decode\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0x8b in position 1: invalid start byte\n"
+  },
+  {
+   "step": 4,
+   "t_s": 22.0,
+   "tool": "bash",
+   "intent": "I’ll extract the table from the published document so the CYP2D6 values stay paired with the correct compounds.",
+   "command": "file patent.html; python - <<'PY'\nfrom bs4 import BeautifulSoup\nimport re,gzip\nb=open('patent.html','rb').read();b=gzip.decompress(b) if b.startswith(b'\\x1f\\x8b') else b;open('patent.html','wb').write(b)\ns=BeautifulSoup(b,'lxml');t=s.get_text('\\n',strip=True);open('patent.txt','w').write(t);print('n',len(t))\nfor m in list(re.finditer('CYP2D6|CYP 2D6|P450 Inhibition',t,re.I))[-22:]:print(m.start(),repr(t[m.start()-230:m.end()+350]))\nPY",
+   "returncode": 0,
+   "output_chars": 3078,
+   "output_preview": "patent.html: gzip compressed data, max speed, original size modulo 2^32 610232\nn 227172\n68568 'were tested and an ICso was determined.\\nthe test compounds\\ngenerally exhibited limited inhibition of CYPs.\\nCompounds 2 and 4\\nexhibited the least inhibition. In particular, Compounds 2 and 4 showed substantially less inhibition of CYP2D6 than their ethylpropyl analogs Compounds 1 and 3, respectively.\\nTest Compounds\\nCompounds 3 and 4 were prepared as described above. All other compounds were commercially obtained.\\nHLM Incubations\\nPooled HLM from adult male and female donors (Corning 452117) wer"
+  },
+  {
+   "step": 5,
+   "t_s": 27.9,
+   "tool": "bash",
+   "intent": "I’ll check the table headings and distinguish the tested compounds from the positive control.",
+   "command": "python - <<'PY'\nt=open('patent.txt').read();print(t[171200:179000])\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('patent.html').read(),'lxml');\nfor tab in s.find_all('table'):\n text=' '.join(tab.stripped_strings);\n if any(k in text.lower() for k in ['cyp2','2d6','p450 inhib']):print(str(tab)[:8000]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "of each clear supernatant was transferred to a 96 well plate and analyzed with a fit-for-purpose LC-MS/MS method, with authentic samples of each analyte used for calibration and identification.\nData Analysis. Pharmacokinetic parameters were estimated using the non-compartmental analysis tool of Phoenix® WinNonlin software (Ver 8.0).\nTABLE 6\nSelected pharmacokinetic parameters of compounds in plasma of\nSprague Dawley rats (10 mg/kg unless otherwise indicated).\nT\nmax\nC\nmax\nAUC\n0-last\nt\n1/2\nCompound\nRoute\n(h)\n(ng/mL)\n(h*ng/mL)\n(h)\n4\nSC\n1\n237.27\n498.69\nNC\n4 (1 mg/kg)\nSC\n0.5\n41.26\n46.80\nNC\n5\nSC\n0.2"
+  },
+  {
+   "step": 6,
+   "t_s": 40.0,
+   "tool": "bash",
+   "intent": "I’ll verify psilocin’s canonical SMILES and confirm how its result ranks among the named rows versus the numbered rows.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors\nimport requests\ns=BeautifulSoup(open('patent.html').read(),'lxml');tab=next(t for t in s.find_all('table') if t.find('td',string='2D6'));rows=[]\nfor tr in tab.select('tr'):\n c=[td.get_text(strip=True) for td in tr.find_all('td')];\n if len(c)==6:\n  try:rows.append((c[0].replace('5-MeO-','5-MeO-DMT'),float(c[2])))\n  except ValueError:pass\nprint('Overall:',sorted(rows,key=lambda r:-r[1]));print('Named only:',max([r for r in rows if not r[0][0].isdigit() or r[0].startswith('5-MeO')],key=lambda r:r[1]))\nurl='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/psilocin/property/Title,SMILES,CanonicalSMILES,MolecularFormula,InChIKey/JSON';r=requests.get(url, timeout=40);print(r.status_code,r.text[:2000]);r.raise_for_status();p=r.json()['PropertyTable']['Properties'][0];m=Chem.MolFromSmiles(p['SMILES']);print('RDKit canonical SMILES',Chem.MolToSmiles(m),'formula',rdMolDescriptors.CalcMolFormula(m));print('Cite:',f\"https://pubchem.ncbi.nlm.nih.gov/compound/{p['CID']}\")\nPY",
+   "returncode": 0,
+   "output_chars": 570,
+   "output_preview": "Overall: [('1*', 58.6), ('Psilocin', 13.7), ('2', 11.5), ('DMT', 5.8), ('5-MeO-DMT', 4.4)]\nNamed only: ('Psilocin', 13.7)\n200 {\n  \"PropertyTable\": {\n    \"Properties\": [\n      {\n        \"CID\": 4980,\n        \"MolecularFormula\": \"C12H16N2O\",\n        \"SMILES\": \"CN(C)CCC1=CNC2=C1C(=CC=C2)O\",\n        \"ConnectivitySMILES\": \"CN(C)CCC1=CNC2=C1C(=CC=C2)O\",\n        \"InChIKey\": \"SPCIYGNTAMCTRO-UHFFFAOYSA-N\",\n        \"Title\": \"Psilocin\"\n      }\n    ]\n  }\n}\n\nRDKit canonical SMILES CN(C)CCc1c[nH]c2cccc(O)c12 formula C12H16N2O\nCite: https://pubchem.ncbi.nlm.nih.gov/compound/4980\n"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "**Psilocin** showed the highest CYP2D6 inhibition among the compounds listed by name in Table 8: **13.7% at $10\\,\\mu\\mathrm{M}$**. The higher value of 58.6% belongs to a row labeled only “1,” not to a named entry. [1](https://patents.google.com/patent/US20260055059A1/en)\n\n**Canonical SMILES (PubChem CID 4980):** `CN(C)CCC1=CNC2=C1C(=CC=C2)O` [2](https://pubchem.ncbi.nlm.nih.gov/compound/4980)\n\n## References\n1. Gilgamesh Pharmaceuticals, Inc. *Methods of treating mood disorders*, US20260055059A1, published 26 February 2026, Example 9, Table 8 — https://patents.google.com/patent/US20260055059A1/en\n2. PubChem: Psilocin, CID 4980 — https://pubchem.ncbi.nlm.nih.gov/compound/4980",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

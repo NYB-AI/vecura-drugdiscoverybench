@@ -1,0 +1,44 @@
+{
+ "task": "DD18",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f1",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the reviewed mouse and human RB1 sequences to map mouse Ser188 and identify the corresponding human tryptic peptide.",
+   "command": "vecura help uniprot; ls -a; cat /vecura/docs/README.md | grep -i -E 'uniprot|proteom|mass spec'",
+   "returncode": 0,
+   "output_chars": 1242,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 9.9,
+   "tool": "bash",
+   "intent": "I’ll align the two RB1 sequences around Ser188 and check which trypsin cleavage sites flank its human counterpart.",
+   "command": "cat /vecura/docs/apis/kb-uniprot.md | head -65; cat > map.py <<'PY'\nfrom vecura import uniprot\nfrom Bio import Align\nfrom Bio.Align import substitution_matrices\nimport json,re\nr=uniprot.search('(gene_exact:RB1) AND (organism_id:10090 OR organism_id:9606) AND reviewed:true',fields='accession,id,gene_names,sequence,length,organism_name')\nprint(str(r)[:350]); json.dump(r,open('rb.json','w'))\nseq={a['organism']['taxonId']:a['sequence']['value'] for a in r}; print([(a['primaryAccession'],a['uniProtkbId'],a['sequence']['length']) for a in r]); mouse,human=seq[10090],seq[9606]\na=Align.PairwiseAligner(mode='global',substitution_matrix=substitution_matrices.load('BLOSUM62'),open_gap_score=-10,extend_gap_score=-0.5).align(mouse,human)[0]; ix=a.indices; c=list(ix[0]).index(187); h=ix[1,c]+1\nprint('mapped human',h,'human sequence:',human[h-1],'mouse',mouse[187]); print(a[:,c-25:c+28]); print([(m.start()+1,m.end(),m.group()) for m in re.finditer(r'.+?(?:[KR](?!P)|$)',human) if m.start()<h and m.end()>=h]); print('human flanks',human[h-45:h+45]);\nPY\npython map.py",
+   "returncode": 0,
+   "output_chars": 818,
+   "output_preview": "[platform documentation omitted: kb-uniprot.md]\n[{'entryType': 'UniProtKB reviewed (Swiss-Prot)', 'primaryAccession': 'P06400', 'uniProtkbId': 'RB_HUMAN', 'organism': {'scientificName': 'Homo sapiens', 'commonName': 'Human', 'taxonId': 9606, 'lineage': ['Eukaryota', 'Metazoa', 'Chordata', 'Craniata', 'Vertebrata', 'Euteleostomi', 'Mammalia', 'Eutheria', 'Euarchontoglires', 'Primates', 'Haplorrhi\n[('P06400', 'RB_HUMAN', 928), ('P13405', 'RB_MOUSE', 921)]\nmapped human 194 human sequence: S mouse S\ntarget          162 CELIYLTQPSSALSTEINSMLVLKISWITFLLAKGEVLQMEDDLVISFQLMLC 215\n                  0 |||||||||||..||||||.||||.||||||||||||||||||||||||"
+  },
+  {
+   "step": 3,
+   "t_s": 34.5,
+   "tool": "bash",
+   "intent": "I’ll calculate both the singly and doubly phosphorylated peptide masses, since this peptide contains a threonine as well as the target serine.",
+   "command": "python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nfor n,u in [('residues','https://education.expasy.org/student_projects/isotopident/htdocs/aa-list.html'),('mass','https://www.matrixscience.com/help/aa_help.html'),('phospho','https://www.unimod.org/modifications_view.php?editid1=21')]:\n try:\n  r=requests.get(u,timeout=9); print(n,r.status_code); t=BeautifulSoup(r.content,'html.parser').get_text(' ',strip=True); print(t[:2400]); open(n+'.txt','w').write(t)\n except Exception as e: print(type(e).__name__)\nPY\npython - <<'PY'\nfrom rdkit import Chem\nfrom collections import Counter\nfrom decimal import Decimal as D, ROUND_HALF_UP\nimport json\nseq='VSWITFLLAK'; s=json.load(open('rb.json'))[0]['sequence']['value'];print(s.index(seq)+1,[(s.index(seq)+i+1,r) for i,r in enumerate(seq) if r in 'STY']); comp=Counter(seq); print(comp)\nres={aa:D(v) for aa,v in [('A','71.0371'),('I','113.0841'),('L','113.0841'),('K','128.0950'),('V','99.0684'),('T','101.0477'),('F','147.0684'),('W','186.0793'),('S','87.0320')]}; base=sum(res[r] for r in seq); h,o,p=map(D,['1.0078','15.9949','30.9738']); proton=D('1.0073');water=h*2+o; pho=h+p+3*o; print('residue sum',base,'water',water,'phosphate',pho)\nfor n in (0,1,2):\n m=base+water+n*pho; print(n,m,[(z,(m+z*proton)/z,((m+z*proton)/z).quantize(D('.0001'),rounding=ROUND_HALF_UP)) for z in (3,2)]); \nfrom rdkit.Chem import rdMolDescriptors\nm=Chem.MolFromSequence(seq); mm=rdMolDescriptors.CalcExactMolWt(m); print('independent check',mm,rdMolDescriptors.CalcMolFormula(m));print([(n,z,(mm+n*79.96633089)/z+1.0072764666) for n in (1,2) for z in (3,2)])\nPY",
+   "returncode": 0,
+   "output_chars": 4956,
+   "output_preview": "residues 410\nIsotopindent-gone Cher visiteur, L’outil\nIsotopident n'existe plus ici\nmass 200\nMascot database search Amino acid reference data Matrix Science Search our website Mascot: The trusted reference standard for protein identification by mass spectrometry for 25 years Home Free trial Access Mascot Server | Evaluate Mascot Distiller Solutions Mascot DIA | Mascot DDA | Mascot PMF Products Mascot Server | Mascot Distiller | Mascot Daemon | Mascot Parser | Licensing | Get a quote Help Help & tutorials | ASMS Posters and Presentations Support Mascot Server | Mascot Distiller | Mascot Daemon "
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "**446.5484, 669.3190** — in ascending order (charge 3+, then 2+). These are the values for the **doubly phosphorylated** human RB1 tryptic peptide `VSWITFLLAK`. Mouse Ser188 aligns to human **Ser194**. Once the peptide is identified, two phosphates account for both of its Ser/Thr sites: Ser194 and Thr197. [1](https://www.uniprot.org/uniprotkb/P13405) [2](https://www.uniprot.org/uniprotkb/P06400)\n\n**419.8930, 629.3358** — the corresponding values if **only Ser194** is phosphorylated. Phosphorylation of Thr197 alone gives exactly the same pair, so these precursor values do **not** prove Ser194 phosphorylation. To confirm Ser194 in the singly phosphorylated peptide, look for an MS/MS fragment that retains the phosphate and contains Ser194 but excludes Thr197, such as $b_3$ (`VSW`).\n\n## References\n1. UniProtKB — Mouse retinoblastoma-associated protein, P13405 — https://www.uniprot.org/uniprotkb/P13405\n2. UniProtKB — Human retinoblastoma-associated protein, P06400 — https://www.uniprot.org/uniprotkb/P06400",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "task": "DD25",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fb",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how 7K6M models the inhibitor, nearby waters, and protein atoms before measuring the hydrogen bonds.",
+   "command": "pwd; ls -la; curl -fsSL https://files.rcsb.org/download/7K6M.cif -o 7K6M.cif; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7K6M.cif').sole_block()\nfor t in ['_struct.title','_citation.title','_citation.pdbx_database_id_PubMed','_citation.pdbx_database_id_DOI','_refine.ls_d_res_high','_exptl_crystal_grow.pH','_chem_comp.id','_entity.pdbx_description','_struct_conn.conn_type_id']:\n print(t,list(b.find_values(t)))\ns=gemmi.make_structure_from_block(b)\nfor c in s[0]:\n print('chain',c.name,'n residues',len(c),'nonstandard besides water:',[(r.name,r.seqid.num) for r in c if r.het_flag=='H' and not r.is_water()]);print('water',sum(r.is_water() for r in c))\nPY\ncat /vecura/docs/apis/kb-ligand-charge.md | head -100",
+   "returncode": 0,
+   "output_chars": 1095,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\n/work/[id]\ntotal 4\ndrwx------ 3 10297 10297   26 Dec  9 14:31 .\ndrwx--x--x 1 root  root  4096 Dec  9 14:31 ..\ndrwx------ 2 10297 10297   10 Dec  9 14:31 .tmp\n_struct.title [\"'Crystal structure of PI3Kalpha selective Inhibitor PF-06843195'\"]\n_citation.title [\"'Structure-Based Drug Design and Synthesis of PI3K alpha-Selective Inhibitor (PF-06843195).'\"]\n_citation.pdbx_database_id_PubMed ['33356246']\n_citation.pdbx_database_id_DOI ['10.1021/acs.jmedchem.0c01652']\n_refine.ls_d_res_high ['2.413']\n_exptl_crystal_grow.pH ['?']\n_chem_comp.id ['ALA', 'ARG', 'ASN', 'ASP',"
+  },
+  {
+   "step": 2,
+   "t_s": 10.9,
+   "tool": "bash",
+   "intent": "I’ll identify which ligand atoms can donate or accept a hydrogen bond and list the N/O contacts within 3.6 Å.",
+   "command": "curl -fsSL https://files.rcsb.org/ligands/download/VXY.cif -o VXY.cif; python - <<'PY'\nimport gemmi as g\nb=g.cif.read('VXY.cif').sole_block();print(b.find_mmcif_category('_pdbx_chem_comp_descriptor.'));print('\\n'.join(str(list(r)) for r in b.find_mmcif_category('_pdbx_chem_comp_descriptor.')));print('\\n'.join(str(list(r)) for r in b.find(['_chem_comp_bond.atom_id_1','_chem_comp_bond.atom_id_2','_chem_comp_bond.value_order'])))\ns=g.read_structure('7K6M.cif');res=next(r for r in s[0][0] if r.name=='VXY'); print('lig atoms: ', [a.name for a in res]);print('lig occ:',set(a.occ for a in res)); print('altlocs:',set(a.altloc for a in res));print(s.cell,s.spacegroup_hm)\nfor a in res:\n if a.element.name not in 'NO':continue\n print('From',a.name)\n for c in s[0]:\n  for r in c:\n   for v in r:\n    d=v.pos.dist(a.pos)\n    if v.element.name in ('N','O') and 0<d<=3.6:print(' ',r.name,r.seqid, v.name, v.altloc,round(d,3))\nPY\ncat /vecura/docs/apis/kb-fulltext.md | head -80",
+   "returncode": 0,
+   "output_chars": 3851,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n<gemmi.cif.Table 7 x 5>\n['VXY', 'SMILES', 'ACDLabs', '12.01', '\"c1c(cnc(n1)N)c3c(c(nc(N2CCOCC2)n3)NC4(CCN(C(OCC(F)F)=O)C4)CO)F\"']\n['VXY', 'InChI', 'InChI', '1.03', '\"InChI=1S/C20H25F3N8O4/c21-13(22)9-35-19(33)31-2-1-20(10-31,11-32)29-16-14(23)15(12-7-25-17(24)26-8-12)27-18(28-16)30-3-5-34-6-4-30/h7-8,13,32H,1-6,9-11H2,(H2,24,25,26)(H,27,28,29)/t20-/m0/s1\"']\n['VXY', 'InChIKey', 'InChI', '1.03', 'RTOREZYNLPQUKM-FQEVSTJZSA-N']\n['VXY', 'SMILES_CANONICAL', 'CACTVS', '3.385', '\"Nc1ncc(cn1)c2nc(nc(N[C@@]3(CO)CCN(C3)C(=O)OCC(F)F)c2F)N4CCOCC4\"']\n['VXY', 'SMILES', 'CACTVS', '3.385', '\"Nc1ncc(cn1)c2nc(nc"
+  },
+  {
+   "step": 3,
+   "t_s": 25.9,
+   "tool": "bash",
+   "intent": "I’ll measure the donor–acceptor–antecedent angles for those contacts and check whether any crystal symmetry mates add another bond.",
+   "command": "cat > measure.py <<'PY'\nimport gemmi as g\nimport numpy as np\nimport networkx as nx\nfrom math import degrees\nb=g.cif.read('7K6M.cif').sole_block();s=g.make_structure_from_block(b); ch=s[0][0]; ligand=next(r for r in ch if r.name=='VXY'); print('resolution',s.resolution); print('waters:',[(r.seqid.num,[a.name for a in r]) for r in ch if r.name=='HOH' and r.seqid.num in (9112,9141)]);\nconn=nx.Graph();v=g.cif.read('VXY.cif').sole_block()\nfor a,b in v.find(['_chem_comp_bond.atom_id_1','_chem_comp_bond.atom_id_2']):conn.add_edge(a,b)\ndef adj(r,a):\n if r.name=='VXY': return [y for y in r if y.name in conn[a.name]]\n atoms=[y for y in r if .45<a.pos.dist(y.pos)<(1.23 if y.element.name=='H' or a.element.name=='H' else 1.75)]\n if r.name!='HOH' and a.name=='N':\n  prev=[v for x in ch if x.seqid.num==r.seqid.num-1 for v in x if v.name=='C' and v.pos.dist(a.pos)<1.6];atoms.extend(prev)\n return atoms\ndef angle(a,b,c):return round(degrees(g.calculate_angle(a.pos,b.pos,c.pos)),1)\ndef label(r,a):return f'{r.name}{r.seqid.num}:{a.name}'\n# Annotate all close pairs and their angles under either assignment.\ndef line(dr,d,ar,a):\n    print('D',label(dr,d),'A',label(ar,a),'d',round(d.pos.dist(a.pos),3),'D-A-X',[(c.name,angle(d,a,c)) for c in adj(ar,a)],'X-D-A',[(c.name,angle(c,d,a)) for c in adj(dr,d) if not c.element.is_hydrogen],'D-H-A',[(h.name,angle(d,h,a)) for h in adj(dr,d) if h.element.is_hydrogen]);\nfor a in ligand:\n if a.element.name not in ('N','O'):continue\n for r in ch:\n  for c in r:\n   if c.element.name not in ('N','O') or a.pos.dist(c.pos)>3.6:continue\n   if r.name=='VXY':\n    if c.name<=a.name or nx.shortest_path_length(conn,a.name,c.name)<3:continue\n   line(ligand,a,r,c);line(r,c,ligand,a)\nns=g.NeighborSearch(s,4.0).populate(include_h=False);print('sym contacts');\nfor a in ligand:\n if a.element.name not in ('N','O'):continue\n for m in ns.find_atoms(a.pos,radius=3.601):\n  if m.image_idx and m.element.name in ('N','O'):print(a.name, m.to_cra(s[0]),m.image_idx)\nPY\npython measure.py",
+   "returncode": 0,
+   "output_chars": 3131,
+   "output_preview": "resolution 2.413\nwaters: [(9112, ['O']), (9141, ['O'])]\nD VXY9001:N3 A LYS802:NZ d 2.717 D-A-X [('CE', 115.6)] X-D-A [('C4', 108.4), ('C2', 133.9)] D-H-A []\nD LYS802:NZ A VXY9001:N3 d 2.717 D-A-X [('C4', 108.4), ('C2', 133.9)] X-D-A [('CE', 115.6)] D-H-A []\nD VXY9001:N7 A ASP810:OD1 d 3.432 D-A-X [('CG', 149.7)] X-D-A [('C6', 160.3), ('C2', 84.6)] D-H-A []\nD ASP810:OD1 A VXY9001:N7 d 3.432 D-A-X [('C6', 160.3), ('C2', 84.6)] X-D-A [('CG', 149.7)] D-H-A []\nD VXY9001:N7 A ASP933:N d 3.306 D-A-X [('CA', 77.9), ('C', 151.3)] X-D-A [('C6', 88.6), ('C2', 122.8)] D-H-A []\nD ASP933:N A VXY9001:N7 d 3."
+  },
+  {
+   "step": 4,
+   "t_s": 45.6,
+   "tool": "bash",
+   "intent": "I’ll tally the qualifying protein, water, and intramolecular bonds, counting each donor–acceptor pair once.",
+   "command": "python - <<'PY'\nexec(open('measure.py').read().split('# Annotate all')[0]);from collections import Counter\nno=lambda a:a.element.name in ('O','N')\nlig_d={'N1','N13','O16'};lig_a={'N3','N7','N9','N11','N30','O22','O23','O33','O16','N13','N1'}\nhits={}\nfor a in ligand:\n if not no(a):continue\n for r in ch:\n  for v in r:\n   if not no(v) or a.pos.dist(v.pos)>3.6:continue\n   if r.name=='VXY' and (a.name==v.name or nx.shortest_path_length(conn,a.name,v.name)<3):continue\n   other_d=(v.name in lig_d if r.name=='VXY' else r.is_water() or v.name in {'N','NZ','NE2','OG'})\n   other_a=(v.name in lig_a if r.name=='VXY' else v.element.name=='O');\n   for ok,dr,d,ar,acc in [(a.name in lig_d and other_a,ligand,a,r,v),(a.name in lig_a and other_d,r,v,ligand,a)]:\n    if not ok:continue\n    aa=[x for x in adj(ar,acc) if not x.element.is_hydrogen];\n    if any(angle(d,acc,x)<=100 for x in aa):continue\n    h=[x for x in adj(dr,d) if x.element.is_hydrogen];\n    if h and max(angle(d,x,acc) for x in h)<=90:continue\n    key=tuple(sorted([label(r,v),label(ligand,a)]));hits[key]='water' if r.is_water() else 'intramolecular' if r.name=='VXY' else 'protein'\nprint('contacts:',hits,'\\ncounts:',Counter(hits.values()),'total:',len(hits))\nPY",
+   "returncode": 0,
+   "output_chars": 483,
+   "output_preview": "resolution 2.413\nwaters: [(9112, ['O']), (9141, ['O'])]\ncontacts: {('LYS802:NZ', 'VXY9001:N3'): 'protein', ('HOH9112:O', 'VXY9001:N7'): 'water', ('ASP805:OD2', 'VXY9001:N1'): 'protein', ('ASP810:OD1', 'VXY9001:N1'): 'protein', ('SER774:OG', 'VXY9001:N13'): 'protein', ('GLN859:NE2', 'VXY9001:O22'): 'protein', ('VAL851:N', 'VXY9001:O33'): 'protein', ('SER919:O', 'VXY9001:O16'): 'protein', ('HOH9141:O', 'VXY9001:O16'): 'water'} \ncounts: Counter({'protein': 7, 'water': 2}) total: 9\n"
+  }
+ ],
+ "n_steps": 4,
+ "final_answer": "9",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

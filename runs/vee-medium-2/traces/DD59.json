@@ -1,0 +1,44 @@
+{
+ "task": "DD59",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9368",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which inhibitor 7RT3 contains and whether the crystallized ligand differs from the compound that was dosed.",
+   "command": "curl -sS https://files.rcsb.org/download/7RT3.cif > 7.cif; grep -iE 'covale|_struct.title|_citation.title|inhibitor|solid tumor|_chem_comp.name' 7.cif |head -40; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7.cif').sole_block();print(list(b.find_values('_citation.title')));print(list(b.find_values('_chem_comp.id')));print(list(b.find_values('_citation.pdbx_database_id_PubMed')))\nPY",
+   "returncode": 0,
+   "output_chars": 626,
+   "output_preview": "_citation.title                     'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.' \n_chem_comp.name \n_struct.title                        \n_struct_keywords.text            'Oncoprotein, G12D, GTPase, KRAS, Oncology, KRAS4B, MRTX-1133, HYDROLASE-INHIBITOR complex' \n_struct_keywords.pdbx_keywords   HYDROLASE/INHIBITOR \n[\"'Identification of MRTX1133, a Noncovalent, Potent, and Selective KRAS G12D Inhibitor.'\"]\n['7NZ', 'ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'GDP', 'GLN', 'GLU', 'GLY', 'HIS', 'HOH', 'ILE', 'LEU', 'LYS', 'MET', 'MG', 'PHE', 'PRO', 'SER', 'THR', '"
+  },
+  {
+   "step": 2,
+   "t_s": 6.1,
+   "tool": "bash",
+   "intent": "I’ll check the ligand’s stereocenters, including whether its bridged ring rules out any formal configurations.",
+   "command": "curl -sS https://files.rcsb.org/ligands/download/7NZ.cif > lig; grep -iE 'SMILES|quinaz|naphth' lig |tail -15; grep -A3 '^_struct.title' 7.cif; curl -sSL 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/MRTX1133/property/SMILES,IUPACName/JSON' |head -c 2500",
+   "returncode": 0,
+   "output_chars": 2087,
+   "output_preview": "_chem_comp.name                                 \"4-(4-[(1R,5S)-3,8-diazabicyclo[3.2.1]octan-3-yl]-8-fluoro-2-{[(2S,4S,7aR)-2-fluorotetrahydro-1H-pyrrolizin-7a(5H)-yl]methoxy}pyrido[4,3-d]pyrimidin-7-yl)naphthalen-2-ol\"\n7NZ  SMILES            ACDLabs               12.01  \"FC1CC2(CCCN2C1)COc1nc2c(F)c(ncc2c(n1)N1CC2CCC(N2)C1)c1cc(O)cc2ccccc21\"  \n7NZ  SMILES_CANONICAL  CACTVS                3.385  \"Oc1cc2ccccc2c(c1)c3ncc4c(nc(OC[C@]56CCCN5C[C@@H](F)C6)nc4c3F)N7C[C@@H]8CC[C@H](C7)N8\"  \n7NZ  SMILES            CACTVS                3.385  \"Oc1cc2ccccc2c(c1)c3ncc4c(nc(OC[C]56CCCN5C[CH](F)C6)nc4c3F)N7C"
+  },
+  {
+   "step": 3,
+   "t_s": 13.3,
+   "tool": "bash",
+   "intent": "I’ll enumerate configurations for compound 24, the ligand actually deposited in 7RT3, filtering for valid ring geometry and removing symmetry duplicates.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem.EnumerateStereoisomers import *\ns='Oc1cc2ccccc2c(c1)c3ncc4c(nc(OC[C@]56CCCN5C[C@@H](F)C6)nc4c3F)N7C[C@@H]8CC[C@H](C7)N8';m=Chem.MolFromSmiles(s)\nfor e in [False,True]:\n l=list(EnumerateStereoisomers(m,options=StereoEnumerationOptions(onlyUnassigned=False,tryEmbedding=e)));print(e,len(l)); print([Chem.MolToSmiles(i).split(')nc')[0][:48] for i in l][:5])\nPY",
+   "returncode": 0,
+   "output_chars": 395,
+   "output_preview": "False 12\n['Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)N5', 'Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)N5', 'Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)N5', 'Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)N5', 'Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@H](C4)N5']\nTrue 4\n['Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)N5', 'Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)N5', 'Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)N5', 'Oc1cc(-c2ncc3c(N4C[C@H]5CC[C@@H](C4)N5']\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "4",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

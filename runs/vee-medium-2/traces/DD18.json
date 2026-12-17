@@ -1,0 +1,34 @@
+{
+ "task": "DD18",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f1",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll align the mouse and human RB1 sequences to map S188 and identify the tryptic peptide that contains the human site.",
+   "command": "python - <<'PY'\nimport requests\nfrom Bio.Align import PairwiseAligner\nfrom pathlib import Path\nfrom concurrent.futures import ThreadPoolExecutor\ndef get(a):\n r=requests.get('https://rest.uniprot.org/uniprotkb/'+a+'.fasta');r.raise_for_status(); lines=r.text.splitlines();print(lines[0]);return ''.join(lines[1:])\nm,h=ThreadPoolExecutor().map(get,['P13405','P06400']);print(m[175:202],h[175:202]);a=PairwiseAligner(match_score=2,mismatch_score=-1,open_gap_score=-10,extend_gap_score=-0.5).align(m,h)[0];print(str(a)[:1900]);ix=a.indices;j=ix[1, list(ix[0]).index(187)]; import re\nfor p in re.finditer(r'.*?(?:[KR](?!P)|$)',h):\n if p.start()<=j<p.end():print(j+1,p.span(),p.group(),h[p.start()-10:p.end()+10]);Path('pep').write_text(p.group());\nPY",
+   "returncode": 0,
+   "output_chars": 2205,
+   "output_preview": ">sp|P13405|RB_MOUSE Retinoblastoma-associated protein OS=Mus musculus OX=10090 GN=Rb1 PE=1 SV=2\n>sp|P06400|RB_HUMAN Retinoblastoma-associated protein OS=Homo sapiens OX=9606 GN=RB1 PE=1 SV=2\nSTEINSMLVLKISWITFLLAKGEVLQM QPSSSISTEINSALVLKVSWITFLLAK\ntarget            0 MPPKAPR------RAAAAEPPPPPPPPPREDDPAQDSGPEELPLARLEFEEIEEPEFIAL\n                  0 ||||.||------.|||||||.||||||.|.||.||||||.|||.||||||.|||.|.||\nquery             0 MPPKTPRKTAATAAAAAAEPPAPPPPPPPEEDPEQDSGPEDLPLVRLEFEETEEPDFTAL\n\ntarget           54 CQKLKVPDHVRERAWLTWEKVSSVDGILEGYIQKKKELWGICIFIAAVDLDEMPFTFTEL\n                 60 |||||.||"
+  },
+  {
+   "step": 2,
+   "t_s": 12.1,
+   "tool": "bash",
+   "intent": "I’ll calculate both precursor masses using four-decimal residue and element masses, including the net phosphate addition.",
+   "command": "python - <<'PY'\nfrom decimal import Decimal as D\np=open('pep').read(); masses=dict(zip('VSWITFLAK',map(D,'99.0684 87.0320 186.0793 113.0841 101.0477 147.0684 113.0841 71.0371 128.0950'.split()))); rs=sum(masses[x] for x in p);H,O,P=map(D,'1.0078 15.9949 30.9738'.split());m=rs+(2*H+O)+(H+P+3*O);print(p,rs,m,[(m+z*D('1.0073'))/z for z in (3,2)])\nPY",
+   "returncode": 0,
+   "output_chars": 95,
+   "output_preview": "VSWITFLLAK 1158.6802 1256.6570 [Decimal('419.8929666666666666666666667'), Decimal('629.3358')]\n"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "419.8930, 629.3358\n\nThese are the $3+$ and $2+$ precursor ions, respectively, of `VSWITFLLAK` with one phosphate. Mouse RB1 Ser188 aligns to human RB1 **Ser194**, the second residue of this peptide. [1](https://www.uniprot.org/uniprotkb/P13405/entry) [2](https://www.uniprot.org/uniprotkb/P06400/entry)\n\nNeither precursor alone proves phosphorylation at Ser194: phosphorylation at Thr197 gives identical masses. To confirm Ser194 by LC–MS/MS, look for a phosphate-retaining $b_2$ ion (`V–pS`), which contains Ser194 but excludes Thr197.\n\n## References\n1. UniProtKB P13405 — Mouse retinoblastoma-associated protein — https://www.uniprot.org/uniprotkb/P13405/entry\n2. UniProtKB P06400 — Human retinoblastoma-associated protein — https://www.uniprot.org/uniprotkb/P06400/entry",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 0.0,
+  "solved": false
+ }
+}

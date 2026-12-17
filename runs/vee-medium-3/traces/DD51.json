@@ -1,0 +1,127 @@
+{
+ "task": "DD51",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9338",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the patent’s assay tables and structure drawings so the ratios and SMILES come from the same numbered example.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; curl -Ls https://patents.google.com/patent/WO2020055672A1/en -o pat.html; ls -lh pat.html; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('pat.html'),'lxml'); print(s.title); t=s.get_text('\\n',strip=True);open('pat.txt','w').write(t);print(t[-12000:][:600]);print(len(s.find_all('table'))); print(s.select_one('meta[scheme=associative]'))\nPY\nrg -in 'enzyme assay|G810R|G810S' pat.txt | tail -60",
+   "args": {
+    "timeout": true
+   },
+   "returncode": 0,
+   "output_chars": 2624,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.2,
+   "tool": "bash",
+   "intent": "I’ll look for another public copy of the publication and check its patent-family records for readable assay tables.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as c\nus=['https://patents.google.com/patent/WO2020055672A1','https://patents.google.com/patent/WO2020055672A1/en?oq=WO2020055672','https://patents.google.com/patent/WO2020055672A1/de','https://data.epo.org/publication-server/rest/v1.2/publication-dates/20200319/patents/WO2020055672NWA1/document.html','https://www.ebi.ac.uk/chembl/api/data/document.json?patent_id=WO2020055672']\ndef get(x):\n i,u=x;r=requests.get(u,timeout=30); print(i,r.status_code,len(r.content),r.text[:100]); open('u'+str(i),'wb').write(r.content)\nwith c.ThreadPoolExecutor() as e:list(e.map(get,enumerate(us)))\nPY\nvecura web.search --query '\"WO2020055672\" RET US patent KIF5B G810R enzyme inhibition' | head -c 4500",
+   "returncode": 0,
+   "output_chars": 5051,
+   "output_preview": "1 200 2333346 <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <title>WO2020055672A1 - Fused heterocyclic compounds a\n3 500 114 {\"code\":9000,\"message\":\"Unhandled internal server error.\",\"description\":\"\",\"timestamp\":\"2026-12-01T2\n2 200 908486 <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <title>WO2020055672A1 - Fused heterocyclic compounds a\n0 200 2333346 <!DOCTYPE html>\n<html lang=\"en\">\n  <head>\n    <title>WO2020055672A1 - Fused heterocyclic compounds a\n4 200 108 {\"documents\": [], \"page_meta\": {\"limit\": 20, \"next\": null, \"offset\": 0, \"previous\": null, \"total_cou\n{\n \"query\": \"\\\"WO2020055672\\\" RET "
+  },
+  {
+   "step": 3,
+   "t_s": 15.6,
+   "tool": "bash",
+   "intent": "I’ll locate the cellular and enzyme tables and check their column order before comparing the mutants.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('u0'),'lxml');open('text','w').write(s.get_text('\\n',strip=True));print('tables',len(s.find_all('table')));print([a['href'] for a in s.find_all('a',href=True) if a['href'].endswith('pdf')][:3]);\nPY\ngrep -inE 'G810R|G810S|enzyme assay|US[0-9]{10}A1' text |tail -70 |cut -c1-350",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "tables 15\n['https://patentimages.storage.googleapis.com/01/37/be/efb42d8f55f99e/WO2020055672A1.pdf']\n1556:exhibit nanomolar potency against wild type RET and a RET kinase encoded by a RET gene including an activating mutation or a RET kinase inhibitor resistance mutation, including, for example, the KIF5B-RET fusion, G810R and G810S ATP cleft front mutations, M918T activating mutation, and V804M, V804L, and V804E gatekeeper mutations, with minimal\n1602:is measured in an enzyme assay (e.g., an enzyme assay as provided herein).\n1605:inhibition of G810S and/or G810R\n1607:inhibition of G810S and/o"
+  },
+  {
+   "step": 4,
+   "t_s": 20.7,
+   "tool": "bash",
+   "intent": "I’ll check whether the international publication or its US counterpart has machine-readable rows for the numbered compounds.",
+   "command": "sed -n '9646,9690p' text|cut -c1-350; grep -oE '(US[0-9]{7,11}[AB][12])' u0 | sort |uniq -c|sort -nr|head -40; python - <<'PY'\nimport pandas as pd\nfor t in pd.read_html('u0'):print(t.shape, str(t.iloc[0].tolist())[:230])\nPY",
+   "returncode": 0,
+   "output_chars": 6612,
+   "output_preview": "5\no value is the point where the curve crosses 50 POC. IC\n5\no values for the compounds tested in these assay are provided in Table 5. \n\n Table 5. IC\n5\no's of compounds tested in the assay of Example A.\n[00672] Synthetic examples\nPreparation of Synthetic Intermediates\nIntermediate PI\n4-chloro-5-(5-cvclopropylisoxazol-3-yl¾-7-isopropyl-7H-pyrrolo[2.3-dlpyrimidine-6-carbaldehvde\nStep 1: Preparation of 4-chloro-7-isopropyl-7H-pyrrolo[2.3-d1pyrimidine-5-carbaldehvde. To a mixture of 4-chloro-7H-pyrrolo[2,3-d]pyrimidine-5-carboxaldehyde (25.0 g, 138 mmol) and CS2CO3 (53.8 g, 165 mmol) in DMF (275 mL"
+  },
+  {
+   "step": 5,
+   "t_s": 25.1,
+   "tool": "bash",
+   "intent": "I’ll read Table 5 in the US family member, where the values may be preserved as text rather than images.",
+   "command": "curl -Ls 'https://patents.google.com/patent/US11964988B2/en' -o us; wc -c us; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('us'),'lxml');ts=s.find_all('table');print(len(ts));\nfor i,t in enumerate(ts):\n txt=t.get_text(' ',strip=True);print(i,len(t.find_all('tr')), txt[:260]) if ('G810' in txt[:500] or i<15) else None\nPY",
+   "returncode": 0,
+   "output_chars": 35,
+   "output_preview": "1103 us\n1\n0 1 G o o g l e Sorry...\n"
+  },
+  {
+   "step": 6,
+   "t_s": 34.0,
+   "tool": "bash",
+   "intent": "I’ll retrieve the US publication without the language redirect and inspect the two G810 mutant columns.",
+   "command": "curl -Ls 'https://patents.google.com/patent/US11964988B2' -o us; wc -c us; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('us'),'lxml');ts=s.find_all('table');print(len(ts));open('ustxt','w').write(s.get_text('\\n',strip=True));\nfor i,t in enumerate(ts):\n txt=t.get_text(' ',strip=True);print(i,len(t.find_all('tr')), txt[:330]) if ('G810' in txt[:1000] or i<15) else None\nPY",
+   "returncode": 0,
+   "output_chars": 35,
+   "output_preview": "1103 us\n1\n0 1 G o o g l e Sorry...\n"
+  },
+  {
+   "step": 7,
+   "t_s": 41.7,
+   "tool": "bash",
+   "intent": "I’ll check the European family member and the Justia rendering of the US grant for the full numerical table.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as c\nfrom bs4 import BeautifulSoup as B\nus=['https://patents.justia.com/patent/11964988','https://patents.google.com/patent/EP3849976A1/en','https://patents.google.com/patent/US11472802B2/en','https://patents.google.com/patent/US11964988B2/en?oq=US11964988','https://patentimages.storage.googleapis.com/01/37/be/efb42d8f55f99e/WO2020055672A1.pdf'];\ndef get(x):\n i,u=x;r=requests.get(u,timeout=90);print(i,len(r.content),r.status_code);open('v'+str(i),'wb').write(r.content)\nwith c.ThreadPoolExecutor() as e:list(e.map(get,enumerate(us)))\nPY\npython - <<'PY'\nfrom bs4 import BeautifulSoup as B\nfor f in ['v0','v1','v2','v3']:\n s=B(open(f),'lxml');print(f,s.title,len(s.find_all('table')));\n for i,t in enumerate(s.find_all('table')):\n  txt=t.get_text(' ',strip=True); print(i,txt[:500]) if ('G810R' in txt[:1000] and 'G810S' in txt[:1000]) else None\nPY",
+   "returncode": 0,
+   "output_chars": 2258,
+   "output_preview": "4 19647138 200\n3 4100840 200\n2 2649311 200\n0 5464 403\n1 316712 200\nv0 <title>Just a moment...</title> 0\nv1 <title>EP3849976A1 - A gaba a receptor ligand \n        - Google Patents</title> 10\nv2 <title>US11472802B2 - Substituted pyrazolyl[4,3-c]pyridine compounds as RET kinase inhibitors \n        - Google Patents</title> 37\n6 Amino acid position 634 (e.g., C634W) 10 Amino acid position 732 (e.g., E732K) 7 Amino acid position 788 (e.g., I788N) 8 Amino acid position 790 (e.g., L790F) 9 Amino acid position 804 (e.g., V804M 1, 2 , V804L 1, 2 , V804E 6 ) Amino acid position 778/804 13 Amino acid posi"
+  },
+  {
+   "step": 8,
+   "t_s": 51.8,
+   "tool": "bash",
+   "intent": "I’ll exclude incomplete rows and test both strict ratio cutoffs, treating a 10,000 nM enzyme value as a bound rather than an exact measurement.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('v3'),'lxml');open('ustext','w').write(s.get_text('\\n',strip=True));\nfor i,t in enumerate(s.find_all('table')[:19]):\n rows=[[td.get_text(' ',strip=True) for td in tr.find_all(['th','td'],recursive=False)] for tr in t.find_all('tr')];print(i,len(rows),rows[:1],rows[-1:]) if 12<=i<=16 else None\n if i==15:\n  for row in rows:\n   try:\n    e,f,g,h=map(float,[row[k].replace(',','') for k in [3,4,6,7]]);\n    if g/h>2 and f<10000 and (e/f>2 or (e==10000 and e/f==2)): print('HIT',row,e/f,g/h)\n   except:pass\nPY\npdftotext -layout v4 wpdf.txt; grep -in 'Table 5.' wpdf.txt |tail -8",
+   "returncode": 0,
+   "output_chars": 394,
+   "output_preview": "12 5 [['Wild Type', 'Eurofins', '3654890-B', '0.25']] [['']]\n13 3 [['TABLE 5']] [[\"IC 50 's of compounds tested in the assay of Example A.\"]]\n14 7 [['', '', 'RET', 'RET', 'RET', '', '', '']] [['']]\n15 152 [['1', '52', '202', '145', '117', '17', '179', 'N/A']] [['']]\nHIT ['74', '353', '6004', '2083', '289', 'N/A', '2944', '918'] 7.2076124567474045 3.206971677559913\n16 21 [['TABLE A']] [['']]\n"
+  },
+  {
+   "step": 9,
+   "t_s": 58.3,
+   "tool": "bash",
+   "intent": "I’ll resolve Example 74’s structure from the synthesis section and check it against the reported mass before canonicalizing the SMILES.",
+   "command": "grep -inE '^Example 74|^Example[s]? 7[2345][^0-9]|^\\[.*Example 74' text ustext|cut -c1-500|tail -25; grep -n '^74$' ustext |tail -20; wc -c wpdf.txt; python - <<'PY'\nfrom bs4 import BeautifulSoup as B\ns=B(open('v3'),'lxml');\nfor i,t in enumerate(s.find_all('table')):\n for tr in t.find_all('tr'):\n  r=[x.get_text(' ',strip=True) for x in tr.find_all('td',recursive=False)];\n  if '74' in r[:1]:print(i,r)\nPY",
+   "returncode": 0,
+   "output_chars": 166,
+   "output_preview": "text:10490:Example 74\nustext:23901:Example 74\n21811:74\n21903:74\n22274:74\n22284:74\n22490:74\n437 wpdf.txt\n15 ['74', '353', '6004', '2083', '289', 'N/A', '2944', '918']\n"
+  },
+  {
+   "step": 10,
+   "t_s": 62.1,
+   "tool": "bash",
+   "intent": "I’ll check Example 74’s exact name, including its substituent positions and any stereochemistry specified in the patent.",
+   "command": "sed -n '23897,23916p' ustext|cut -c1-1500; sed -n '10488,10501p' text|cut -c1-900",
+   "returncode": 0,
+   "output_chars": 5972,
+   "output_preview": "), filtered, concentrated and purified by silica chromatography (1-10% MeOH in DCM) to afford the title product (2 mg, 30%). MS (apci) m/z=430.2 (M+H).\nExample 73\n1-Amino-5-isopropyl-N-methyl-8-oxo-5,6,7,8-tetrahydropyrimido[5″,4″:4′,5′]pyrrolo[2′,3′:5,6][1,3]diazepino[1,7-a]indole-11-carboxamide\nThe title product was prepared in a similar fashion as described in the synthesis of 1-amino-N-cyclopropyl-5-isopropyl-8-oxo-5,6,7,8-tetrahydropyrimido[5″,4″:4′,5′]pyrrolo[2′,3′:5,6][1,3]diazepino[1,7-a]indole-11-carboxamide (Example 72), replacing cyclopropylamine in step 1 with methanamine instead ("
+  },
+  {
+   "step": 11,
+   "t_s": 67.3,
+   "tool": "bash",
+   "intent": "I’ll compare the parsed Example 74 name with its patent-indexed structure and run RDKit’s default canonicalization.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures as c,urllib.parse as p\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors,rdMolDescriptors\nn=open('ustext').read().split('\\nExample 74\\n')[-1].splitlines()[0].replace('″',\"''\").replace('′',\"'\"); us=['https://opsin.ch.cam.ac.uk/opsin/'+p.quote(n,safe='')+'.smi']+['https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+p.quote(k+', Example 74')+'/property/SMILES,MolecularFormula/JSON' for k in ['US11964988','WO2020055672']];\ndef f(iu):\n i,u=iu;r=requests.get(u,timeout=25);print(i,r.status_code,r.text[:1200]);\n if r.ok:\n  sm=r.text.strip() if i==0 else r.json()['PropertyTable']['Properties'][0]['SMILES'];m=Chem.MolFromSmiles(sm); print(Chem.MolToSmiles(m),rdMolDescriptors.CalcMolFormula(m),Descriptors.ExactMolWt(m)+1.007276)\nwith c.ThreadPoolExecutor() as e:list(e.map(f,enumerate(us)))\nPY",
+   "returncode": 0,
+   "output_chars": 487,
+   "output_preview": "2 404 {\n  \"Fault\": {\n    \"Code\": \"PUGREST.NotFound\",\n    \"Message\": \"No CID found\",\n    \"Details\": [\n      \"No CID found that matches the given name\"\n    ]\n  }\n}\n\n1 404 {\n  \"Fault\": {\n    \"Code\": \"PUGREST.NotFound\",\n    \"Message\": \"No CID found\",\n    \"Details\": [\n      \"No CID found that matches the given name\"\n    ]\n  }\n}\n\n0 200 NC1=NC=NC2=C1C1=C(CNC(N3C1=C(C=1C=CC(=CC31)C(=O)NC)Cl)=O)N2C(C)C\nCNC(=O)c1ccc2c(Cl)c3n(c2c1)C(=O)NCc1c-3c2c(N)ncnc2n1C(C)C C21H20ClN7O2 438.14397655999994\n"
+  }
+ ],
+ "n_steps": 11,
+ "final_answer": "**Compound X is Example 74 of WO2020055672A1.** Its RDKit canonical SMILES is [1](https://patents.google.com/patent/WO2020055672A1):\n\n```text\nCNC(=O)c1ccc2c(Cl)c3n(c2c1)C(=O)NCc1c-3c2c(N)ncnc2n1C(C)C\n```\n\nExample 74 was the only compound with all four required measurements that passed both strict cutoffs. Table 5 gives the following values [2](https://patents.google.com/patent/US11964988B2/en?oq=US11964988):\n\n| Assay | G810R $\\mathrm{IC}_{50}$ (nM) | G810S $\\mathrm{IC}_{50}$ (nM) | G810R / G810S |\n|---|---:|---:|---:|\n| KIF5B-RET cellular | 2,944 | 918 | 3.207 |\n| RET enzyme | 2,083 | 289 | 7.208 |\n\nNeither enzyme value for Example 74 is censored.\n\n## References\n1. WO2020055672A1, *Fused heterocyclic compounds as RET kinase inhibitors*, Example 74 — https://patents.google.com/patent/WO2020055672A1\n2. US11964988B2, US patent-family member, Table 5 and Example 74 — https://patents.google.com/patent/US11964988B2/en?oq=US11964988",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

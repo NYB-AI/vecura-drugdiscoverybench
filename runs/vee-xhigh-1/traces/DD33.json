@@ -1,0 +1,44 @@
+{
+ "task": "DD33",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c615",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited coordinates for QAG, nearby waters, and the protein atoms those waters could reach.",
+   "command": "curl -fsSL https://files.rcsb.org/download/6UL5.cif -o 6UL5.cif & curl -fsSL https://files.rcsb.org/ligands/download/QAG.cif -o QAG.cif & wait\nls -l; grep -inE 'covale|_struct.title|_refine.ls_d_res_high' 6UL5.cif |head -20; head -110 QAG.cif\npython - <<'PY'\nimport gemmi\ns=gemmi.read_structure('6UL5.cif'); print(s.name,len(s), s.resolution)\nfor c in s[0]:\n from collections import Counter\n print(c.name,Counter(r.name for r in c if r.het_flag=='H'))\n for r in c:\n  if r.name=='QAG':\n   print(r.seqid,[(a.name,a.altloc,a.pos,a.occ) for a in r]);\nPY",
+   "returncode": 0,
+   "output_chars": 9517,
+   "output_preview": "total 988\n-rw-r--r-- 1 10265 10265 997126 Dec  7 07:43 6UL5.cif\n-rw-r--r-- 1 10265 10265  10359 Dec  7 07:43 QAG.cif\n1589:_refine.ls_d_res_high                            2.23 \n1771:_struct.title                        \ndata_QAG\n#\n\n_chem_comp.id                                   QAG\n_chem_comp.name                                 \"4-[(4-{4-[(E)-2-cyanoethenyl]-2,6-dimethylphenoxy}thieno[3,2-d]pyrimidin-2-yl)amino]-2-fluorobenzonitrile\"\n_chem_comp.type                                 non-polymer\n_chem_comp.pdbx_type                            HETAIN\n_chem_comp.formula                           "
+  },
+  {
+   "step": 2,
+   "t_s": 11.4,
+   "tool": "bash",
+   "intent": "I’ll trace both single-water bridges and connected waters, then measure from each candidate residue’s alpha carbon to QAG’s oxygen.",
+   "command": "sed -n '1770,1778p' 6UL5.cif\ncat > trace.py <<'PY'\nimport gemmi, numpy as np, networkx as nx\nfrom scipy.spatial.distance import euclidean\ns=gemmi.read_structure('6UL5.cif'); m=s[0]\nwaters={}; proteins={}; pols={}; lg={}; ca={};\nfor ch in m:\n for r in ch:\n  k=(ch.name,r.name,r.seqid.num)\n  for a in r:\n   ak=k+(a.name,); p=np.array(a.pos.tolist());\n   if r.name=='HOH': waters[k]=p\n   elif r.name=='QAG': lg[a.name]=p; pols[a.name]=a.element.name in ('O','N','S','F')\n   elif r.het_flag=='A':\n    if a.name=='CA': ca[k]=p\n    if a.element.name in ('O','N','S','F'): proteins[ak]=p\nG=nx.Graph();G.add_nodes_from(waters); W=list(waters)\nfor i,k in enumerate(W):\n for j in W[:i]:\n  if euclidean(waters[k],waters[j])<3.5:G.add_edge(k,j)\nfor n,p in lg.items():\n if not pols[n]:continue\n for k,w in waters.items():\n  d=euclidean(p,w)\n  if d>=3.5:continue\n  print('LIG',n,k,'distance',d)\n  for j in sorted(nx.node_connected_component(G,k),key=lambda v:nx.shortest_path_length(G,k,v)):\n   print('WAT',j,'path',nx.shortest_path(G,k,j));\n   for a,v in proteins.items():\n    if euclidean(v,waters[j])<3.5:\n     print(a,'WAT-atom',euclidean(v,waters[j]),'CA-QAG.O',euclidean(ca[a[:3]],lg['O']))\nPY\npython trace.py",
+   "returncode": 0,
+   "output_chars": 898,
+   "output_preview": "_struct.entry_id                     6UL5 \n_struct.title                        \n;Crystal structure of HIV-1 reverse transcriptase (RT) in complex with 4-[(4-{4-[(E)-2-cyanoethenyl]-2,6-dimethylphenoxy}thieno[3,2-d]pyrimidin-2-yl)amino]-2-fluorobenzonitrile (24b), a non-nucleoside RT inhibitor\n;\n_struct.pdbx_model_details           ? \n_struct.pdbx_formula_weight          ? \n_struct.pdbx_formula_weight_method   ? \n_struct.pdbx_model_type_details      ? \n_struct.pdbx_CASP_flag               N \nLIG S ('B', 'HOH', 647) distance 3.0618383366859954\nWAT ('B', 'HOH', 647) path [('B', 'HOH', 647)]\n('B'"
+  },
+  {
+   "step": 3,
+   "t_s": 23.7,
+   "tool": "bash",
+   "intent": "I’ll check whether Ile180’s backbone hydrogen points toward the second water and whether Thr139’s hydroxyl can support its bridge.",
+   "command": "cat > angles.py <<'PY'\nimport gemmi,numpy as np\nfrom scipy.spatial.distance import euclidean\ns=gemmi.read_structure('6UL5.cif'); m=s[0]\ndef p(ch,r,a): return np.array(m[ch][str(r)][0][a][0].pos.tolist())\ndef u(v):return v/np.linalg.norm(v)\ndef ang(a,b,c):return np.degrees(np.arccos(np.clip(u(a-b)@u(c-b),-1,1)))\na=p('A',180,'N');ca=p('A',180,'CA');c=p('A',179,'C');h=a-1.01*u(u(ca-a)+u(c-a));w2=p('A',853,'O');w1=p('B',647,'O');lc=p('A',601,'S');ec=p('B',138,'O');tc=p('B',139,'OG1');cb=p('B',139,'CB')\nprint('Ile180 N-H...W2',ang(a,h,w2));\nprint('Thr hydroxyl carbon, O, W angle',ang(cb,tc,w1));print('water distance',euclidean(w1,w2));\nimport itertools\nfor x,y in itertools.combinations([('S',lc),('E138O',ec),('T139OG1',tc),('W2',w2)],2):print(x[0],y[0],ang(x[1],w1,y[1]));\nprint('w1 w2 I180N',ang(w1,w2,a));\n# optimize Thr-OH rotor for hydrogen bonding\nv=u(cb-tc); e=u(np.cross(v,np.eye(3)[np.argmin(np.abs(v))])); f=np.cross(v,e); t=np.deg2rad(109.5)\nfor samples in [360,3600]:\n print('Thr angle max',max(ang(tc,tc+0.98*(np.cos(t)*v+np.sin(t)*(e*np.cos(phi)+f*np.sin(phi))),w1) for phi in np.arange(samples)*2*np.pi/samples))\nfor residues in [[('B',138),('B',139),('A',180)],[('B',138),('B',139)],[('B',138),('A',180)]]:\n ds=[euclidean(p(ch,r,'CA'),p('A',601,'O')) for ch,r in residues];print(residues,ds,np.mean(ds),round(np.mean(ds),1))\nPY\npython angles.py",
+   "returncode": 0,
+   "output_chars": 754,
+   "output_preview": "Ile180 N-H...W2 171.60251200055816\nThr hydroxyl carbon, O, W angle 143.2347886269881\nwater distance 3.1000195160675883\nS E138O 88.35758040302562\nS T139OG1 146.13051400184526\nS W2 126.27884986584615\nE138O T139OG1 62.329518079549835\nE138O W2 131.2921762724541\nT139OG1 W2 87.3223153695726\nw1 w2 I180N 92.67103163192365\nThr angle max 134.2938380997947\nThr angle max 134.29425759876742\n[('B', 138), ('B', 139), ('A', 180)] [np.float64(6.575119101849031), np.float64(8.914205572085494), np.float64(6.244006855641666)] 7.244443843192063 7.2\n[('B', 138), ('B', 139)] [np.float64(6.575119101849031), np.float6"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "7.2 Å",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

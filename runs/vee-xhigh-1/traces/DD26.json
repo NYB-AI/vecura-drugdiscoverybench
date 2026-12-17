@@ -1,0 +1,64 @@
+{
+ "task": "DD26",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fc",
+ "capability": "sar_affinity",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how A binds in 6TPX and compare what each substitution changes in that pocket.",
+   "command": "cat /vecura/docs/apis/kb-cocrystal-analogs.md; pwd; ls; vecura help struct; python - <<'PY'\nimport requests\nr=requests.get('https://data.rcsb.org/rest/v1/core/entry/6TPX');print(r.status_code)\nif r.ok:\n j=r.json(); print(j['struct']);print(j.get('rcsb_primary_citation'))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 13.1,
+   "tool": "bash",
+   "intent": "I’ll compare the analogs on A’s crystal pose to see which polar contacts and packing interactions they retain.",
+   "command": "cat > compare.py <<'PY'\nimport json\nfrom rdkit import Chem\nfrom vecura import struct\ns=dict(A='O=C(C1=CC=C2N(CC3CCN(C(C)=O)CC3)C(C4=CC(C)=C(O)C(C)=C4)=NC2=C1)NC',B='O=C(C1=CC=C2N(CC3CCN(C(C)=O)CC3)C(C4=CN(C)C(C(C)=C4)=O)=NC2=C1)NC',C='O=C(C1=CC=C2N(CC3CCN(C(C)=O)CC3)C(C4=CN(C)C(C(C)=C4)=C)=NC2=C1)NC',D='O=C(C1=CC=C2N(CC3CCN(C(C)=O)CC3)C(C4=CC=C(O)C=C4)=NC2=C1)NC');json.dump(s,open('smiles.json','w'))\nfor k,t in s.items():\n m=Chem.MolFromSmiles(t); print(k, Chem.MolToSmiles(m),Chem.MolToInchiKey(m))\np=struct.pocket('6TPX');json.dump(p,open('pocket.json','w'));print(p)\np=struct.place('6TPX',s); json.dump(p,open('place.json','w'));print(str(p)[:4500])\nPY\npython compare.py",
+   "returncode": 0,
+   "output_chars": 8905,
+   "output_preview": "A CNC(=O)c1ccc2c(c1)nc(-c1cc(C)c(O)c(C)c1)n2CC1CCN(C(C)=O)CC1 XUCCKWZFCMIDPS-UHFFFAOYSA-N\nB CNC(=O)c1ccc2c(c1)nc(-c1cc(C)c(=O)n(C)c1)n2CC1CCN(C(C)=O)CC1 KHLJJPNENVEASX-UHFFFAOYSA-N\nC C=C1C(C)=CC(c2nc3cc(C(=O)NC)ccc3n2CC2CCN(C(C)=O)CC2)=CN1C RAZAQHGZICYHIP-UHFFFAOYSA-N\nD CNC(=O)c1ccc2c(c1)nc(-c1ccc(O)cc1)n2CC1CCN(C(C)=O)CC1 KBDJBRVKSQEOOI-UHFFFAOYSA-N\n{'pdb_id': '6TPX', 'ligand': 'NUW', 'chain': 'AAA', 'seq': 201, 'ligand_heavy_atoms': 32, 'other_bound_components': [{'ccd': 'EDO', 'chain': 'AAA', 'heavy_atoms': 4}, {'ccd': 'EDO', 'chain': 'AAA', 'heavy_atoms': 4}, {'ccd': 'EDO', 'chain': 'AAA',"
+  },
+  {
+   "step": 3,
+   "t_s": 13.1,
+   "tool": "bash",
+   "intent": "I’ll check the original BRD4 study for measurements that could distinguish close analogs.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -100; python - <<'PY'\nimport requests,concurrent.futures\nu={'paper':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_json/31904959/unicode','doc':'https://www.ebi.ac.uk/chembl/api/data/document.json?doi=10.1021%2Facs.jmedchem.9b01670','id':'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=31904959&format=json','sup':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facs.jmedchem.9b01670','cif':'https://files.rcsb.org/download/6TPX.cif'}\ndef get(t):\n k,v=t;r=requests.get(v,timeout=30); open(k+'.data','wb').write(r.content);print(k,r.status_code,len(r.content),r.text[:900] if k!='cif' else [l for l in r.text.splitlines() if 'covale' in l][:10]);\nwith concurrent.futures.ThreadPoolExecutor() as pool: list(pool.map(get,u.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 3147,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\nsup 200 2751 [{\"id\": 11529345, \"title\": \"Discovery of a\\nBromodomain and Extraterminal Inhibitor\\nwith a Low Predicted Human Dose through Synergistic Use of Encoded\\nLibrary Technology and Fragment Screening\", \"doi\": \"10.1021/acs.jmedchem.9b01670.s002\", \"handle\": \"\", \"url\": \"https://api.figshare.com/v2/articles/11529345\", \"published_date\": \"2020-01-06T18:34:48Z\", \"thumb\": \"\", \"defined_type\": 3, \"defined_type_name\": \"dataset\", \"group_id\": 2529, \"url_private_api\": \"https://api.figshare.com/v2/account/articles/11529345\", \"url_public_api\": \"https://api.figshare.com/v2/articles/11529345\", \"url_priv"
+  },
+  {
+   "step": 4,
+   "t_s": 40.3,
+   "tool": "bash",
+   "intent": "I’ll match the exact structures to the study’s assay records, especially the dimethylphenol A and pyridone B.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nimport requests,concurrent.futures,json\ns=json.load(open('smiles.json')); keys=','.join(Chem.MolToInchiKey(Chem.MolFromSmiles(v)) for v in s.values());doc=json.load(open('doc.data'))['documents'][0]['document_chembl_id']; print('doc',doc); print(json.load(open('paper.data'))[0]['documents'][0]['passages'][1]['text'])\nu=[('mols','https://www.ebi.ac.uk/chembl/api/data/molecule.json',{'molecule_structures__standard_inchi_key__in':keys}),('acts','https://www.ebi.ac.uk/chembl/api/data/activity.json',{'document_chembl_id':doc,'limit':1000}),('access','https://api.openalex.org/works/doi:10.1021/acs.jmedchem.9b01670',{})]+[(str(k['id']),k['url'],{}) for k in json.load(open('sup.data'))];\ndef get(item):\n k,v,p=item;r=requests.get(v,params=p,timeout=40); print(k,r.status_code,len(r.content));\n if not r.ok: return\n open(k+'.json','wb').write(r.content);j=r.json();\n if k=='mols': print([(d['molecule_chembl_id'],d['molecule_structures']['standard_inchi_key']) for d in j['molecules']]);\n if k=='acts':print(j['page_meta']);\n if k=='access':print(j['best_oa_location']);\n if k.isdigit():print(j['description'],[(f['name'],f['downloadUrl'] if 'downloadUrl' in f else f['download_url'],f['size']) for f in j['files']]);\nwith concurrent.futures.ThreadPoolExecutor() as pool: list(pool.map(get,u))\nPY",
+   "returncode": 1,
+   "output_chars": 8544,
+   "output_preview": "doc CHEMBL4402554\nThe bromodomain and extraterminal (BET) family of bromodomain-containing proteins are important regulators of the epigenome through their ability to recognize N-acetyl lysine (KAc) post-translational modifications on histone tails. These interactions have been implicated in various disease states and, consequently, disruption of BET-KAc binding has emerged as an attractive therapeutic strategy with a number of small molecule inhibitors now under investigation in the clinic. However, until the utility of these advanced candidates is fully assessed by these trials, there remain"
+  },
+  {
+   "step": 5,
+   "t_s": 84.3,
+   "tool": "bash",
+   "intent": "I’ll read the authors’ compound table to check the order against their BRD4 binding data.",
+   "command": "curl -fsSL --max-time 20 https://ndownloader.figshare.com/files/20703651 -o si.csv; head -c 6800 si.csv; curl -fsSL --max-time 20 https://ndownloader.figshare.com/files/20703648 -o si.pdf; pdftotext -layout si.pdf si.txt; head -80 si.txt",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "\"Tabulated data for BRD4 FP, BRD4 FRET, WB MCP-1 and WB IL-6 assays including mean pIC50, standard deviation, and the number of test occasions in parenthesis.a\",,,,,,,\r\nEntry,smiles,BRD4 FP,BRD4 FRET,WB MCP-1,WB IL-6,BAZ2A,\"aSome pIC50 values were below the curve-fitting threshold and could not be included in mean and SD. In these cases, the number of test occasions included in the reported mean value / total number of test occasions are both shown in parenthesis. \"\r\n8,OC(=O)C(F)(F)F.CNC(=O)c1ccc2n(CC3CCNCC3)c(nc2c1)-c1cc(C)c(O)c(C)c1,,5.7 �0.06 (3),,,,cpIC50 values of <4.0 were determined on "
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "B>A>D>C",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,74 @@
+{
+ "task": "DD22",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f8",
+ "capability": "sar_affinity",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the bound ligand in 7K6M and its primary paper so the comparison starts from the experimental pose.",
+   "command": "cat /vecura/docs/apis/kb-cocrystal-analogs.md; python - <<'PY'\nimport requests\nu='https://files.rcsb.org/download/7K6M.cif'; r=requests.get(u);r.raise_for_status();open('7k6m.cif','wb').write(r.content)\nimport gemmi\nb=gemmi.cif.read('7k6m.cif').sole_block(); print(b.find_value('_struct.title'));print(b.get_mmcif_category('_citation.')); d=b.get_mmcif_category('_chem_comp.'); print(list(zip(d['id'],d['name']))); print(b.get_mmcif_category('_struct_conn.').get('conn_type_id',[])); print(b.find_value('_refine.ls_d_res_high'))\nPY",
+   "returncode": 0,
+   "output_chars": 1491,
+   "output_preview": "[platform documentation omitted: kb-cocrystal-analogs.md]\n'Crystal structure of PI3Kalpha selective Inhibitor PF-06843195'\n{'abstract': [None], 'abstract_id_CAS': [None], 'book_id_ISBN': [None], 'book_publisher': [None], 'book_publisher_city': [None], 'book_title': [None], 'coordinate_linkage': [None], 'country': ['US'], 'database_id_Medline': [None], 'details': [None], 'id': ['primary'], 'journal_abbrev': ['J.Med.Chem.'], 'journal_id_ASTM': ['JMCMAR'], 'journal_id_CSD': ['0151'], 'journal_id_ISSN': ['0022-2623'], 'journal_full': [None], 'journal_issue': [None], 'journal_volume': ['64'], 'language': [None], 'page_first': ['644'], 'page_last': ['661']"
+  },
+  {
+   "step": 2,
+   "t_s": 12.0,
+   "tool": "bash",
+   "intent": "I’ll identify the atoms changed in B, C and D and check which protein residues and waters surround them.",
+   "command": "python - <<'PY'\nimport gemmi,requests\nr=requests.get('https://files.rcsb.org/ligands/download/VXY.cif');open('vxy.cif','w').write(r.text); b=gemmi.cif.read('vxy.cif').sole_block();print(b.get_mmcif_category('_pdbx_chem_comp_descriptor.'));s=gemmi.read_structure('7k6m.cif'); m=s[0];\nfor c in m:\n for l in c:\n  if l.name=='VXY':\n   print(c.name,l.seqid); ns=gemmi.NeighborSearch(m,s.cell,6).populate();\n   for a in l:\n    if a.element.name!='F':continue\n    near=[]\n    for mark in ns.find_atoms(a.pos,radius=5):\n     cra=mark.to_cra(m)\n     if cra.residue.name=='VXY':continue\n     near.append((round(a.pos.dist(cra.atom.pos),2),str(cra)))\n    print(a.name,sorted(near))\nPY\ncat /vecura/docs/apis/kb-fulltext.md | head -90\nvecura help lit; vecura help chembl",
+   "returncode": 0,
+   "output_chars": 1757,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md; platform tool help omitted: lit, chembl]\n{'comp_id': ['VXY', 'VXY', 'VXY', 'VXY', 'VXY', 'VXY', 'VXY'], 'type': ['SMILES', 'InChI', 'InChIKey', 'SMILES_CANONICAL', 'SMILES', 'SMILES_CANONICAL', 'SMILES'], 'program': ['ACDLabs', 'InChI', 'InChI', 'CACTVS', 'CACTVS', 'OpenEye OEToolkits', 'OpenEye OEToolkits'], 'program_version': ['12.01', '1.03', '1.03', '3.385', '3.385', '2.0.7', '2.0.7'], 'descriptor': ['c1c(cnc(n1)N)c3c(c(nc(N2CCOCC2)n3)NC4(CCN(C(OCC(F)F)=O)C4)CO)F', 'InChI=1S/C20H25F3N8O4/c21-13(22)9-35-19(33)31-2-1-20(10-31,11-32)29-16-14(23)15(12-7-25-17(24)26-8-12)27-18(28-16)30-3-5-34-6-4-30/h7-8,13,32H,1-6,9-11H2,(H2,24,25,26"
+  },
+  {
+   "step": 3,
+   "t_s": 25.9,
+   "tool": "bash",
+   "intent": "I’ll place each analog on A’s crystal pose to compare pocket contacts, steric clashes and displaced waters.",
+   "command": "cat > analogs.py <<'PY'\nfrom rdkit import Chem\nimport json\nA='Nc1ncc(cn1)c2nc(nc(N[C@@]3(CO)CCN(C3)C(=O)OCC(F)F)c2F)N4CCOCC4';B=A.replace('c2F)','c2)'); C=B.replace('OCC(F)F','OCC'); D=A.replace('c2F)','c2Br)'); mols={k:Chem.MolToSmiles(Chem.MolFromSmiles(v)) for k,v in dict(A=A,B=B,C=C,D=D).items()}; keys={k:Chem.MolToInchiKey(Chem.MolFromSmiles(v)) for k,v in mols.items()}\nif __name__=='__main__':\n from vecura import struct\n print(mols,keys,flush=True);p=struct.pocket('7K6M',ccd='VXY',chain='A');print('pocket',str(p)[:2500]);out=struct.place('7K6M',{k:v for k,v in mols.items() if k!='A'},ccd='VXY',chain='A');open('placement.json','w').write(json.dumps(out,default=str,indent=2));print(str(out)[:10000]);\nPY\npython analogs.py",
+   "returncode": 0,
+   "output_chars": 5578,
+   "output_preview": "{'A': 'Nc1ncc(-c2nc(N3CCOCC3)nc(N[C@@]3(CO)CCN(C(=O)OCC(F)F)C3)c2F)cn1', 'B': 'Nc1ncc(-c2cc(N[C@@]3(CO)CCN(C(=O)OCC(F)F)C3)nc(N3CCOCC3)n2)cn1', 'C': 'CCOC(=O)N1CC[C@](CO)(Nc2cc(-c3cnc(N)nc3)nc(N3CCOCC3)n2)C1', 'D': 'Nc1ncc(-c2nc(N3CCOCC3)nc(N[C@@]3(CO)CCN(C(=O)OCC(F)F)C3)c2Br)cn1'} {'A': 'RTOREZYNLPQUKM-FQEVSTJZSA-N', 'B': 'XNUAXOLRMDFFMZ-FQEVSTJZSA-N', 'C': 'OBBDENVJGIGQIP-FQEVSTJZSA-N', 'D': 'PEOAXASHSWZPSB-FQEVSTJZSA-N'}\npocket {'pdb_id': '7K6M', 'ligand': 'VXY', 'chain': 'A', 'seq': 9001, 'ligand_heavy_atoms': 35, 'other_bound_components': [], 'chosen_because': 'you asked for it', 'contact"
+  },
+  {
+   "step": 4,
+   "t_s": 25.9,
+   "tool": "bash",
+   "intent": "I’ll check the paper and chemical database for measurements on these exact analogs, which would take precedence over a pose-based prediction.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nurls={'abstract':'https://data.rcsb.org/rest/v1/core/pubmed/7K6M','paper':'https://api.openalex.org/works/doi:10.1021/acs.jmedchem.0c01652','chembl':'https://www.ebi.ac.uk/chembl/api/data/document.json?doi=10.1021%2Facs.jmedchem.0c01652','si':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facs.jmedchem.0c01652'}\ndef f(kv):\n k,v=kv;r=requests.get(v,timeout=25);open(k+'.json','wb').write(r.content);print(k,r.status_code,(r.json().get('open_access') if k=='paper' and r.ok else r.text[:4200]),flush=True)\nwith concurrent.futures.ThreadPoolExecutor() as e:list(e.map(f,urls.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "si 200 [{\"id\": 13488340, \"title\": \"Structure-Based\\nDrug Design and Synthesis of PI3K\\u03b1-Selective\\nInhibitor (PF-06843195)\", \"doi\": \"10.1021/acs.jmedchem.0c01652.s002\", \"handle\": \"\", \"url\": \"https://api.figshare.com/v2/articles/13488340\", \"published_date\": \"2020-12-24T18:34:07Z\", \"thumb\": \"\", \"defined_type\": 3, \"defined_type_name\": \"dataset\", \"group_id\": 2529, \"url_private_api\": \"https://api.figshare.com/v2/account/articles/13488340\", \"url_public_api\": \"https://api.figshare.com/v2/articles/13488340\", \"url_private_html\": \"https://figshare.com/account/articles/13488340\", \"url_public_html\": \""
+  },
+  {
+   "step": 5,
+   "t_s": 81.8,
+   "tool": "bash",
+   "intent": "I’ll compare the submitted structures with the authors’ deposited compounds and check what assay data are available.",
+   "command": "python - <<'PY'\nimport concurrent.futures,requests\nfrom analogs import keys\nurls={'si1':'https://api.figshare.com/v2/articles/13488337','si2':'https://api.figshare.com/v2/articles/13488340','comp':'https://www.ebi.ac.uk/chembl/api/data/molecule.json?molecule_structures__standard_inchi_key__in='+','.join(keys.values())+'&only=molecule_chembl_id,molecule_structures'}\ndef f(kv):\n k,u=kv;j=requests.get(u,timeout=25);print(k,j.status_code); \n if not j.ok:return\n j=j.json();\n if k=='comp': print([(m['molecule_chembl_id'],m['molecule_structures']['standard_inchi_key']) for m in j.get('molecules',[])]);return\n print(k, j.get('description','')[:500],[(f['name'],f['size']) for f in j['files']]);\n for f in j['files']:\n  if f['size']<15000000:r=requests.get(f['downloadUrl'] if 'downloadUrl' in f else f['download_url'],timeout=25);open(f['name'],'wb').write(r.content)\nwith concurrent.futures.ThreadPoolExecutor() as e: list(e.map(f,urls.items()))\nPY\nls -lh *00*; for f in *.csv; do head -c 1800 \"$f\"; done; for f in *.pdf; do pdftotext -layout \"$f\" si.txt; head -65 si.txt; done",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "si2 200\nsi2 The phosphoinositide\n3-kinase (PI3K)/mammalian target of rapamycin\n(mTOR) signaling pathway is a frequently dysregulated pathway in human\ncancer, and PI3Kα is one of the most frequently mutated kinases\nin human cancer. A PI3Kα-selective inhibitor may provide the\nopportunity to spare patients the side effects associated with broader\ninhibition of the class I PI3K family. Here, we describe our efforts\nto discover a PI3Kα-selective inhibitor by applying structure-based\ndrug design (SBDD) and comput [('jm0c01652_si_002.csv', 2604)]\nsi1 200\nsi1 The phosphoinositide\n3-kinase (PI3K)/mamma"
+  },
+  {
+   "step": 6,
+   "t_s": 115.2,
+   "tool": "bash",
+   "intent": "I’ll verify the exact compound matches in the assay table and whether the waters displaced by bromine are anchored to the protein.",
+   "command": "python - <<'PY'\nfrom analogs import keys\nfrom rdkit import Chem\nimport csv,gemmi\nrows=list(csv.DictReader(open('jm0c01652_si_002.csv')))\nfor label,key in keys.items(): print(label,[(r['Compound_ID'],r['PI3Ka Ki (nM)']) for r in rows if Chem.MolToInchiKey(Chem.MolFromSmiles(r['SMILES']))==key]);\nprint('Last records',[(r['Compound_ID'],r['SMILES'],r['PI3Ka Ki (nM)']) for r in rows[-8:]]);s=gemmi.read_structure('7k6m.cif');m=s[0]; c=m['A'];\nfor w in (9194,9288):\n a=next(r for r in c if r.seqid.num==w)[0];print(w, sorted((round(b.pos.dist(a.pos),2),r.name,r.seqid.num,b.name) for ch in m for r in ch for b in r if b.element.name in ['N','O','F'] and 0.01<b.pos.dist(a.pos)<3.5));\nPY",
+   "returncode": 0,
+   "output_chars": 989,
+   "output_preview": "A [('1', '<0.018')]\nB [('33', '0.021')]\nC []\nD []\nLast records [('28', 'C[C@@]1(CCN(C1)C(=O)OC(C)(C)C)Nc2cc(nc(n2)N3CCOCC3)c4cnc(nc4)N', '0.095'), ('29', 'CC(C)(C)OC(=O)N1CC[C@](C1)(CO)Nc2cc(nc(n2)N3CCOCC3)c4cnc(nc4)N', '<0.018'), ('30', 'CC(C)C(=O)N1CC[C@](C1)(CO)Nc2cc(nc(n2)N3CCOCC3)c4cnc(nc4)N', '0.14'), ('31', 'COC(=O)N1CC[C@](C1)(CO)Nc2cc(nc(n2)N3CCOCC3)c4cnc(nc4)N', '0.019'), ('32', 'CS(=O)(=O)N1CC[C@](C1)(CO)Nc2cc(nc(n2)N3CCOCC3)c4cnc(nc4)N', '0.3'), ('33', 'c1c(nc(nc1N[C@]2(CCN(C2)C(=O)OCC(F)F)CO)N3CCOCC3)c4cnc(nc4)N', '0.021'), ('34', 'COC(=O)N1CC[C@](C1)(CO)Nc2c(c(nc(n2)N3CCOCC3)c4cn"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "A>B>C>D",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

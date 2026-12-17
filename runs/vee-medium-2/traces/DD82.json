@@ -1,0 +1,244 @@
+{
+ "task": "DD82",
+ "dataset_task_id": "6a232796afa0e46251ad3d57",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll locate EvE Bio’s assay data and check which identifiers the two ZINC catalogues contain.",
+   "command": "ls -lh uploads; head -c 500 uploads/dbfda-substances.csv; echo; head -c 500 uploads/fda-substances.csv; echo; vecura platform.info routing | head -c 600; vecura web.search --query 'EvE Bio CNR2 beta arrestin observed max data download EvE Bio portal cannabinoid receptor' | head -c 4000",
+   "returncode": 0,
+   "output_chars": 5786,
+   "output_preview": "total 376K\n-rw------- 1 10053 10053  277 Dec  1 15:17 MANIFEST.tsv\n-rw------- 1 10053 10053 115K Dec  1 15:17 dbfda-substances.csv\n-rw------- 1 10053 10053 254K Dec  1 15:17 fda-substances.csv\nzinc_id,smiles\r\nZINC000000000053,CC(=O)Oc1ccccc1C(=O)O\r\nZINC000000000061,NC[C@H](CC(=O)O)c1ccc(Cl)cc1\r\nZINC000000000083,C[C@@H](C[N+](C)(C)C)OC(N)=O\r\nZINC000000000096,CN(C)CC[C@@H](c1ccc(Br)cc1)c1ccccn1\r\nZINC000000000122,CN(C)CCO[C@@H](c1ccc(Cl)cc1)c1ccccn1\r\nZINC000000000128,CC(C)(C)NC[C@@H](O)COc1cccc2c1CCC(=O)N2\r\nZINC000000000196,CN(C)CCOC(=O)[C@H](c1ccccc1)C1(O)CCCC1\r\nZINC000000000215,CCN(CC)[C@@H](C)"
+  },
+  {
+   "step": 2,
+   "t_s": 7.7,
+   "tool": "bash",
+   "intent": "I’ll check EvE’s release history for the version available on June 6, 2026.",
+   "command": "python - <<'PY'\nimport requests as r\nu='https://huggingface.co/api/datasets/eve-bio/drug-target-activity';j=r.get(u+'/commits/main').json();print([(x['id'][:12],x['date'],x['title']) for x in j][:60]);print(r.get(u).json().get('siblings',[])[:80])\nPY",
+   "returncode": 1,
+   "output_chars": 127,
+   "output_preview": "Traceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\nTypeError: string indices must be integers, not 'str'\n"
+  },
+  {
+   "step": 3,
+   "t_s": 14.4,
+   "tool": "bash",
+   "intent": "I’ll check the repository listing and EvE’s data page for a dated download.",
+   "command": "python - <<'PY'\nimport requests as r\nfor u in ['https://huggingface.co/api/datasets/eve-bio/drug-target-activity/commits/main','https://huggingface.co/api/datasets/eve-bio/drug-target-activity','https://huggingface.co/datasets/eve-bio/drug-target-activity/raw/main/README.md','https://data.evebio.org/']:\n t=r.get(u);print(t.status_code,t.text[:300]);open('source'+str(len(t.content)), 'wb').write(t.content)\nPY\nls -l source*; cat /srv/shared/MANIFEST.tsv |grep -i eve",
+   "returncode": 1,
+   "output_chars": 1127,
+   "output_preview": "401 {\"error\":\"Access to dataset eve-bio/drug-target-activity is restricted. You must have access to it and be authenticated to access it. Please log in.\"}\n200 {\"_id\":\"68ac8fc3407f68d6bf40bbc6\",\"id\":\"eve-bio/drug-target-activity\",\"author\":\"eve-bio\",\"sha\":\"e4692251db6f2974171412a34001ef024831c8d7\",\"lastModified\":\"2026-10-16T17:27:34.000Z\",\"private\":false,\"gated\":\"auto\",\"disabled\":false,\"tags\":[\"language:en\",\"license:cc-by-nc-sa-4.0\",\"size_categories:100K<n<\n401 Access to dataset eve-bio/drug-target-activity is restricted. You must have access to it and be authenticated to access it. Please log i"
+  },
+  {
+   "step": 4,
+   "t_s": 20.9,
+   "tool": "bash",
+   "intent": "I’ll look for the public Data Explorer and the release notes that document the CB2 assays.",
+   "command": "grep -inE 'explor|release|href=|\\.js|date' source12640 | cut -c1-350; ls /vecura/docs/apis |grep -Ei 'eve|pharmome'; cat source2151|tail -c 1500",
+   "returncode": 0,
+   "output_chars": 7592,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 26.6,
+   "tool": "bash",
+   "intent": "I’ll identify the public assay and compound tables used by EvE’s explorer.",
+   "command": "curl -Ls https://data.evebio.org/data_explorer.php -o explorer; grep -iE 'script|iframe|\\.csv|\\.parquet|release' explorer|tail -45|cut -c1-350; vecura web.search --query 'site:evebio.org June 2026 release April 2026 CB2 cannabinoid EvE release' | head -c 3500; wc -c explorer",
+   "returncode": 0,
+   "output_chars": 3553,
+   "output_preview": "    <script>\n    </script>\n    <noscript>\n    </noscript>\n{\n \"query\": \"site:evebio.org June 2026 release April 2026 CB2 cannabinoid EvE release\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"EvE Bio Data\",\n   \"url\": \"https://data.evebio.org/data_explorer__3.html\",\n   \"snippet\": \"Data Exploration Interactively explore our results in our data web app. We encourage questions and feedback. Contact us! Explore Data The Data Explorer is not available on mobile. Please cite this data source as follows: EvE Bio, LLC (2026). Data Releases #1-#13. data.evebio.org/. Accessed yyyy-mm"
+  },
+  {
+   "step": 6,
+   "t_s": 33.4,
+   "tool": "bash",
+   "intent": "I’ll follow the explorer’s release link and check EvE’s notes on historical data revisions.",
+   "command": "cat explorer; curl -Ls https://data.evebio.org/overview__13a | grep -ioE '.{0,100}(restat|release #11|CB2).{0,250}'|head -20; vecura web.search --query '\"Data Release\" \"April\" 2026 Eve Bio eleventh June 2026 data release #11 GPCR' | head -c 3400",
+   "returncode": 0,
+   "output_chars": 4062,
+   "output_preview": "<!DOCTYPE html>\n<html>\n<head>\n    <meta charset=\"utf-8\">\n    <title>Redirecting to EvE Bio Data Browser...</title>\n    <script>\n        var currentVersion = \"__14a\";\n        var newUrl = \"https://data.evebio.org/data_explorer__14a.html\" + window.location.hash;\n        window.location.replace(newUrl);\n    </script>\n    <noscript>\n        <meta http-equiv=\"refresh\" content=\"0; url=https://data.evebio.org/data_explorer__14a.html\">\n        <p>Redirecting to <a href=\"https://data.evebio.org/data_explorer__14a.html\">EvE Bio Data Browser</a>...</p>\n    </noscript>\n</head>\n<body>\n    <p>Redirecting to"
+  },
+  {
+   "step": 7,
+   "t_s": 41.7,
+   "tool": "bash",
+   "intent": "I’ll check whether the historical explorer still serves the release-specific assay data.",
+   "command": "python - <<'PY'\nimport requests as r,concurrent.futures as f\nfrom bs4 import BeautifulSoup as B\ndef get(x):\n t=r.get('https://data.evebio.org/data_explorer__'+x+'.html');s=B(t.text,'html.parser');print(x,t.url,len(t.content),[(a.get('src') or '') for a in s.select('script[src]')][-15:]);open('ex'+x,'w').write(t.text)\nwith f.ThreadPoolExecutor() as e:list(e.map(get,['10a','10b','11a','14a']))\nPY",
+   "returncode": 0,
+   "output_chars": 1893,
+   "output_preview": "10a https://data.evebio.org/data_explorer__10a.html 12640 ['https://code.jquery.com/jquery-3.7.1.slim.min.js', 'https://kit.fontawesome.com/a823f3747d.js', 'https://www.googletagmanager.com/gtag/js?id=G-R9R8TJ99VZ', 'js/pristine.min.js', 'js/validate.js', 'js/site.js', '//s3.amazonaws.com/downloads.mailchimp.com/js/mc-validate.js']\n14a https://data.evebio.org/data_explorer__14a.html 895488 ['data_explorer_files/libs/quarto-html/popper.min.js', 'data_explorer_files/libs/quarto-html/tippy.umd.min.js', 'data_explorer_files/libs/quarto-html/anchor.min.js', 'data_explorer_files/libs/bootstrap/boots"
+  },
+  {
+   "step": 8,
+   "t_s": 49.9,
+   "tool": "bash",
+   "intent": "I’ll identify the release-tagged files and locate EvE’s activity and viability fields.",
+   "command": "python - <<'PY'\nimport re\ns=open('ex14a').read();print('\\n'.join(sorted(set(re.findall(r'[\\w/%.:~+-]+\\.(?:parquet|duckdb|csv|arrow|json|sqlite|tsv)(?:\\.gz)?',s))))[:5000]);\nfor k in ['.parquet','duckdb','releaseDate','Observed Max','Cell Death']:\n m=s.find(k);print(k,s[m-120:m+260])\nPY\nvecura web.search --query 'site:evebio.org \"Release\" May 2026 June 2026 EvE Bio #11 June 6' | head -c 3800",
+   "returncode": 0,
+   "output_chars": 5020,
+   "output_preview": "parquet_files__14a/stacked_assays.parquet\nparquet_files__14a/stacked_compounds.parquet\nparquet_files__14a/stacked_datapoints.parquet\nparquet_files__14a/stacked_profiling.parquet\nparquet_files__14a/stacked_summary.parquet\nparquet_files__14a/stacked_targets.parquet\nparquet_files__14a/std_datapoints.parquet\nparquet_files__14a/std_profiling_predicted_values.parquet\nparquet_files__14a/std_summary_table.parquet\n.parquet span class=\"cf\">await</span> <span class=\"fu\">FileAttachment</span>(<span class=\"st\">\"parquet_files__14a/stacked_summary.parquet\"</span>)<span class=\"op\">,</span></span>\n<span id=\"cb"
+  },
+  {
+   "step": 9,
+   "t_s": 149.4,
+   "tool": "bash",
+   "intent": "I’ll test the archived data files directly and compare their version labels with the current release.",
+   "command": "python - <<'PY'\nimport requests as r,concurrent.futures as f\ndef go(x):\n u='https://data.evebio.org/parquet_files__'+x+'/stacked_assays.parquet';a=r.get(u);print(x,a.status_code,len(a.content),a.content[:4]);\n if a.content[:4]==b'PAR1':open(x+'assays','wb').write(a.content)\nwith f.ThreadPoolExecutor() as e:list(e.map(go,['10','10a','10b','11','11a','14a']))\nPY",
+   "returncode": 0,
+   "output_chars": 112,
+   "output_preview": "11a 403 52 b'403 '\n11 403 52 b'403 '\n14a 503 79 b'503 '\n10b 403 52 b'403 '\n10 403 52 b'403 '\n10a 403 52 b'403 '\n"
+  },
+  {
+   "step": 10,
+   "t_s": 159.1,
+   "tool": "bash",
+   "intent": "I’ll check where the explorer actually links its assay tables and whether another public archive preserves them.",
+   "command": "python - <<'PY'\nimport re\ns=open('ex14a').read();print([s[m.start()-200:m.end()+250] for m in list(re.finditer('stacked_assays.parquet',s))[-4:]])\nPY\nvecura web.search --query 'EvE Bio dataset Zenodo pharmome data CB2 parquet EvE Bio GitHub download GPCR release data April 2026'|head -c 5200; curl -Ls -D - https://data.evebio.org/parquet_files__14a/stacked_assays.parquet -o tst;head -c 150 tst",
+   "returncode": 0,
+   "output_chars": 6243,
+   "output_preview": "['hidden=\"true\" tabindex=\"-1\"></a>      <span class=\"dt\">assays</span><span class=\"op\">:</span> <span class=\"cf\">await</span> <span class=\"fu\">FileAttachment</span>(<span class=\"st\">\"parquet_files__14a/stacked_assays.parquet\"</span>)<span class=\"op\">,</span></span>\\n<span id=\"cb2-107\"><a href=\"#cb2-107\" aria-hidden=\"true\" tabindex=\"-1\"></a>      <span class=\"dt\">compounds</span><span class=\"op\">:</span> <span class=\"cf\">await</span> <span class=\"fu\">FileAttachment</span>']\n{\n \"query\": \"EvE Bio dataset Zenodo pharmome data CB2 parquet EvE Bio GitHub download GPCR release data April 2026\",\n \"pro"
+  },
+  {
+   "step": 11,
+   "t_s": 167.6,
+   "tool": "bash",
+   "intent": "I’ll extract CB2’s assay identifiers, release numbers and compound metadata from the public tables.",
+   "command": "for f in summary compounds targets; do (curl -Ls --retry 2 https://data.evebio.org/parquet_files__14a/stacked_$f.parquet -o $f)& done; wait; python - <<'PY'\nimport pandas as p\nfor x in ['tst','targets','compounds','summary']:\n try:\n  d=p.read_parquet(x);print(x,d.shape,d.columns.tolist()); print((d[d.astype(str).apply(lambda c:c.str.contains('CNR2|P34972|^CB2$',regex=True)).any(axis=1)] if x in ['tst','targets'] else d.head(1)).to_string(index=False)[:3000]);\n except Exception as e: print(e)\nPY",
+   "returncode": 0,
+   "output_chars": 1733,
+   "output_preview": "tst (582, 10) ['Mode', 'Class', 'Target', 'Mechanism', 'Detailed_Mechanism', 'Technology', 'Max_Control', 'Control_pXC50', 'Control_3SD', 'Release']\n      Mode Class Target              Mechanism Detailed_Mechanism Technology     Max_Control Control_pXC50  Control_3SD  Release\n   Agonist   7TM   CNR2 Barr2 Recruitment-FRET                NaN       FRET (+/-)-CP 55,940          =7.4          5.0      3.0\nAntagonist   7TM   CNR2 Barr2 Recruitment-FRET                NaN       FRET       SR 144528          =6.7         20.0      3.0\ntargets (296, 7) ['Class', 'Target', 'Name', 'Gene', 'UniProt_ID"
+  },
+  {
+   "step": 12,
+   "t_s": 175.4,
+   "tool": "bash",
+   "intent": "I’ll pair each CB2 agonist result with its cell-death measurement and antagonist-mode result.",
+   "command": "python - <<'PY'\nimport pandas as p\ns=p.read_parquet('summary');c=s[s.Target=='CNR2'];print(c.groupby(['Mode','Result','Release']).size());print(c.via_project_group.unique());print(s[s.project_group.isin(c.via_project_group)].head(2).to_string(index=False));a=c[(c.Mode=='Agonist')&(~c.Result.str.startswith('Inactive'))];print(a[['Compound','Result','OMax','AMax','Viability']].to_string(index=False));\nPY\nfor v in 10a 10b 10 11a; do (curl -Ls -w \"$v %{http_code} %{size_download}\\n\" https://data.evebio.org/parquet_files__${v}/stacked_assays.parquet -o chk$v)& done; wait",
+   "returncode": 0,
+   "output_chars": 7496,
+   "output_preview": "Mode        Result                        Release\nAgonist     Active - Quantified (11pt)    3.2          16\n            Active - Unquantified (11pt)  3.2           5\n            Active - Unquantified (3pt)   3.2          17\n            Inactive (11pt)               3.2           4\n            Inactive (3pt)                3.2        1327\n            Likely Inactive (3pt)         3.2          28\nAntagonist  Active - Quantified (11pt)    3.2         101\n            Active - Unquantified (11pt)  3.2          27\n            Active - Unquantified (3pt)   3.2         131\n            Inactive (11pt) "
+  },
+  {
+   "step": 13,
+   "t_s": 185.7,
+   "tool": "bash",
+   "intent": "I’ll look for a pre-cutoff copy, since EvE’s newer tables use different activity labels from the ones in your question.",
+   "command": "python - <<'PY'\nimport requests as r\nj=r.get('https://huggingface.co/api/datasets',params={'search':'eve-bio','limit':100}).json();print([(i['id'],i['gated']) for i in j]);\nPY\nvecura web.search --query 'EvE Bio data release CNR2 dataset download EvE Bio \"Likely Active\" parquet CNR2 April 2026 drug target dataset mirror GitHub'|head -c 5800; vecura data.catalog | grep -i -C2 eve | head",
+   "returncode": 0,
+   "output_chars": 5832,
+   "output_preview": "[('eve-bio/drug-target-activity', 'auto')]\n{\n \"query\": \"EvE Bio data release CNR2 dataset download EvE Bio \\\"Likely Active\\\" parquet CNR2 April 2026 drug target dataset mirror GitHub\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"EvE Bio Data\",\n   \"url\": \"https://evebio.org/data\",\n   \"snippet\": \"EvE Bio logo * About * News * Data * Contact 558,800 Interactions Screened 228 Targets Screened 1,397 Compounds Screened Data Exploration Interactively explore our results in our data web app. We encourage questions and feedback. Contact us! Explore Data The Data Explorer is not a"
+  },
+  {
+   "step": 14,
+   "t_s": 201.4,
+   "tool": "bash",
+   "intent": "I’ll check later release notes for CB2 restatements and identify which candidates survive the filters in the retrievable data.",
+   "command": "cat > check.py <<'PY'\nimport pandas as p\ns=p.read_parquet('summary');c=s[s.Target=='CNR2'];a=c[(c.Mode=='Agonist')&(c.Result.str.startswith('Active'))].set_index('Compound').copy();a['death']=s[s.project_group=='Viability_INH_Barr2'].set_index('Compound').OMax;a['ant']=c[c.Mode=='Antagonist'].set_index('Compound').Result;a['antMax']=c[c.Mode=='Antagonist'].set_index('Compound').OMax;print(a.query('death<=90 and death<=OMax')[['Result','OMax','death','ant','antMax']].to_string());\nPY\npython check.py; vecura web.search --query 'EvE Bio \"Restated\" \"#3\" release 2026 June July GPCR data cannabinoid'|head -c 4500; curl -Ls 'https://evebio.org/data'|grep -iE 'explorer|release #[0-9]'|cut -c1-350|head -20",
+   "returncode": 0,
+   "output_chars": 5788,
+   "output_preview": "                                                 Result   OMax  death                           ant  antMax\nCompound                                                                                                   \nIngenol Mebutate             Active - Quantified (11pt)   11.0   10.0    Active - Quantified (11pt)    50.0\nDigitoxin                    Active - Quantified (11pt)   79.0   66.0    Active - Quantified (11pt)    94.0\nDeslanoside                  Active - Quantified (11pt)   82.0   51.0    Active - Quantified (11pt)   103.0\nErdafitinib                  Active - Quantified (11pt)  115"
+  },
+  {
+   "step": 15,
+   "t_s": 214.7,
+   "tool": "bash",
+   "intent": "I’ll look for a dated public copy of the original CB2 results rather than treating the later restatement as June evidence.",
+   "command": "python - <<'PY'\nimport requests as r\nfor q in ['pharmome','\"EvE Bio\"','\"eve-bio/drug-target-activity\" in:readme']:\n j=r.get('https://api.github.com/search/repositories',params={'q':q,'per_page':60}).json();print(q,[(x['full_name'],x['size']) for x in j.get('items',[])][:55])\nPY\nvecura web.search --query 'EvE Bio dataset available download AWS pharmome mapping CSV github 2025 EvE Bio drug activity GPCR data mirror download'|head -c 5500",
+   "returncode": 0,
+   "output_chars": 7250,
+   "output_preview": "pharmome [('thewart/hierarchical_pharmome', 3)]\n\"EvE Bio\" [('EverMCServer/EverBiome', 16011), ('jrenc2002/EveryoneBio', 9), ('ruins880/EveryBio', 0), ('karpada2/EverglowBiobuzz', 456), ('Everglow19000/EverglowBiobuzz', 460), ('adam-marblestone/looking-at-first-eve-bio-data', 16917), ('ForestOfLight/EveryBiomeCreativeVoid', 225), ('robcor07/EVE-Bio-Vr-', 6377), ('pranavathiyani/davi', 10058), ('saarthvadalia26/Evergreen-Biotech', 437), ('api-evangelist/evelo-biosciences', 6), ('parvpatel1023-bot/Evergreen-Biotech', 63), ('Gabrielcdecarvalho/eventos_biomedicina', 20), ('LF2L/everest-bio', 65931)"
+  },
+  {
+   "step": 16,
+   "t_s": 233.2,
+   "tool": "bash",
+   "intent": "I’ll inspect dated research copies for EvE’s original activity calls and observed maxima.",
+   "command": "python - <<'PY'\nimport requests as r,concurrent.futures as f\ndef go(x):\n j=r.get('https://api.github.com/repos/'+x+'/git/trees/HEAD?recursive=1').json();print(x,[(z['path'],z.get('size')) for z in j.get('tree',[]) if z.get('size',0)>40000][:60])\nwith f.ThreadPoolExecutor() as e:list(e.map(go,['pranavathiyani/davi','YaoOOoooolin/Dual-Tower-Bidirectional-Retrieval','adam-marblestone/looking-at-first-eve-bio-data','thewart/hierarchical_pharmome']))\nPY",
+   "returncode": 0,
+   "output_chars": 1423,
+   "output_preview": "adam-marblestone/looking-at-first-eve-bio-data [('EvE_data_analysis_demo_NRs.ipynb', 11779709), ('colorbymaxtarget_EvE_data_analysis_demo_NRs.ipynb', 12756464)]\nthewart/hierarchical_pharmome []\nYaoOOoooolin/Dual-Tower-Bidirectional-Retrieval [('20251103362.ipynb', 289377), ('demo.mp4', 10475200)]\npranavathiyani/davi [('data/processed/compound_compound.json', 3009369), ('data/processed/compound_compound.json.gz', 358946), ('data/processed/compounds.json', 378890), ('data/processed/compounds.json.gz', 102079), ('data/processed/edges.json', 3160640), ('data/processed/edges.json.gz', 167882), ('da"
+  },
+  {
+   "step": 17,
+   "t_s": 239.9,
+   "tool": "bash",
+   "intent": "I found a copy of EvE’s original assay table. I’ll verify its date, schema and CB2 coverage.",
+   "command": "curl -Ls https://raw.githubusercontent.com/pranavathiyani/davi/HEAD/data/raw/train.parquet -o old; python - <<'PY'\nimport pandas as p,requests as r\nj=r.get('https://api.github.com/repos/pranavathiyani/davi/commits',params={'path':'data/raw/train.parquet'}).json();print([(x['sha'],x['commit']['author']['date']) for x in j]);d=p.read_parquet('old');print(d.shape,d.columns.tolist());print(d.head(1).T)\nPY",
+   "returncode": 0,
+   "output_chars": 3295,
+   "output_preview": "[('84cd6c7f29e3937b69156ba3794b2d5f8ad5d650', '2026-05-16T11:47:29Z')]\n(582549, 33) ['assay_id', 'target_id', 'compound_id', 'mode', 'assay__mechanism', 'assay__detailed_mechanism', 'assay__technology', 'outcome_is_active', 'outcome_potency_pxc50', 'outcome_max_activity', 'observed_max', 'is_quantified', 'frequency_flag', 'viability_flag', 'pxc50_modifier', 'slope', 'asymp_min', 'asymp_max', 'target__class', 'target__gene', 'target__uniprot_id', 'target__is_mutant', 'target__wildtype_id', 'target__name', 'compound__name', 'compound__smiles', 'compound__drugbank_id', 'compound__cas', 'compound_"
+  },
+  {
+   "step": 18,
+   "t_s": 250.4,
+   "tool": "bash",
+   "intent": "I’ll apply the requested cutoffs to the historical rows, keeping observed maximum separate from the activity used for filtering.",
+   "command": "cat > oldcheck.py <<'PY'\nimport pandas as p\nd=p.read_parquet('old');c=d[d.target__uniprot_id.eq('P34972')];print(c[['release','mode','assay_id','assay__mechanism','viability_assay_id']].drop_duplicates());print(d.release.unique());print(c.groupby(['mode','outcome_is_active','is_quantified','progressed'],dropna=False).size());a=c[c['mode'].eq('Agonist')].set_index('compound__name').copy();v=d[d.assay_id.eq(a.viability_assay_id.iloc[0])].set_index('compound__name');b=c[c['mode'].eq('Antagonist')].set_index('compound__name');a['death']=v.outcome_max_activity;a['death_obs']=v.observed_max;a['ant']=b.outcome_is_active;a['antprog']=b.progressed;a['antmax']=b.observed_max;cols=['outcome_is_active','observed_max','outcome_max_activity','progressed','death','death_obs','ant','antprog','antmax'];print(a[a.outcome_is_active& (a.death<=90)&(a.death<=a.outcome_max_activity)][cols].to_string());print('missing',v.outcome_max_activity.isna().sum());print(a[a.outcome_is_active][cols].to_string());\nPY\npython oldcheck.py",
+   "returncode": 0,
+   "output_chars": 7705,
+   "output_preview": "     release        mode assay_id   assay__mechanism viability_assay_id\n1717     3.2  Antagonist   P00099  Barr2 Recruitment             P00157\n2245     3.2     Agonist   P00142  Barr2 Recruitment             P00157\n<ArrowStringArray>\n['9', '8', '4', '1.3', '2.2', '3.2', '10', '7', '6', nan, '5.1', '11']\nLength: 12, dtype: str\nmode        outcome_is_active  is_quantified  progressed\nAgonist     False              False          False         1355\n                                              True             4\n            True               False          False           17\n                   "
+  },
+  {
+   "step": 19,
+   "t_s": 262.4,
+   "tool": "bash",
+   "intent": "I’ll match the surviving structures against both uploads and check how EvE describes unconfirmed three-point hits.",
+   "command": "cat > membership.py <<'PY'\nimport pandas as p\nfrom rdkit import Chem,RDLogger\nfrom rdkit.Chem.MolStandardize import rdMolStandardize as S\nRDLogger.DisableLog('rdApp.*');d=p.read_parquet('old');ns=['Valrubicin','Fenofibrate','Cefditoren Pivoxil'];x=d[d.compound__name.isin(ns)].drop_duplicates('compound__name');\ndef k(s):\n m=Chem.MolFromSmiles(s);return Chem.MolToInchiKey(S.ChargeParent(m)) if m else ''\nfor n in ['dbfda','fda']:\n z=p.read_csv('uploads/'+n+'-substances.csv');z['key']=z.smiles.map(k);print(n,len(z));\n for _,r in x.iterrows():\n  key=k(r.compound__smiles);print(r.compound__name,r.compound__drugbank_id,key,z[z.key.str[:14]==key[:14]][['zinc_id','key']].values.tolist());\nPY\npython membership.py; vecura web.search --query '\"Likely Active\" EvE Bio \"3\" point results beta arrestin unquantified EvE explorer May 2026' |head -c 5000\ncurl -Ls https://raw.githubusercontent.com/pranavathiyani/davi/HEAD/README.md|grep -iE 'active|release|progressed'|head -25",
+   "returncode": 0,
+   "output_chars": 6333,
+   "output_preview": "dbfda 1615\nValrubicin DB00385 ZOCKGBMQLCSHFP-KQRAQHLDSA-N [['ZINC000011616852', 'ZOCKGBMQLCSHFP-VQYQXRKFSA-N'], ['ZINC000028232746', 'ZOCKGBMQLCSHFP-ZDENYPJHSA-N'], ['ZINC000028232750', 'ZOCKGBMQLCSHFP-JROIKEAHSA-N'], ['ZINC000028232755', 'ZOCKGBMQLCSHFP-GMMYKBBTSA-N'], ['ZINC000049783788', 'ZOCKGBMQLCSHFP-KQRAQHLDSA-N']]\nCefditoren Pivoxil DBSALT001811 AFZFFLVORLEPPO-UVYJNCLZSA-N []\nFenofibrate DB01039 YMTINGFKWWXKFG-UHFFFAOYSA-N [['ZINC000000584092', 'YMTINGFKWWXKFG-UHFFFAOYSA-N']]\nfda 3330\nValrubicin DB00385 ZOCKGBMQLCSHFP-KQRAQHLDSA-N [['ZINC000049783788', 'ZOCKGBMQLCSHFP-KQRAQHLDSA-N']]\nC"
+  },
+  {
+   "step": 20,
+   "t_s": 285.6,
+   "tool": "bash",
+   "intent": "I’ll verify the FDA applications and check the assay flags that affect interpretation of the three hits.",
+   "command": "python - <<'PY'\nimport pandas as p,requests as r\ns=p.read_parquet('old');print(s[(s.assay_id=='P00142') &s.compound__name.isin(['Cefditoren Pivoxil','Valrubicin','Fenofibrate'])][['compound__name','compound__smiles','frequency_flag','viability_flag']].to_string(index=False));\nfor n in ['VALSTAR','SPECTRACEF','TRICOR']:\n j=r.get('https://api.fda.gov/drug/drugsfda.json',params={'search':'products.brand_name.exact:\"'+n+'\"','limit':5});print(n,[(i['application_number'],min([s['submission_status_date'] for s in i['submissions'] if s.get('submission_status')=='AP'] or [''])) for i in j.json().get('results',[])])\nPY\nvecura lit.search --query 'fenofibrate cannabinoid receptor CB2 agonist fenofibric acid' |head -c 3500",
+   "returncode": 0,
+   "output_chars": 1379,
+   "output_preview": "    compound__name                                                                                                                    compound__smiles  frequency_flag  viability_flag\n        Valrubicin [H][C@@]1(C[C@@](O)(CC2=C(O)C3=C(C(O)=C12)C(=O)C1=C(OC)C=CC=C1C3=O)C(=O)COC(=O)CCCC)O[C@H]1C[C@H](NC(=O)C(F)(F)F)[C@H](O)[C@H](C)O1            True           False\n       Fenofibrate                                                                                CC(C)OC(=O)C(C)(C)OC1=CC=C(C=C1)C(=O)C1=CC=C(Cl)C=C1           False           False\nCefditoren Pivoxil                                 "
+  },
+  {
+   "step": 21,
+   "t_s": 295.9,
+   "tool": "bash",
+   "intent": "I’ll verify the valrubicin approval and look for independent CB2 evidence relevant to choosing a follow-up candidate.",
+   "command": "python - <<'PY'\nimport requests as r\nj=r.get('https://api.fda.gov/drug/drugsfda.json',params={'search':'products.active_ingredients.name:valrubicin','limit':10}).json();print([(i['application_number'],i['products'][0]['brand_name']) for i in j.get('results',[])]);\nPY\nvecura lit.search --query 'fenofibrate cannabinoid receptors'|head -c 5200; vecura web.search --query 'May 2026 EvE Bio data release 11 May 15 2026 release 12 June 2026'|head -c 1800",
+   "returncode": 0,
+   "output_chars": 4110,
+   "output_preview": "[('NDA020892', 'VALSTAR PRESERVATIVE FREE'), ('ANDA206430', 'VALRUBICIN')]\n{\n \"query\": \"fenofibrate cannabinoid receptors\",\n \"papers\": [\n  {\n   \"pmid\": \"25550466\",\n   \"title\": \"A potential role for cannabinoid receptors in the therapeutic action of fenofibrate.\",\n   \"authors\": [\n    \"Priestley RS\",\n    \"Nickolls SA\",\n    \"Alexander SP\",\n    \"Kendall DA\"\n   ],\n   \"journal\": \"FASEB journal : official publication of the Federation of American Societies for Experimental Biology\",\n   \"year\": \"2015\",\n   \"doi\": \"10.1096/fj.14-263053\",\n   \"url\": \"https://doi.org/10.1096/fj.14-263053\"\n  },\n  {\n   \"pmid"
+  },
+  {
+   "step": 22,
+   "t_s": 304.4,
+   "tool": "bash",
+   "intent": "I’ll read the fenofibrate study’s functional findings and verify the label’s distinction between fenofibrate and its circulating metabolite.",
+   "command": "python - <<'PY'\nimport requests as r\nfrom bs4 import BeautifulSoup as B\nu='https://www.ebi.ac.uk/europepmc/webservices/rest/search';j=r.get(u,params={'query':'EXT_ID:25550466','format':'json','resultType':'core'}).json();print(B(j['resultList']['result'][0]['abstractText'],'html.parser').get_text());j=r.get('https://api.fda.gov/drug/label.json',params={'search':'openfda.application_number:\"NDA021656\"','limit':1}).json();t=' '.join(j.get('results',[{}])[0].get('pharmacokinetics',[]));i=t.lower().find('unchanged');print(t[:1800],t[i-100:i+200]);\nPY",
+   "returncode": 0,
+   "output_chars": 3574,
+   "output_preview": "Cannabinoids are reported to have actions through peroxisome proliferator-activated receptors (PPARs), which led us to investigate PPAR agonists for activity at the cannabinoid receptors. Radio-ligand binding and functional assays were conducted using human recombinant cannabinoid type 1 (CB1) or cannabinoid type 2 (CB2) receptors, as well as the guinea pig isolated ileum, using the full agonist CP55940 as a positive control. The PPAR-α agonist fenofibrate exhibited submicromolar affinity for both receptors (pKi CB1, 6.3 ± 0.1; CB2, 7.7 ± 0.1). Functionally, fenofibrate acted as an agonist at "
+  },
+  {
+   "step": 23,
+   "t_s": 351.9,
+   "tool": "bash",
+   "intent": "I’ll check whether EvE tested fenofibric acid itself, since that directly bears on the prescribed-use hypothesis.",
+   "command": "python - <<'PY'\nimport pandas as p\ns=p.read_parquet('old');print(s[(s.assay_id.isin(['P00142','P00099']))&s.compound__name.str.contains('fenofibr',case=False)][['compound__name','mode','outcome_is_active','observed_max']].to_string(index=False));\nPY",
+   "returncode": 0,
+   "output_chars": 300,
+   "output_preview": " compound__name       mode  outcome_is_active  observed_max\n    Fenofibrate    Agonist               True          27.0\nFenofibric Acid Antagonist              False           8.0\nFenofibric Acid    Agonist              False          -0.0\n    Fenofibrate Antagonist              False          -3.0\n"
+  }
+ ],
+ "n_steps": 23,
+ "final_answer": "**Three FDA-approved drugs passed the CB2 recruitment and cell-death filters: valrubicin, fenofibrate, and cefditoren pivoxil.** Valrubicin and fenofibrate are present in both supplied ZINC catalogues. All three were positive in EvE’s three-point agonist screen, but none had a quantified agonist concentration–response curve. They are screening hits, not established peripherally acting agonists. [1](https://github.com/pranavathiyani/davi/blob/84cd6c7f29e3937b69156ba3794b2d5f8ad5d650/data/raw/train.parquet)\n\n| Drug name | Result | CB2 observed Max | In ZINC DB-FDA? | In ZINC DSSTOX FDA? |\n|---|---|---:|---|---|\n| Valrubicin | Likely Active | 71% | yes | yes |\n| Fenofibrate | Likely Active | 27% | yes | yes |\n| Cefditoren pivoxil | Likely Active | 8% | no | no |\n\n**How the hits were selected.** I used the EvE snapshot archived May 16, 2026, before the June 6 cutoff. For human CB2 (**CNR2**, UniProt **P34972**), I paired the $\\beta$-arrestin-2 agonist assay **P00142** with its matched viability assay **P00157** and antagonist assay **P00099**. Of 1,397 compounds, 38 were agonist-screen positives. Seven had no more than 90% cell death and no more cell death than their CB2 %Max Activity. Four of those seven—digitoxin, deslanoside, epirubicin hydrochloride, and tafenoquine succinate—also scored positive in antagonist mode and were excluded as contradictory. The three retained drugs had **10%, 6%, and 2% cell death**, respectively, in table order. “Likely Active” denotes an EvE active call from the three-point screen that did not progress to agonist profiling. [1](https://github.com/pranavathiyani/davi/blob/84cd6c7f29e3937b69156ba3794b2d5f8ad5d650/data/raw/train.parquet)\n\nThe ZINC matches were stereochemistry-specific: **ZINC000049783788** for valrubicin and **ZINC000000584092** for fenofibrate in both uploads. I matched **cefditoren pivoxil as tested**, not cefditoren. Catalogue membership does not establish current vendor stock.\n\n**Implication for prescribed use.** Fenofibrate has the strongest independent evidence for human CB2 agonism, but also the clearest reason not to attribute its clinical efficacy to that finding alone. A separate functional study reported CB2 agonism for **parent fenofibrate** ($\\mathrm{pEC}_{50}=7.7\\pm0.1$), whereas EvE tested **fenofibric acid** separately and found it **inactive** in the same recruitment assay, with an observed maximum of **0%**. The TRICOR label states that fenofibric acid is the circulating active constituent and that unchanged fenofibrate is not detected in plasma after oral dosing. A peripheral-CB2 explanation would therefore require evidence of sufficient **local parent-drug exposure** or of metabolite activity through another CB2 pathway. Valrubicin’s larger signal merits confirmation in an independent assay because EvE flagged it for frequent activity across assays; cefditoren pivoxil’s 8% response is the weakest lead. [1](https://github.com/pranavathiyani/davi/blob/84cd6c7f29e3937b69156ba3794b2d5f8ad5d650/data/raw/train.parquet) [2](https://pubmed.ncbi.nlm.nih.gov/25550466/) [3](https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=021656)\n\n## References\n1. EvE Bio drug–target activity data, pre-cutoff snapshot archived in DAVI — https://github.com/pranavathiyani/davi/blob/84cd6c7f29e3937b69156ba3794b2d5f8ad5d650/data/raw/train.parquet\n2. Priestley et al. A potential role for cannabinoid receptors in the therapeutic action of fenofibrate — https://pubmed.ncbi.nlm.nih.gov/25550466/\n3. FDA. TRICOR (fenofibrate), NDA 021656, prescribing information §12.3 — https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo=021656",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 93.3,
+  "solved": false
+ }
+}

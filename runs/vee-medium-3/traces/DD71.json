@@ -1,0 +1,174 @@
+{
+ "task": "DD71",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01b1",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll locate the original A1 publication and check how it reports the three cellular measurements.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md | head -100; curl -Ls https://patents.google.com/patent/WO2020055672A1/en -o patent.html; wc -c patent.html; grep -o 'https[^\" ]*\\.pdf' patent.html | head; grep -in 'g810r' patent.html | tail -8 | cut -c1-800",
+   "returncode": 0,
+   "output_chars": 2297,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 7.6,
+   "tool": "bash",
+   "intent": "I’ll check alternate public routes to the original A1 scan so that no corrected or national-phase data enter the analysis.",
+   "command": "cat patent.html; python - <<'PY'\nimport requests, concurrent.futures as c\nurls=['https://patents.google.com/patent/WO2020055672A1','https://patents.google.com/patent/WO2020055672A1/en?oq=WO2020055672A1','https://data.epo.org/publication-server/rest/v1.2/publication-dates/20200319/patents/WO2020055672NWA1/document.pdf','https://worldwide.espacenet.com/publicationDetails/originalDocument?CC=WO&NR=2020055672A1&KC=A1&FT=D','https://patentscope.wipo.int/search/en/WO2020055672']\ndef get(x):\n i,u=x;r=requests.get(u);print(i,r.status_code,len(r.content),r.url,r.text[:80] if r.content[:4]!=b'%PDF' else 'PDF');open(f'src{i}','wb').write(r.content)\nwith c.ThreadPoolExecutor() as e:list(e.map(get,enumerate(urls)))\nPY",
+   "returncode": 0,
+   "output_chars": 1873,
+   "output_preview": "<html><head><meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\"/><title>Sorry...</title><style> body { font-family: verdana, arial, sans-serif; background-color: #fff; color: #000; }</style></head><body><div><table><tr><td><b><font face=sans-serif size=10><font color=#4285f4>G</font><font color=#ea4335>o</font><font color=#fbbc05>o</font><font color=#4285f4>g</font><font color=#34a853>l</font><font color=#ea4335>e</font></font></b></td><td style=\"text-align: left; vertical-align: bottom; padding-bottom: 15px; width: 50%\"><div style=\"border-bottom: 1px solid #dfdfdf;\">Sorry...</d"
+  },
+  {
+   "step": 3,
+   "t_s": 13.8,
+   "tool": "bash",
+   "intent": "I’ll identify the assay-table pages in the scan and check the column headings before extracting values.",
+   "command": "grep -o 'https[^\" ]*\\.pdf' src0|head; grep -inE 'G810R|pTyr1062' src0| tail -20|cut -c1-700; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('src0'),'lxml');open('text','w').write(s.get_text('\\n',strip=True))\nPY\ngrep -inE 'G810R|pTyr1062' text |tail -25; curl -Ls \"$(grep -o 'https[^\" ]*\\.pdf' src0|head -1)\" -o orig.pdf; pdfinfo orig.pdf|head -20; pdftotext -layout orig.pdf pdftext; wc -c pdftext",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "https://patentimages.storage.googleapis.com/01/37/be/efb42d8f55f99e/WO2020055672A1.pdf\nhttps://patentimages.storage.googleapis.com/01/37/be/efb42d8f55f99e/WO2020055672A1.pdf\n8924: monotherapy that include: determining whether a cancer cell in a sample obtained from the subject has one or more RET inhibitor resistance mutations; and determining that a subject having a cancer cell that has one or more RET inhibitor resistance mutations has a decreased likelihood of having a positive response (i.e. an increased likelihood of having a negative response) to treatment with a first RET inhibitor as a"
+  },
+  {
+   "step": 4,
+   "t_s": 21.5,
+   "tool": "bash",
+   "intent": "I’ll map the assay tables to page numbers and check whether the values are tabulated as numbers or ranges.",
+   "command": "grep -nEi 'Table (5|6|7|8|9|10|11|12|13|14|15|16)\\.|pTyr1062' text | tail -60| cut -c1-300; grep -nE 'Table [0-9]+[abAB]?[.:]?' text|tail -45|cut -c1-350; cat /vecura/docs/apis/kb-cocrystal-analogs.md|tail -35; python - <<'PY'\nimport fitz,pytesseract as t,concurrent.futures as c\nfrom PIL import Image\np=fitz.open('orig.pdf')\ndef read(i):\n pix=p[i-1].get_pixmap(matrix=fitz.Matrix(1.2,1.2)); s=t.image_to_string(Image.frombytes('RGB',(pix.width,pix.height),pix.samples));print(i,' '.join(s.split())[:220]);\nwith c.ThreadPoolExecutor(4) as e:list(e.map(read,range(340,431,10)))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 5,
+   "t_s": 32.4,
+   "tool": "bash",
+   "intent": "I’ll extract the full set of example rows from Table 5 and check its missing-value legend.",
+   "command": "sed -n '9650,9700p' text; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('src0'),'lxml');a=[x for x in s.find_all('div',class_='description-paragraph') if 'Table 5. IC' in x.text][-1];print(str(a)[:600]);print(str(a.find_next_sibling())[:2000]);\nPY\ncat > ocr.py <<'PY'\nimport pymupdf as f, pytesseract as t,concurrent.futures as c,sys\nfrom PIL import Image\np=f.open('orig.pdf')\ndef page(i):\n pix=p[i-1].get_pixmap(matrix=f.Matrix(2,2));im=Image.frombytes('RGB',(pix.width,pix.height),pix.samples);s=t.image_to_string(im,config='--psm 6');open('page'+str(i),'w').write(s);print(i, ' '.join(s.split())[38:175]);\nwith c.ThreadPoolExecutor(4) as e:list(e.map(page,map(int,sys.argv[1:])))\nPY\nOMP_THREAD_LIMIT=1 python ocr.py {373..379}",
+   "returncode": 0,
+   "output_chars": 8569,
+   "output_preview": "\n Table 5. IC\n5\no's of compounds tested in the assay of Example A.\n[00672] Synthetic examples\nPreparation of Synthetic Intermediates\nIntermediate PI\n4-chloro-5-(5-cvclopropylisoxazol-3-yl¾-7-isopropyl-7H-pyrrolo[2.3-dlpyrimidine-6-carbaldehvde\nStep 1: Preparation of 4-chloro-7-isopropyl-7H-pyrrolo[2.3-d1pyrimidine-5-carbaldehvde. To a mixture of 4-chloro-7H-pyrrolo[2,3-d]pyrimidine-5-carboxaldehyde (25.0 g, 138 mmol) and CS2CO3 (53.8 g, 165 mmol) in DMF (275 mL) was added 2-bromopropane (15.5 mL, 165 mmol). The reaction was stirred overnight at 60 °C. It was diluted with EtOAc (100 mL), washed"
+  },
+  {
+   "step": 6,
+   "t_s": 38.1,
+   "tool": "bash",
+   "intent": "I’ll read the numerical columns directly from the Table 5 pages of the A1 PDF.",
+   "command": "OMP_THREAD_LIMIT=1 python ocr.py {259..267}; head -45 page260; head -20 page261; tail -10 page265",
+   "returncode": 0,
+   "output_chars": 2010,
+   "output_preview": "260  5. |Cso's of compounds tested in the assay of Example A. RET RET RET KIFSB-RET | KIFSB- | KIFSB- RET Enz V804M | G810R | G810S | pTYR106\n261 ET RET KIFSB-RET | KIFSB- | KIFSB- RET Enz V804M | G810R | G810S | pTYR1062 RET RET FRET WT Enz Enz Enz Cell ICso G810R | G810S “EERE SE \n262 ET RET KIFSB-RET | KIFSB- | KIFSB- RET Enz V804M | G810R | G810S | pTYR1062 RET RET FRET WT Enz Enz Enz Cell ICso G810R | G810S “EERE SE \n259 8] The potency of a compound inhibiting G810R or G810S mutant RET kinase was determined using CisBio’s HTRF® KinEASE™-TK assay technology\n263 ET RET KIFSB-RET | KIFSB- | "
+  },
+  {
+   "step": 7,
+   "t_s": 47.5,
+   "tool": "bash",
+   "intent": "I’ll separate the grid lines from the cell text to keep each example number aligned with its three measurements.",
+   "command": "cat > grid.py <<'PY'\nimport cv2,numpy as np,pymupdf as f\nfrom PIL import Image\np=f.open('orig.pdf');\ndef runs(ids):return [int(np.mean(g)) for g in np.split(ids,np.where(np.diff(ids)>3)[0]+1) if len(g)]\ndef grid(i):\n pix=p[i-1].get_pixmap(matrix=f.Matrix(4,4),colorspace=f.csGRAY);a=np.frombuffer(pix.samples,np.uint8).reshape(pix.height,pix.width);b=(a<150).astype(np.uint8);v=cv2.morphologyEx(b,cv2.MORPH_OPEN,np.ones((50,1),np.uint8));h=cv2.morphologyEx(b,cv2.MORPH_OPEN,np.ones((1,80),np.uint8));x=runs(np.where(v.sum(0)>200)[0]);y=runs(np.where(h.sum(1)>900)[0]);return a,x,y\nif __name__=='__main__':\n for i in range(260,267):\n  a,x,y=grid(i);print(i,x,y)\nPY\npython grid.py",
+   "returncode": 1,
+   "output_chars": 199,
+   "output_preview": "Traceback (most recent call last):\n  File \"/work/[id]/grid.py\", line 1, in <module>\n    import cv2,numpy as np,pymupdf as f\nModuleNotFoundError: No module named 'cv2'\n"
+  },
+  {
+   "step": 8,
+   "t_s": 51.8,
+   "tool": "bash",
+   "intent": "I’ll verify the row and column boundaries across all seven pages of Table 5.",
+   "command": "sed -i 's/import cv2,/from scipy.ndimage import minimum_filter1d\\nimport /;s/cv2.morphologyEx(b,cv2.MORPH_OPEN,np.ones((50,1),np.uint8))/minimum_filter1d(b,50,axis=0)/;s/cv2.morphologyEx(b,cv2.MORPH_OPEN,np.ones((1,80),np.uint8))/minimum_filter1d(b,80,axis=1)/' grid.py; python grid.py",
+   "returncode": 0,
+   "output_chars": 1382,
+   "output_preview": "260 [372, 606, 862, 1045, 1219, 1386, 1634, 1821, 2008] [678, 1034, 1122, 1210, 1298, 1385, 1473, 1561, 1648, 1736, 1824, 1911, 1999, 2087, 2175, 2263, 2350, 2438, 2526, 2613, 2701, 2789, 2876, 2965]\n261 [372, 606, 862, 1045, 1219, 1386, 1634, 1821, 2008] [502, 858, 947, 1034, 1122, 1210, 1297, 1385, 1473, 1560, 1648, 1736, 1823, 1911, 1999, 2087, 2175, 2262, 2350, 2438, 2525, 2613, 2701, 2788, 2876, 2964]\n262 [372, 606, 862, 1045, 1219, 1386, 1634, 1821, 2008] [502, 858, 947, 1034, 1122, 1210, 1297, 1385, 1473, 1560, 1648, 1736, 1823, 1911, 1999, 2087, 2175, 2262, 2350, 2438, 2525, 2613, 2701"
+  },
+  {
+   "step": 9,
+   "t_s": 58.9,
+   "tool": "bash",
+   "intent": "I’ll transcribe the example number and the three cellular values, preserving the table’s missing-data marks.",
+   "command": "cat > rd.py <<'PY'\nfrom grid import *\nimport pytesseract as t\nfor i in range(260,267):\n a,x,y=grid(i); y=[v for v in y if i!=266 or v<2000];z=a[y[1]+4:y[-1]-4,x[0]+4:x[-1]-4].copy();\n for v in y[2:-1]:z[v-y[1]-10:v-y[1]+3]=255\n for v in x[1:-1]:z[:,v-x[0]-10:v-x[0]+3]=255\n print(i);s=t.image_to_string(z,config='--psm 6 -c preserve_interword_spaces=1');print(s);open('r'+str(i),'w').write(s)\nPY\nOMP_THREAD_LIMIT=1 python rd.py > rows; cat rows | head -58; tail -40 rows",
+   "returncode": 0,
+   "output_chars": 8084,
+   "output_preview": "260\n1                 52             202         145        117            17             179          N/A\n2                114            324         243        248            99             406          N/A\n3                 16             105         151         84             40             195          81\n\n4                 16             106         157        135            60             290          N/A\n5                 17              99          157        138            75             459          N/A\n6                58             297         143        178            64        "
+  },
+  {
+   "step": 10,
+   "t_s": 69.2,
+   "tool": "bash",
+   "intent": "I’ll apply both strict thresholds to the complete rows and look up the qualifying structures in the A1 examples.",
+   "command": "python - <<'PY'\nids=[];hits=[]\nfor l in open('rows'):\n t=l.split();\n if len(t)<2:continue\n if len(t)!=8:print('check',t);continue\n ids.append(t[0]);\n if all(x.isdigit() for x in t[-3:]):\n  w,r,s=map(int,t[-3:]);\n  if w<50 and r>2*s:print(t[0],w,r,s,r/s);hits.append(int(t[0]))\nprint(set(range(1,152))-set(map(int,ids)));import re\nlines=open('text').read().splitlines()\nfor n in hits:\n for i,l in enumerate(lines):\n  if re.match(r'^\\s*Example '+str(n)+r'\\s*$',l,re.I) and i>9700:print(n,' '.join(lines[i+1:i+7])[:750]);break\nPY\nsed -n '59,112p' rows",
+   "returncode": 0,
+   "output_chars": 6307,
+   "output_preview": "3 40 195 81 2.4074074074074074\n61 33 281 101 2.782178217821782\n65 45 621 290 2.1413793103448278\n77 13 89 32 2.78125\n150 4 40 18 2.2222222222222223\nset()\n61 ll-amino-3-cvclopropyl-7-isopropyl-5-methyl-4.5.6.7- tetrahvdroisoxazolo[4\",3\":6',7'1cvclohepta[l',2':4,51pyrrolo[2,3-d1pyrimidin-4-ol To a solution of ll-amino-3-cyclopropyl-7-isopropyl-5-methyl-6,7- dihydroisoxazolo[4\",3\":6',7']cyclohepta[l',2':4,5]pyrrolo[2,3-d]pyrimidin-4(5FI)-one (Example 60) (3 mg, 0.0085 mmol) in MeOFI (0.085 mL) was added NaBFU (0.00065 g, 0.017 mmol) at rt and stirred for 2 h. It was then diluted with water and ext"
+  },
+  {
+   "step": 11,
+   "t_s": 72.9,
+   "tool": "bash",
+   "intent": "I’ll verify the substituents and stereochemistry of the five qualifying examples against their synthetic descriptions.",
+   "command": "grep -inE '^ *Example (3|65|77)\\b|^ *Example (2|64|76)\\b' text|tail -30|cut -c1-500; grep -nE '\\(Example (3|65|77)\\)' text|tail -30|cut -c1-500; grep -nE '^ *Example (60|62|66|75|78|4)\\b' text | tail -20",
+   "returncode": 0,
+   "output_chars": 287,
+   "output_preview": "10423:Example 64 Example 65\n10496:Example 76\n10425:(4R.5S)-ll-amino-3-cvclopropyl-7-isopropyl-5-methyl-4.5.6.7- tetrahvdroisoxazolo[4\",3\":6',7'1cvclohepta[l',2':4,51pyrrolo[2,3-d1pyrimidin-4-ol (Example 65)\n10410: Example 60\n10416:Example 62 Example 63\n10427:Example 66\n10493:Example 75\n"
+  },
+  {
+   "step": 12,
+   "t_s": 77.3,
+   "tool": "bash",
+   "intent": "I’ll check the exact ring fusion and distinguish the stereochemically assigned examples from the mixtures.",
+   "command": "sed -n '10416,10428p;10493,10510p' text |cut -c1-850; grep -inE 'Example 3([^0-9]|$)' text|tail -18|cut -c1-650; grep -n 'Example 1$' text|tail -4; grep -in 'Example 77' text|tail -8|cut -c1-550; which opsin || find / -iname '*opsin*.jar' 2>/dev/null|head",
+   "returncode": 0,
+   "output_chars": 7468,
+   "output_preview": "Example 62 Example 63\n(7rar)s)-ll-amino-3-cvclopropyl-7-isopropyl-5-methyl-4,5,6,7- tetrahvdroisoxazolo[4\".3\":6'.7'lcvclohepta[l'.2':4.5lpyrrolo[2.3-dlpyrimidin-4-ol (Example 62)\n(C/\n'\ns)-ll-amino-3-cvclopropyl-7-isopropyl-5-methyl-4.5.6.7- tetrahvdroisoxazolo[4\".3\":6'.7'lcvclohepta[l'.2':4.5lpyrrolo[2.3-dlpyrimidin-4-ol (Example 63)\nTo a solution of ll-amino-3-cyclopropyl-7-isopropyl-5-methyl-6,7- dihydroisoxazolo[4\",3\":6',7']cyclohepta[l',2':4,5]pyrrolo[2,3-d]pyrimidin-4(5H)-one (Example 60) (11 mg, 0.031 mmol) in MeOH (0.31 mL) was added NaBFU (2.4 mg, 0.063 mmol) at rt and stirred for 2 h."
+  },
+  {
+   "step": 13,
+   "t_s": 84.2,
+   "tool": "bash",
+   "intent": "I’ll resolve the structures for examples 3 and 77 from the A1 text and check their reported masses.",
+   "command": "sed -n '10093,10125p;10511,10525p' text|cut -c1-900; grep -iE 'publicationDate|publication-date' src0|head|cut -c1-200",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "Example 1\nll-amino-3-cvclopropyl-5-ethyl-7-isopropyl-6.7-dihvdroisoxazolo[4.3-clpyrimido[5'.4':4.5lpyrrolo[3.2- elazepin-4 one\nStep 1: Preparation of 3-cvclopropyl-ll-((2.4-dimethoxybenzyl)amino)-5-ethyl-7-isopropyl-6.7- dihvdroisoxazolo[4,3-clpyrimido[5',4':4,5lpyrrolo[3,2-elazepin-4(5H)-one. A mixture of ethyl 5- cyclopropyl-3-(4-((2,4-dimethoxybenzyl)amino)-7-isopropyl-6-(((methylsulfonyl)oxy)methyl)-7H- pyrrolo[2,3-d]pyrimidin-5-yl)isoxazole-4-carboxylate (Intermediate P5; 27 mg, 0.044 mmol) and DIEA (15.3 pL, 0.0880 mmol) in DMF (440 pL) was treated with ethylamine (2 M in THF; 110 pL, 0."
+  },
+  {
+   "step": 14,
+   "t_s": 89.7,
+   "tool": "bash",
+   "intent": "I’ll locate the original structure-table entries for examples 3 and 77, whose names are embedded in images.",
+   "command": "python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('src0'),'lxml');\nfor d in s.select('div.description-paragraph'):\n if 'Table A' in d.text[-40:] or 'Table G' in d.text[-40:]:print(d['id'],d.text[-60:],[(x.get('file')) for a in [d,d.find_next_sibling()] for x in a.select('img')][:10])\nPY\nOMP_THREAD_LIMIT=1 python ocr.py 338 339; cat page338|tail -50",
+   "returncode": 0,
+   "output_chars": 1333,
+   "output_preview": "p1887  Table A  ['imgf000298_0001.tif']\np2141  Table G  ['imgf000338_0001.tif', 'imgf000339_0001.tif']\n339 ructure Chemical Name apci (m/z) NH2 {\\ N 1-amino-5-isopropyl-11-methyl-6,7- 361.2 N IN 0 dihydropyrimido[5\",4\":4',5']pyrrolo[2',3':5,6][\n338 ompounds in the following Table were prepared in a similar fashion as described in the synthesis of 1-amino-5-isopropyl-8-oxo-5,6,7,8-tet\nWO 2020/055672 PCT/US2019/049859\nThe compounds in the following Table were prepared in a similar fashion as described in the synthesis of\n1-amino-5-isopropyl-8-oxo-5,6,7,8-tetrahydropyrimido[5\",4\":4',5']pyrrolo[2'"
+  },
+  {
+   "step": 15,
+   "t_s": 96.5,
+   "tool": "bash",
+   "intent": "I’ll check example 3’s side chain and use the reported masses to validate the structures before computing the common core.",
+   "command": "OMP_THREAD_LIMIT=1 python ocr.py 298; head -42 page298; grep -A6 '^Example 150' text|tail -2|cut -c1-1000; python - <<'PY'\nfrom vecura import struct\nimport inspect\nprint(inspect.signature(struct.scaffold))\nPY",
+   "returncode": 0,
+   "output_chars": 2075,
+   "output_preview": "298 2: Preparation of 11-amino-3-cyclopropyl-5-ethyl-7-isopropyl-6,7-dihydroisoxazolo[4,3- clpyrimido[5',4':4,5]pyrrolo[3,2-elazepin-4(5H)-on\nWO 2020/055672 PCT/US2019/049859\nStep 2: Preparation of 11-amino-3-cyclopropyl-5-ethyl-7-isopropyl-6,7-dihydroisoxazolo[4,3-\nclpyrimido[5',4':4,5]pyrrolo[3,2-elazepin-4(5H)-one. A solution of 3-cyclopropyl-11-((2,4-\ndimethoxybenzyl)amino)-5-ethyl-7-isopropyl-6,7-dihydroisoxazolo[4,3-c]pyrimido[5',4':4,5]pyrrolo[3,2-\neJazepin-4(5H)-one (22 mg, 0.043 mmol) in TFA (1 mL, 12.9 mmol) and DCM (1 mL) was stirred for 1h at\nRT. Subsequently, the mixture was conce"
+  },
+  {
+   "step": 16,
+   "t_s": 105.5,
+   "tool": "bash",
+   "intent": "I’ll compute the ring-complete maximum common substructure across all five examples and identify the bonds that leave it in every compound.",
+   "command": "cat > core.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors\nfrom vecura import struct\ns={}\nfor id,R,B in [(3,'C(C)C','c4noc(C5CC5)c4C(=O)N(CCO)C3'),(61,'C(C)C','c4noc(C5CC5)c4C(O)C(C)C3'),(65,'C(C)C','c4noc(C5CC5)c4[C@H](O)[C@H](C)C3'),(77,'C(C)C','c4cc5cc(Cl)ccc5n4C(=O)NC3'),(150,'C4(C)CC4','c4noc(C5CC5)c4[C@H](O)CC3')]:\n m=Chem.MolFromSmiles('Nc1ncnc2n('+R+')c3c(-'+B+')c12');cent=Chem.FindMolChiralCenters(m);print(id,cent,round(Descriptors.ExactMolWt(m)+1.007276,2));\n if id in (65,150):\n  for (idx,tag),desired in zip(cent,['R','S']):\n   if tag!=desired:m.GetAtomWithIdx(idx).InvertChirality()\n s[str(id)]=Chem.MolToSmiles(m)\nprint(s);print(struct.scaffold(s))\nPY\npython core.py",
+   "returncode": 0,
+   "output_chars": 1043,
+   "output_preview": "3 [] 383.18\n61 [] 354.19\n65 [(20, 'R'), (22, 'R')] 354.19\n77 [] 381.12\n150 [(21, 'R')] 352.18\n{'3': 'CC(C)n1c2c(c3c(N)ncnc31)-c1noc(C3CC3)c1C(=O)N(CCO)C2', '61': 'CC1Cc2c(c3c(N)ncnc3n2C(C)C)-c2noc(C3CC3)c2C1O', '65': 'CC(C)n1c2c(c3c(N)ncnc31)-c1noc(C3CC3)c1[C@H](O)[C@@H](C)C2', '77': 'CC(C)n1c2c(c3c(N)ncnc31)-c1cc3cc(Cl)ccc3n1C(=O)NC2', '150': 'CC1(n2c3c(c4c(N)ncnc42)-c2noc(C4CC4)c2[C@H](O)CC3)CC1'}\n{'scaffold': '*c1c(*)n(*)c2ncnc(N)c12', 'core_atoms': 10, 'attachment_points': 3, 'partial_attachment_points': {}, 'stereocentres_cleared': [], 'matched': ['150', '3', '61', '65', '77'], 'unmatched"
+  }
+ ],
+ "n_steps": 16,
+ "final_answer": "`[*]c1c([*])n([*])c2ncnc(N)c12`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

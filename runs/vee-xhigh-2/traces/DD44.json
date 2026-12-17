@@ -1,0 +1,34 @@
+{
+ "task": "DD44",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c638",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the ligand atom names and connectivity in 6PGP, then match the bond to the pocket-facing substituent.",
+   "command": "ls -la && curl -fsSL https://files.rcsb.org/download/6PGP.pdb -o 6PGP.pdb && grep -E '^(TITLE|JRNL|HET |HETNAM|FORMUL|LINK)' 6PGP.pdb | head -100 && curl -fsSL https://files.rcsb.org/download/6PGP.cif -o 6PGP.cif && grep -i 'covale' 6PGP.cif | head",
+   "returncode": 0,
+   "output_chars": 6321,
+   "output_preview": "total 12\ndrwx------ 3 10365 10365   26 Dec  9 15:09 .\ndrwx--x--x 1 root  root  8192 Dec  9 15:09 ..\ndrwx------ 2 10365 10365    6 Dec  9 15:09 .tmp\nTITLE     CRYSTAL STRUCTURE OF HUMAN KRAS G12C COVALENTLY BOUND TO A            \nTITLE    2 QUINAZOLINONE INHIBITOR                                              \nJRNL        AUTH   B.A.LANMAN,J.R.ALLEN,J.G.ALLEN,A.K.AMEGADZIE,K.S.ASHTON,     \nJRNL        AUTH 2 S.K.BOOKER,J.J.CHEN,N.CHEN,M.J.FROHN,G.GOODMAN,D.J.KOPECKY,  \nJRNL        AUTH 3 L.LIU,P.LOPEZ,J.D.LOW,V.MA,A.E.MINATTI,T.T.NGUYEN,           \nJRNL        AUTH 4 N.NISHIMURA,A.J.PICKRELL,A.B"
+  },
+  {
+   "step": 2,
+   "t_s": 10.9,
+   "tool": "bash",
+   "intent": "I’ll distinguish the two aryl attachment bonds by checking which ortho group contacts His95, Tyr96 and Gln99.",
+   "command": "curl -fsSL https://files.rcsb.org/ligands/download/OHY.cif -o OHY.cif && python - <<'PY'\nimport gemmi\nimport numpy as np\nfrom scipy.spatial.distance import cdist\nb=gemmi.cif.read_file('OHY.cif').sole_block();print('Heavy-atom bonds:')\nfor a,c,t in b.find('_chem_comp_bond.',['atom_id_1','atom_id_2','value_order']):\n if not any(z.startswith('H') for z in (a,c)): print(a,c,t)\nlines=open('6PGP.pdb').read().splitlines()\ndef xyz(row): return [float(row[i:i+8]) for i in (30,38,46)]\nfor chain in 'AB':\n rs=[r for r in lines if r.startswith('ATOM') and r[21]==chain and int(r[22:26]) in (95,96,99) and r[12:16].strip() not in ('C','CA','N','O')];lig=[r for r in lines if r.startswith('HETATM') and r[17:20]=='OHY' and r[21]==chain]; ds=cdist(list(map(xyz,lig)),list(map(xyz,rs))); print(chain);print([(r.split()[2],rs[np.argmin(d)][17:26],round(min(d),2)) for r,d in zip(lig,ds) if min(d)<5.5]); print('PDB atom names:',[r.split()[2] for r in lig]);\nPY",
+   "returncode": 0,
+   "output_chars": 3849,
+   "output_preview": "Heavy-atom bonds:\nC30 C28 SING\nC13 C12 DOUB\nC13 C14 SING\nC12 C11 SING\nC14 C15 DOUB\nC11 C28 SING\nC11 C10 DOUB\nC28 C29 SING\nO1 C9 DOUB\nC15 C10 SING\nC10 N2 SING\nC9 N2 SING\nC9 N1 SING\nN2 C2 SING\nN1 C8 DOUB\nC2 C3 DOUB\nC2 C1 SING\nC3 C4 SING\nC8 C1 SING\nC8 N3 SING\nC1 C6 DOUB\nC21 N3 SING\nC21 C22 SING\nO2 C16 SING\nN3 C24 SING\nC4 C7 SING\nC4 C5 DOUB\nC16 C7 DOUB\nC16 C17 SING\nC7 C20 SING\nC17 C18 DOUB\nC20 F1 SING\nC20 C19 DOUB\nC6 C5 SING\nC22 N4 SING\nC18 C19 SING\nC24 C23 SING\nC5 CL1 SING\nC23 N4 SING\nN4 C25 SING\nC27 C26 SING\nC25 C26 SING\nC25 O3 DOUB\nA\n[('C29', 'TYR A  96', np.float64(3.61)), ('C28', 'TYR A  96',"
+  }
+ ],
+ "n_steps": 2,
+ "final_answer": "N2, C10",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

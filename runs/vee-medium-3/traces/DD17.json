@@ -1,0 +1,64 @@
+{
+ "task": "DD17",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5f0",
+ "capability": "target_id_genetics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how UniProt interprets the search terms and whether it lists the GO annotation directly or through a more specific term.",
+   "command": "cat /vecura/docs/apis/kb-uniprot.md | head -75; python - <<'PY'\nimport requests\nfor term in ['histone demethylases','\"histone demethylases\"','\"histone demethylase\"','keyword:\"Histone demethylase\"']:\n q=f'({term}) AND reviewed:true AND organism_id:9606 AND go:0010468'; r=requests.get('https://rest.uniprot.org/uniprotkb/search',params=dict(query=q,fields='accession,gene_primary,length',format='tsv',size=500)); print(term,r.status_code,r.text[:2200]);\nPY",
+   "returncode": 0,
+   "output_chars": 1385,
+   "output_preview": "[platform documentation omitted: kb-uniprot.md]\nhistone demethylases 200 Entry\tGene Names (primary)\tLength\nP29375\tKDM5A\t1690\nQ9UGL1\tKDM5B\t1544\nO15550\tKDM6A\t1401\nO75164\tKDM4A\t1064\nQ6ZMT4\tKDM7A\t941\nQ9UMN6\tKMT2B\t2715\nQ9UPP1\tPHF8\t1060\nQ6B0I6\tKDM4D\t523\nO94953\tKDM4B\t1096\nP41229\tKDM5C\t1560\nQ4FZB7\tKMT5B\t885\nQ9BY66\tKDM5D\t1539\nQ9H3R0\tKDM4C\t1056\nQ9NWT6\tHIF1AN\t349\nO15054\tKDM6B\t1643\nO75151\tPHF2\t1096\nQ5T6S3\tPHF19\t580\n\n\"histone demethylases\" 200 Entry\tGene Names (primary)\tLength\nO75151\tPHF2\t1096\nQ6B0I6\tKDM4D\t523\nQ5T6S3\tPHF19\t580\nQ9H3R0\tKDM4C\t1056\nO94953\tKDM4B\t1096\nO75164\tKDM4A\t1064\n\n\"histone demethylase\" 200 Entry\tGene Names (primary)\tLength\nQ8NB78\tKDM1B\t"
+  },
+  {
+   "step": 2,
+   "t_s": 10.6,
+   "tool": "bash",
+   "intent": "I’ll separate exact GO:0010468 annotations from descendant terms and check the entries’ curated disease descriptions.",
+   "command": "python - <<'PY'\nimport requests\nq='(histone demethylases) AND reviewed:true AND organism_id:9606';r=requests.get('https://rest.uniprot.org/uniprotkb/search',params=dict(query=q,format='tsv',fields='accession,gene_primary,length,go_id,cc_disease',size=500));open('hits.tsv','w').write(r.text);import pandas as pd\nx=pd.read_csv('hits.tsv',sep='\\t');print(len(x));print(x.assign(direct=x.iloc[:,3].str.contains('GO:0010468',na=False),ID=x.iloc[:,4].str.contains('intellectual disability',na=False,case=False)).iloc[:,[0,1,2,5,6]].to_string(index=False));\nu='https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2024_06/';print(requests.get(u).text[:2500]);r=requests.get('https://rest.uniprot.org/unisave/O94953',params={'format':'json'});print(r.text[:750]);print([e for e in r.json()['results'] if '2024' in str(e)][:4])\nPY",
+   "returncode": 0,
+   "output_chars": 4832,
+   "output_preview": "19\n Entry Gene Names (primary)  Length  direct    ID\nP29375                KDM5A    1690   False  True\nQ9UGL1                KDM5B    1544   False  True\nO75164                KDM4A    1064    True False\nO15550                KDM6A    1401    True  True\nQ6ZMT4                KDM7A     941   False False\nQ9UMN6                KMT2B    2715   False  True\nQ9UPP1                 PHF8    1060   False  True\nQ6B0I6                KDM4D     523    True False\nP41229                KDM5C    1560   False  True\nO94953                KDM4B    1096    True  True\nQ4FZB7                KMT5B     885   False Fal"
+  },
+  {
+   "step": 3,
+   "t_s": 21.7,
+   "tool": "bash",
+   "intent": "I’ll check the archived records, since both GO annotations and disease descriptions can change between releases.",
+   "command": "python - <<'PY'\nimport requests\nfor u in ['https://rest.uniprot.org/unisave/O94953?format=txt&versions=196','https://ftp.ebi.ac.uk/pub/databases/uniprot/previous_major_releases/release-2024_06/knowledgebase/','https://rest.uniprot.org/uniprotkb/search?query=%28%22histone%20demethylase%22%29%20AND%20reviewed%3Atrue%20AND%20organism_id%3A9606&fields=accession,gene_primary,length,go_id&format=tsv&size=500']:\n r=requests.get(u); print(r.status_code);s=r.text\n if 'uniprotkb/search' in u:print([x[:22] for x in s.splitlines() if 'GO:0010468' in x]);open('extended.tsv','w').write(s)\n elif 'unisave' in u:print(s[:300]); print('\\n'.join(x for x in s.splitlines() if any(t in x for t in ['GO:0010468','intellectual disability','CC   -!- DISEASE','PubMed='] ) )[-3500:]);open('KDM4B.txt','w').write(s)\n else:print(s[-1800:]);\nPY\ncat /srv/shared/MANIFEST.tsv | head -20; vecura help http",
+   "returncode": 0,
+   "output_chars": 3412,
+   "output_preview": "[platform tool help omitted: http]\n200\nID   KDM4B_HUMAN             Reviewed;        1096 AA.\nAC   O94953; B9EGN8; D6W631; O75274; Q6P3R5; Q9P1V1; Q9UF40;\nDT   16-FEB-2004, integrated into UniProtKB/Swiss-Prot.\nDT   20-MAR-2007, sequence version 4.\nDT   27-NOV-2024, entry version 196.\nDE   RecName: Full=Lysine-specific demethylase 4B;\nDE\nRX   PubMed=10048485; DOI=10.1093/dnares/5.6.355;\nRX   PubMed=12168954; DOI=10.1093/dnares/9.3.99;\nRX   PubMed=15057824; DOI=10.1038/nature02399;\nRX   PubMed=15489334; DOI=10.1101/gr.2596504;\nRX   PubMed=17974005; DOI=10.1186/1471-2164-8-399;\nRX   PubMed=15927959; DOI=10.1074/jbc.m413687200;\nRX"
+  },
+  {
+   "step": 4,
+   "t_s": 30.1,
+   "tool": "bash",
+   "intent": "I’ll compare the exact-term hits in the 2024 records and check for published intellectual-disability associations in candidates shorter than KDM4B.",
+   "command": "cat > archive.py <<'PY'\nfrom vecura import http\nimport pandas as pd,datetime as dt,re\nids=pd.read_csv('hits.tsv',sep='\\t').Entry.tolist(); base='https://rest.uniprot.org/unisave/'; hist=http.get_many([base+a+'?format=json' for a in ids]); vs=[next(e['entryVersion'] for e in h['results'] if dt.datetime.strptime(e['firstReleaseDate'],'%d-%b-%Y').year<=2024) for h in hist]; ts=http.get_many([base+a+'?format=txt&versions='+str(v) for a,v in zip(ids,vs)]);\nfor a,v,t in zip(ids,vs,ts):\n open(a+'.txt','w').write(t); print(t.splitlines()[0],v,'direct', 'GO; GO:0010468;' in t, re.findall('CC   -!- DISEASE: (.*)',t)[:2]);\nPY\npython archive.py & vecura lit.search --query '(KDM4C OR KDM4A OR KDM4D OR PHF19) AND (\"intellectual disability\" OR \"intellectual developmental disorder\") AND (\"1900\"[dp] : \"2024\"[dp])' > shorter.json; wait; head -c 4500 shorter.json",
+   "returncode": 0,
+   "output_chars": 2819,
+   "output_preview": "ID   KDM5A_HUMAN             Reviewed;        1690 AA. 222 direct False ['Note=A chromosomal aberration involving KDM5A has been found', 'Note=Chromosomal aberrations involving KDM5A have been found']\nID   KDM5B_HUMAN             Reviewed;        1544 AA. 189 direct False ['Intellectual developmental disorder, autosomal recessive 65']\nID   KDM4A_HUMAN             Reviewed;        1064 AA. 210 direct True []\nID   KDM6A_HUMAN             Reviewed;        1401 AA. 216 direct True ['Kabuki syndrome 2 (KABUK2) [MIM:300867]: A congenital']\nID   KDM7A_HUMAN             Reviewed;         941 AA. 159 d"
+  },
+  {
+   "step": 5,
+   "t_s": 53.7,
+   "tool": "bash",
+   "intent": "I’ll verify the phenotype wording in the three qualifying entries and compare their canonical sequence lengths.",
+   "command": "for f in O94953 O15550 O15054; do grep -A9 'CC   -!- DISEASE:' $f.txt | head -10; done; python - <<'PY'\nfrom pathlib import Path\nimport re\nx=[]\nfor a in ['O94953','O15550','O15054']:\n s=Path(a+'.txt').read_text(); x.append((int(re.search(r'(\\d+) AA\\.',s).group(1)),a))\nprint(sorted(x))\nPY",
+   "returncode": 0,
+   "output_chars": 2243,
+   "output_preview": "CC   -!- DISEASE: Intellectual developmental disorder, autosomal dominant 65\nCC       (MRD65) [MIM:619320]: An autosomal dominant form of intellectual\nCC       disability, a disorder characterized by significantly below average\nCC       general intellectual functioning associated with impairments in\nCC       adaptive behavior and manifested during the developmental period. MRD65\nCC       is characterized by delayed motor and speech acquisition, variably\nCC       impaired intellectual development, behavioral abnormalities, and\nCC       dysmorphic facial features. Additional variable features in"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "**1,096 amino acids** — the shortest qualifying protein is human **KDM4B** (lysine-specific demethylase 4B; UniProt **O94953**). Its reviewed Swiss-Prot entry in release **2024_06** explicitly lists **GO:0010468, “regulation of gene expression,”** and identifies KDM4B variants as causing autosomal dominant intellectual developmental disorder 65. [1](https://rest.uniprot.org/unisave/O94953?format=txt&versions=196)\n\nUsing the exact GO annotation rather than including its more specific descendant terms, the other qualifying canonical proteins were **KDM6A** at **1,401 amino acids** (Kabuki syndrome 2) [2](https://rest.uniprot.org/unisave/O15550?format=txt&versions=216) and **KDM6B** at **1,643 amino acids** (Stolerman neurodevelopmental syndrome). [3](https://rest.uniprot.org/unisave/O15054?format=txt&versions=183)\n\n## References\n1. UniSave — human KDM4B, entry version 196 — https://rest.uniprot.org/unisave/O94953?format=txt&versions=196\n2. UniSave — human KDM6A, entry version 216 — https://rest.uniprot.org/unisave/O15550?format=txt&versions=216\n3. UniSave — human KDM6B, entry version 183 — https://rest.uniprot.org/unisave/O15054?format=txt&versions=183",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

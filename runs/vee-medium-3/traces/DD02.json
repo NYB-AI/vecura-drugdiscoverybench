@@ -1,0 +1,64 @@
+{
+ "task": "DD02",
+ "dataset_task_id": "69b03699a937c74c3ac42225",
+ "capability": "molecular_biology",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the RAF1 sequence, the vector reading frame, and what the reverse primer encodes at the TEV junction.",
+   "command": "python - <<'PY'\nfrom Bio.Seq import Seq\ns=Seq('CTCGAGGCTCTGAAAATACAGATTCTCGAAGACAGGCAGCCTCGGGG').reverse_complement();print(s);print([s[i:].translate() for i in range(3)])\nPY\nvecura web.search --query 'human RAF1 isoform X1 RefSeq protein K375M pJET RAF1 isoform X1' | head -c 4000\nvecura web.search --query 'pET-28a(+) sequence MGSSHHHHHHSSGLVPRGSHMASMTGGQQMGRGS XhoI C terminal histidine sequence' | head -c 3500",
+   "returncode": 0,
+   "output_chars": 7826,
+   "output_preview": "/usr/local/lib/python3.12/site-packages/Bio/Seq.py:2874: BiopythonWarning: Partial codon, len(sequence) not a multiple of three. Explicitly trim the sequence or add trailing N before translation. This may become an error in future.\n  warnings.warn(\nCCCCGAGGCTGCCTGTCTTCGAGAATCTGTATTTTCAGAGCCTCGAG\n[Seq('PRGCLSSRICIFRAS'), Seq('PEAACLRESVFSEPR'), Seq('PRLPVFENLYFQSLE')]\n{\n \"query\": \"human RAF1 isoform X1 RefSeq protein K375M pJET RAF1 isoform X1\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"RAF1 Raf-1 proto-oncogene, serine/threonine kinase [Homo sapiens (human)] - Gene - N"
+  },
+  {
+   "step": 2,
+   "t_s": 13.5,
+   "tool": "bash",
+   "intent": "I’ll check whether K375M changes binding to the four proposed partners, rather than assuming they all co-elute with RAF1.",
+   "command": "vecura web.search --query '\"K375M\" RAF1 NRAS YWHAB YWHAH MAPK14 interaction lost intact mutation RAF1 375' | head -c 6500\npython - <<'PY'\nimport requests,concurrent.futures\nfrom Bio.SeqUtils import molecular_weight as mw\nids=['P04049','P31946','Q04917','Q16539','P01111'];\ndef f(i):\n j=requests.get('https://rest.uniprot.org/uniprotkb/'+i+'.json').json();s=j['sequence']['value']; open(i,'w').write(s);print(i,len(s),mw(s,seq_type='protein')/1000,s[:12],s[-15:]);\n if i=='P04049':print([e for e in j['features'] if '375' in str(e.get('location'))]);print([t for t in j['comments'] if t['commentType']=='INTERACTION'].__str__()[:6000])\nwith concurrent.futures.ThreadPoolExecutor() as ex:list(ex.map(f,ids))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "{\n \"query\": \"\\\"K375M\\\" RAF1 NRAS YWHAB YWHAH MAPK14 interaction lost intact mutation RAF1 375\",\n \"provider\": \"parallel\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"Regulation and Role of Raf-1/B-Raf Heterodimerization - PMC\",\n   \"url\": \"https://pmc.ncbi.nlm.nih.gov/articles/PMC1430271\",\n   \"snippet\": \"Therefore, we sought to determine the source for the increased kinase activity of the Raf-1/B-Raf heterodimer by coexpressing different Raf-1 and B-Raf mutants (Fig. 2C ). Raf-1/B-Raf heterodimers and monomeric-homodimeric B-Raf were isolated from TPA-stimulated COS cells by the sequential immunop"
+  },
+  {
+   "step": 3,
+   "t_s": 28.6,
+   "tool": "bash",
+   "intent": "I’ll check the RAF1 cDNA for internal restriction sites and look for evidence of 14-3-3 binding to unphosphorylated RAF1.",
+   "command": "python - <<'PY'\nimport requests\nfrom Bio import SeqIO\nfrom io import StringIO\nfrom Bio.SeqUtils import molecular_weight as mw\nr=requests.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',params=dict(db='nuccore',id='XM_011533974.3',rettype='gb',retmode='text'));print(r.status_code);rec=SeqIO.read(StringIO(r.text),'gb');s=next(f.extract(rec.seq) for f in rec.features if f.type=='CDS');print(s[:30],s[-40:],len(s),[(x,s.find(x)) for x in ['GGATCC','CTCGAG']]);a=str(s.translate())[:-1];print(a[-20:],a[374],a==open('P04049').read());\nfor seq in ['SLEHHHHHH','MGSSHHHHHHSSGLVPRGSHMASMTGGQQMGRGS'+a[:374]+'M'+a[375:]+'ENLYFQ']:print(len(seq),mw(seq,'protein')/1000)\nPY\nvecura web.search --query 'Raf-1 unphosphorylated expressed E. coli binding 14-3-3 eta beta phosphorylation independent Raf cysteine rich domain' | jq -r '.results[:5][]|.title,.snippet' | cut -c1-1400",
+   "returncode": 0,
+   "output_chars": 6873,
+   "output_preview": "200\nATGGAGCACATACAGGGAGCTTGGAAGACG TTGCACGCTGACCACGTCCCCGAGGCTGCCTGTCTTCTAG 1947 [('GGATCC', -1), ('CTCGAG', -1)]\nAHTEDINACTLTTSPRLPVF K True\n9 1.1702000000000001\n688 77.3925079\n14-3-3 ζ Negatively Regulates Raf-1 Activity by Interactions with the Raf-1 Cysteine-rich Domain* - Journal of Biological Chemistry\nHowever, whether 14-3-3 proteins interact directly with the Raf-CRD and how this interaction may mediate Raf-1 function has not been determined. In the present study, we demonstrate that 14-3-3 ζ binds directly to the isolated Raf-CRD. Moreover, mutation of Raf-1 residues 143–145 impairs b"
+  },
+  {
+   "step": 4,
+   "t_s": 37.7,
+   "tool": "bash",
+   "intent": "I’ll compare the candidate partner masses and check whether the evidence distinguishes active NRAS from GDP-bound NRAS.",
+   "command": "grep -E '^\\[\\{|^(Q04917|Q16539)' bash_outputs/call_adb48e9f22934c6ba74bdf8f12f00c5e.txt | cut -c1-2000\nvecura web.search --query 'MAPK14 RAF1 direct binding RAF1 NRAS GTP GDP interaction MAPK14 direct RAF1 pull down' | jq -r '.results[:6][]|.title,.snippet' | cut -c1-620\npython - <<'PY'\nfrom Bio.SeqUtils import molecular_weight as m\nfor i in ['Q04917','Q16539','P31946','P01111']:print(i,m(open(i).read(),'protein')/1000)\nPY",
+   "returncode": 0,
+   "output_chars": 6535,
+   "output_preview": "Q16539 360 41.2928011 MSQERPTFYRQE ISFVPPPLDQEEMES\n[{'type': 'Binding site', 'location': {'start': {'value': 375, 'modifier': 'EXACT'}, 'end': {'value': 375, 'modifier': 'EXACT'}}, 'description': '', 'featureCrossReferences': [{'database': 'ChEBI', 'id': 'CHEBI:30616'}], 'evidences': [{'evidenceCode': 'ECO:0000255', 'source': 'PROSITE-ProRule', 'id': 'PRU00159'}], 'ligand': {'name': 'ATP', 'id': 'ChEBI:CHEBI:30616'}}, {'type': 'Mutagenesis', 'location': {'start': {'value': 375, 'modifier': 'EXACT'}, 'end': {'value': 375, 'modifier': 'EXACT'}}, 'description': 'Catalytically inactive.', 'evidenc"
+  },
+  {
+   "step": 5,
+   "t_s": 44.2,
+   "tool": "bash",
+   "intent": "I’ll check for binding measurements made specifically with K375M, since evidence for wild-type RAF1 may not apply to this pull-down.",
+   "command": "vecura web.search --query '\"K375M\" \"14-3-3\" Raf binding K375M beta eta Raf-1 mutant fails 14-3-3 interaction' | jq -r '.results[:6][]|.title,.snippet' | cut -c1-1500",
+   "returncode": 0,
+   "output_chars": 6204,
+   "output_preview": "14-3-3 Proteins Are Required for Maintenance of Raf-1 Phosphorylation and Kinase Activity - PMC\n* Author information * Article notes * Copyright and License information PMCID: PMC109108 PMID: [9710607](pubmed.ncbi.nlm.nih.gov/9710607/) ## Abstract By binding to serine-phosphorylated proteins, 14-3-3 proteins function as effectors of serine phosphorylation. The exact mechanism of their action is, however, still largely unknown. Here we demonstrate a requirement for 14-3-3 for Raf-1 kinase activity and phosphorylation. ... #### Raf-1 proteins which are unable to bind 14-3-3 are not phosphorylate"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "1.2 kDa, 77.4 kDa\n\nThese are the two products predicted from the construct alone. TEV cuts at `ENLYFQ↓S`, leaving a **1.2 kDa** C-terminal peptide (`SLEHHHHHH`) and a **77.4 kDa** RAF1-K375M fusion that retains the vector’s N-terminal His tag. Both therefore remain on Ni-NTA until imidazole elution.\n\nThe complete band list depends on which complexes formed *before* washing. GTP-loaded NRAS could add **21.2 kDa**. The high-affinity 14-3-3 interactions depend on RAF1 phosphorylation; if 14-3-3 beta or eta bound, they would add **28.1 kDa** or **28.2 kDa**, respectively. Neither NRAS nucleotide loading nor RAF1 phosphorylation is specified, and there is no stated basis for including MAPK14.",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 33.3,
+  "solved": false
+ }
+}

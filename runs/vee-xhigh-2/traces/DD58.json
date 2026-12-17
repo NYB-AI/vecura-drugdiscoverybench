@@ -1,0 +1,64 @@
+{
+ "task": "DD58",
+ "dataset_task_id": "69e6b5dade74c4d1f5fa9360",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the crystallization pH, identify inhibitor X in chain B, and match N1 and C6 to the deposited ligand.",
+   "command": "mkdir -p study; cd study; curl -fsSL https://files.rcsb.org/download/6NR0.cif -o 6nr0.cif & curl -fsSL https://files.rcsb.org/download/6NR0.pdb -o 6nr0.pdb & wait; grep -E '^(TITLE |HET |HETNAM|LINK |FORMUL|REMARK 280)' 6nr0.pdb | head -130; grep -Ei 'covale|_citation\\.|_exptl_crystal_grow\\.|_struct.title|_chem_comp\\.' 6nr0.cif | head -100; cat /vecura/docs/apis/kb-ligand-charge.md",
+   "returncode": 0,
+   "output_chars": 7157,
+   "output_preview": "[platform documentation omitted: kb-ligand-charge.md]\nTITLE     SIRT2(56-356) WITH COVALENT INTERMEDIATE BETWEEN MECHANISM-BASED      \nTITLE    2 INHIBITOR GLUCOSE-TM-1BETA AND 1'-SH ADP-RIBOSE                      \nREMARK 280                                                                      \nREMARK 280 CRYSTAL                                                              \nREMARK 280 SOLVENT CONTENT, VS   (%): 55.04                                     \nREMARK 280 MATTHEWS COEFFICIENT, VM (ANGSTROMS**3/DA): 2.49                     \nREMARK 280                                                                      \nREMARK 280 CRYSTALLIZATION CONDIT"
+  },
+  {
+   "step": 2,
+   "t_s": 12.3,
+   "tool": "bash",
+   "intent": "I’ll compare the atoms around C6 with the paper’s description of the trapped intermediate, since its bonding can differ from the free inhibitor’s.",
+   "command": "cd study; grep -E '^HETATM.{11} KX(J|G) B ' 6nr0.pdb | head -75; grep 'KX[JG] B 40[23]' 6nr0.pdb | grep HETATM | head -75; curl -sSL 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_json/31373792/unicode' -o abst.json & curl -sSL 'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=31373792&format=json' -o idconv & curl -fsSL https://files.rcsb.org/ligands/download/KXJ.cif -o kxj.cif & wait; head -c 1000 idconv; head -c 3500 abst.json; grep -E '^KXJ +(N1|C6|S1)\\b|^KXJ +[^ ]+ +(N1|C6|S1)\\b' kxj.cif | head -35; cat /vecura/docs/apis/kb-fulltext.md | head -85",
+   "returncode": 0,
+   "output_chars": 8027,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\nHETATM 9234  C1  KXJ B 402      33.342  -3.825   7.957  1.00 72.33           C  \nHETATM 9235  C2  KXJ B 402      31.618  -2.802   9.497  1.00 55.11           C  \nHETATM 9236  C3  KXJ B 402      30.616  -3.617  10.335  1.00 55.36           C  \nHETATM 9237  C4  KXJ B 402      29.340  -4.211   9.691  1.00 59.04           C  \nHETATM 9238  C5  KXJ B 402      28.193  -3.207   9.542  1.00 58.16           C  \nHETATM 9239  C6  KXJ B 402      25.961  -3.536   9.482  1.00 54.32           C  \nHETATM 9240  O4  KXJ B 402      36.172  -2.495  10.558  1.00 68.91           O  \nHETATM 9241  N   KXJ B 402      3"
+  },
+  {
+   "step": 3,
+   "t_s": 26.5,
+   "tool": "bash",
+   "intent": "I’ll check how the authors assign the intermediate and measure the C6–N1 distance in chain B.",
+   "command": "cd study; curl -fsSL 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC6942458/unicode' -o full.json; python - <<'PY'\nimport json,re\nfor p in json.load(open('full.json'))[0]['documents'][0]['passages']:\n t=p.get('text','');\n if re.search('intermediate|imidate|Fig. 3|covalent', t,re.I): print(t[:5500]);\nPY\npython - <<'PY'\nimport gemmi,numpy as np\nb=gemmi.cif.read('6nr0.cif').sole_block(); atoms=[r for r in b.find('_atom_site.', ['auth_asym_id','auth_comp_id','auth_atom_id','pdbx_formal_charge','Cartn_x','Cartn_y','Cartn_z','auth_seq_id']) if r[0]=='B']; print([(tuple(r[:4]) if not hasattr(r,'row_index') else list(r)[:4]) for r in []]);\nv={(r[1],r[2]):np.array([float(x) for x in list(r)[4:7]]) for r in atoms if r[1] in ['KXJ','KXG']};\nfor r in atoms:\n if r[1]=='KXJ' and r[2] in ['C6','N1']: print(list(r))\nfor a in ['C6','N1']:\n u=v['KXJ',a]; print(a,[(k,round(np.linalg.norm(w-u),3)) for k,w in v.items() if 0<np.linalg.norm(w-u)<2]);\n for r in atoms:\n  if r[1] in ['KXJ','KXG'] or r[2].startswith('H'):continue\n  d=np.linalg.norm(np.array([float(x) for x in list(r)[4:7]])-u);\n  if d<4: print(r[1],r[7],r[2],round(d,2))\nPY\nvecura struct.ligand_charge --pdb_id 6NR0 --ccd KXJ | head -c 1000",
+   "returncode": 0,
+   "output_chars": 5296,
+   "output_preview": "Several SIRT2-selective inhibitors have been reported from various groups, including Diketopiperazine-Containing 2-Anilinobenzamides (Compound 53), NCO-90/140, KPM-1/2, AGK2, Tenovin-6 and SirReal2. Previously, we also reported a mechanism-based SIRT2-selective inhibitor, TM. The compound contains a thiomyristoyl group, which forms a covalent 1’-S-alkylimidate intermediate to detain the activity of SIRT2 (Figure 1). TM is cytotoxic in various cancer cell lines, including breast, pancreatic, colon, lung and many more, with relatively little toxicity in normal mammary epithelial cells. In additi"
+  },
+  {
+   "step": 4,
+   "t_s": 38.9,
+   "tool": "bash",
+   "intent": "I’ll check the authors’ reaction scheme and imidate protonation data to distinguish a neutral N1 from a positively charged N1 at pH 5.",
+   "command": "cd study; curl -fsSL 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6942458/' -o paper.html & vecura lit.search --query 'imidate esters imidate ester pKa protonation alkyl imidates hydrolysis acid' > im_lit.txt & wait; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('paper.html'),'html.parser'); print(s.title)\nfor fig in s.select('figure')[:4]:\n print(fig.get('id'),[(img.get('src')) for img in fig.select('img')],fig.get_text(' ',strip=True)[:190]);\nPY\nhead -c 800 im_lit.txt; grep -m2 -A2 -i 'pdbx_formal_charge' 6nr0.cif; vecura web.search --query 'imidate esters conjugate acid pKa N-methyl acetimidate imidate  basicity pKa imino ester hydrolysis' > imweb.json; head -c 6800 imweb.json",
+   "returncode": 0,
+   "output_chars": 7289,
+   "output_preview": "<title>Checking your browser - reCAPTCHA</title>\n{\n \"query\": \"imidate esters imidate ester pKa protonation alkyl imidates hydrolysis acid\",\n \"papers\": [],\n \"source\": \"https://pubmed.ncbi.nlm.nih.gov\",\n \"no_hits\": \"0 hits — these indexes AND every term, so a question-shaped query usually matches nothing. Retry with 2-3 keywords (not a sentence, no author names or model strains) before concluding the work does not exist. If you do fall back to a raw HTTP call, note that its result carries no `source` and no citation hint: build each record's own url yourself so the answer can still cite it.\"\n}\n_"
+  },
+  {
+   "step": 5,
+   "t_s": 51.4,
+   "tool": "bash",
+   "intent": "I’ll verify the two integers from the N-protonated imidate, using the C6–O2D link found in chain B.",
+   "command": "cd study; python - <<'PY'\nfrom rdkit import Chem\n# Local valence with methyl caps for C7 and the ribose attachment, C5 and N1 and C6 with map labels.\ns='[CH3:5][NH+:1]=[C:6]([CH3:7])OC'; m=Chem.MolFromSmiles(s); a={x.GetAtomMapNum():x for x in m.GetAtoms() if x.GetAtomMapNum()}; b=m.GetBondBetweenAtoms(a[6].GetIdx(),a[1].GetIdx()); print(a[1].GetFormalCharge(),round(b.GetBondTypeAsDouble()));\nPY",
+   "returncode": 0,
+   "output_chars": 4,
+   "output_preview": "1 2\n"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "`+1`, `2`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,87 @@
+{
+ "task": "DD13",
+ "dataset_task_id": "69b34fde93a696047cbf9c7c",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how 7EGU defines chain B, including its modifications and the bond that closes the macrocycle.",
+   "command": "curl -fsSL https://files.rcsb.org/download/7EGU.cif -o 7egu.cif && python - <<'PY'\nimport gemmi\nb=gemmi.cif.read_file('7egu.cif').sole_block()\nfor pref in ['_struct.','_citation.','_entity.','_entity_poly.','_struct_asym.','_pdbx_poly_seq_scheme.','_struct_conn.','_chem_comp.']:\n t=b.find_mmcif_category(pref);print(pref, list(t.tags));\n for r in t:\n  if pref=='_pdbx_poly_seq_scheme.' and r[0]!='B':continue\n  print(*r)\nPY",
+   "args": {
+    "}": ""
+   },
+   "returncode": 0,
+   "output_chars": 6691,
+   "output_preview": "_struct. ['_struct.entry_id', '_struct.title', '_struct.pdbx_model_details', '_struct.pdbx_formula_weight', '_struct.pdbx_formula_weight_method', '_struct.pdbx_model_type_details', '_struct.pdbx_CASP_flag']\n7EGU 'Structure of human NNMT in complex with macrocyclic peptide X' ? ? ? ? N\n_citation. ['_citation.abstract', '_citation.abstract_id_CAS', '_citation.book_id_ISBN', '_citation.book_publisher', '_citation.book_publisher_city', '_citation.book_title', '_citation.coordinate_linkage', '_citation.country', '_citation.database_id_Medline', '_citation.details', '_citation.id', '_citation.journa"
+  },
+  {
+   "step": 2,
+   "t_s": 10.6,
+   "tool": "bash",
+   "intent": "I’ll cross-check the deposited peptide against the paper, since stereochemistry and the C-terminal group both affect the InChIKey.",
+   "command": "grep -inE 'prd_|_pdbx_molecule|OCY B 2 |GLY B 2 12|PHE B 2 1 ' 7egu.cif | head -80; cat /vecura/docs/apis/kb-fulltext.md | head -160; curl -fsSL 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_json/34267879/unicode' -o abstract.json && head -c 6000 abstract.json; echo; curl -sSL 'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=34267879&format=json' | head -c 3000",
+   "returncode": 0,
+   "output_chars": 3885,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n3065:ATOM   1947 N N   . PHE B 2 1   ? -1.607  4.498   19.207  1.00 18.30 ? 1   PHE B N   1 \n3066:ATOM   1948 C CA  . PHE B 2 1   ? -0.164  4.883   18.983  1.00 17.56 ? 1   PHE B CA  1 \n3067:ATOM   1949 C C   . PHE B 2 1   ? 0.834   4.065   19.863  1.00 18.01 ? 1   PHE B C   1 \n3068:ATOM   1950 O O   . PHE B 2 1   ? 0.513   3.770   21.010  1.00 18.70 ? 1   PHE B O   1 \n3069:ATOM   1951 C CB  . PHE B 2 1   ? 0.046   6.378   19.153  1.00 18.95 ? 1   PHE B CB  1 \n3070:ATOM   1952 C CG  . PHE B 2 1   ? -0.841  7.198   18.284  1.00 17.80 ? 1   PHE B CG  1 \n3071:ATOM   1953 C CD1 . PHE B 2 1   ? -0."
+  },
+  {
+   "step": 3,
+   "t_s": 20.4,
+   "tool": "bash",
+   "intent": "I’ll check which terminal groups were actually resolved and which peptide the authors identify with 7EGU.",
+   "command": "curl -fsSL 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=8274071&retmode=xml' -o paper.xml; python - <<'PY'\nfrom lxml import etree as E\nr=E.parse('paper.xml')\nfor x in r.xpath('//body//p|//table-wrap|//body//fig|//supplementary-material'):\n txt=' '.join(''.join(x.itertext()).split()); print(txt[:3700]);\nPY\nsed -n '3150,3163p' 7egu.cif; grep -in -e unobs -e 'GLY B 12' 7egu.cif | tail -70",
+   "returncode": 0,
+   "output_chars": 2479,
+   "output_preview": "ATOM   2032 N N   . GLY B 2 11  ? -8.203  0.801   18.874  1.00 15.25 ? 11  GLY B N   1 \nATOM   2033 C CA  . GLY B 2 11  ? -9.456  0.378   19.507  1.00 17.14 ? 11  GLY B CA  1 \nATOM   2034 C C   . GLY B 2 11  ? -9.729  0.956   20.892  1.00 19.73 ? 11  GLY B C   1 \nATOM   2035 O O   . GLY B 2 11  ? -10.901 1.065   21.335  1.00 18.17 ? 11  GLY B O   1 \nATOM   2036 N N   . GLY B 2 12  ? -8.648  1.286   21.594  1.00 19.43 ? 12  GLY B N   1 \nHETATM 2037 O O   . HOH C 3 .   ? -3.201  15.578  7.289   1.00 33.25 ? 301 HOH A O   1 \nHETATM 2038 O O   . HOH C 3 .   ? -2.425  -7.898  16.441  1.00 30.39 ? 3"
+  },
+  {
+   "step": 4,
+   "t_s": 29.4,
+   "tool": "bash",
+   "intent": "I’ll look up the published structure and synthesis to distinguish a terminal glycinamide from an incompletely modeled glycine.",
+   "command": "head -c 1600 paper.xml; echo; curl -sSL 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC8274071/unicode' -o fulltext.json; head -c 400 fulltext.json; echo; curl -sSL 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8274071/' -o paper.html; head -c 150 paper.html; echo; python - <<'PY'\nfrom bs4 import BeautifulSoup\ns=BeautifulSoup(open('paper.html').read(),'html.parser')\nfor x in s.select('section p, figure, table'):\n t=' '.join(x.stripped_strings); print(t[:1600])\nPY\ncurl -sSL 'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facsmedchemlett.1c00134' -o axes.json; head -c 1800 axes.json",
+   "returncode": 0,
+   "output_chars": 3418,
+   "output_preview": "<?xml version=\"1.0\"  ?><!DOCTYPE pmc-articleset PUBLIC \"-//NLM//DTD ARTICLE SET 2.0//EN\" \"https://dtd.nlm.nih.gov/ncbi/pmc/articleset/nlm-articleset-2.0.dtd\"><pmc-articleset><article xml:lang=\"EN\" article-type=\"rapid-communication\" dtd-version=\"1.4\"><!--The publisher of this article does not allow downloading of the full text in XML form.--><front><journal-meta><journal-id journal-id-type=\"nlm-ta\">ACS Med Chem Lett</journal-id><journal-id journal-id-type=\"iso-abbrev\">ACS Med Chem Lett</journal-id><journal-id journal-id-type=\"pmc-domain-id\">2426</journal-id><journal-id journal-id-type=\"pmc-doma"
+  },
+  {
+   "step": 5,
+   "t_s": 40.5,
+   "tool": "bash",
+   "intent": "I’ll match 7EGU to the peptide number and analytical mass in the authors’ supporting information.",
+   "command": "curl -fsSL 'https://api.figshare.com/v2/articles/14718371' -o si.json && jq '.files' si.json; curl -fsSL 'https://ndownloader.figshare.com/files/28277807' -o si.pdf && pdftotext -layout si.pdf si.txt; head -150 si.txt; grep -inE '7EGU|peptide X|amid|FPLIF|Peptide 1\\b|phenylalanine|crystal' si.txt | head -95; sed -n '3992,4010p' 7egu.cif",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "jq: parse error: Invalid numeric literal at line 1, column 18\n                                    Supporting Information\n\nMacrocyclic Peptides as a Novel Class of NNMT Inhibitors: A SAR Study Aimed\nat Inhibitory Activity in Cell\n\nKyohei Hayashi,*,† Shota Uehara,† Shiho Yamamoto,† Douglas R. Cary,‡ Junichi Nishikawa,‡ Taichi\nUeda,† Hiroki Ozasa,† Kousuke Mihara,† Norito Yoshimura,† Taeko Kawai,† Takashi Ono,† Saki\nYamamoto,† Masataka Fumoto,† Hidenori Mikamiyama*,†\n\n\n† Pharmaceutical Research Division, Shionogi Pharmaceutical Research Center, 3-1-1 Futaba-cho, Toyonaka, Osaka\n\n\n561-0825, Japan\n"
+  },
+  {
+   "step": 6,
+   "t_s": 50.0,
+   "tool": "bash",
+   "intent": "I’ll compare the peptide X structure with the distinct “X w/o Gly” analog before calculating the key.",
+   "command": "sed -n '990,1062p' si.txt; grep -n -i '7egu\\|peptide x' si.txt | tail -15; grep -nE 'pdbx_entity_nonpoly|IRD|BIRD' 7egu.cif; head -c 150 si.json",
+   "returncode": 0,
+   "output_chars": 3597,
+   "output_preview": "combined and evaporated, then lyophilized to give 15 mg (y. 23%) of peptide 26 as a white solid. With\nAnalytical Method A, UV purity (225 nm) = 96% (Gradient 4: retention time = 12.68 min); ESI–MS\n(m/z) 1248.6 (M+H)+; HRMS calcd for [C69H79F2N9O9S+H]+: 1248.5762, found: 1248.5751.\n\n                                                  S31\n\fSynthesis of peptide X\n                                O       NH2\n\n                            HN\n\n                    S               O\n            H\n            N           HN          O\n                O\n       N    O                       NH\n            O  "
+  },
+  {
+   "step": 7,
+   "t_s": 71.6,
+   "tool": "bash",
+   "intent": "I’ll calculate the standard InChIKey from the chain-B atoms, then verify it independently against the peptide sequence and published mass.",
+   "command": "cat > calc_x.py <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors,Descriptors\nimport gemmi\n# First reconstruct the neutral peptide with L amino acids and terminal amide; crosslink S and N via CH2-CO.\ndef ref_build(seq, terminus):\n m=Chem.RWMol(Chem.MolFromSequence(seq)); b=Chem.BondType\n d={(a.GetPDBResidueInfo().GetResidueNumber(),a.GetPDBResidueInfo().GetName().strip()):a.GetIdx() for a in m.GetAtoms()};\n if terminus=='amide':m.GetAtomWithIdx(d[(len(seq),'OXT')]).SetAtomicNum(7)\n c1=m.AddAtom(Chem.Atom('C')); c2=m.AddAtom(Chem.Atom('C')); o=m.AddAtom(Chem.Atom('O')); m.AddBond(d[(10,'SG')],c1,b.SINGLE);m.AddBond(c1,c2,b.SINGLE);m.AddBond(c2,o,b.DOUBLE);m.AddBond(c2,d[(1,'N')],b.SINGLE);m=m.GetMol();Chem.SanitizeMol(m);return m\n# Independent direct-from-coordinates calculation: heavy atom structure plus CCD bonds. Polymerisation as recorded: Gly12 has N only.\nbl=gemmi.cif.read_file('7egu.cif').sole_block(); t=bl.get_mmcif_category('_atom_site.'); bonds=bl.get_mmcif_category('_chem_comp_bond.');print('bond dict tags',bonds.keys());\nm=Chem.RWMol(); coords=[]; ix={}; types={}\nfor i,ch in enumerate(t['label_asym_id']):\n if ch!='B':continue\n id=int(t['label_seq_id'][i]);name=t['label_atom_id'][i]; elem=t['type_symbol'][i]; r=t['label_comp_id'][i]; print((id,r,name),'alt',t['label_alt_id'][i]) if t['label_alt_id'][i] else None\n if (id,name) in ix:continue\n idx=m.AddAtom(Chem.Atom(elem));ix[id,name]=idx;coords.append(tuple(float(t['Cartn_'+a][i]) for a in 'xyz'));types[id]=r\nbb={'SING':Chem.BondType.SINGLE,'DOUB':Chem.BondType.DOUBLE};\nfor res,r in types.items():\n for a,b,typ,resid in zip(bonds['atom_id_1'],bonds['atom_id_2'],bonds['value_order'],bonds['comp_id']):\n  if r!=resid or (res,a) not in ix or (res,b) not in ix:continue\n  if r=='OCY' and {a,b}=={'CE','OZ'}:typ='DOUB'\n  m.AddBond(ix[res,a],ix[res,b],bb[typ.upper()])\n if res>1:m.AddBond(ix[res-1,'C'],ix[res,'N'],bb['SING'])\nm.AddBond(ix[1,'N'],ix[10,'CE'],bb['SING']);cf=Chem.Conformer(len(coords));cf.Set3D(True)\nfor i,xyz in enumerate(coords):cf.SetAtomPosition(i,xyz)\nm.AddConformer(cf); m=m.GetMol();Chem.SanitizeMol(m);Chem.AssignStereochemistryFrom3D(m,replaceExistingTags=True)\nfor name,mol in [('full peptide X from sequence',ref_build('FPLIFPRKGCG','amide')),('coordinates',m),('two full glycine residues after Cys, free acid',ref_build('FPLIFPRKGCGG','acid'))]:\n print(name); print('centres',Chem.FindMolChiralCenters(mol)); print(Chem.MolToSmiles(mol));print('formula; exact mass, [M+H]+; total charge',rdMolDescriptors.CalcMolFormula(mol),Descriptors.ExactMolWt(mol),Descriptors.ExactMolWt(mol)+1.00727646662,Chem.GetFormalCharge(mol));print(Chem.MolToInchi(mol));print(Chem.MolToInchiKey(mol))\nPY\npython calc_x.py",
+   "returncode": 0,
+   "output_chars": 3087,
+   "output_preview": "bond dict tags dict_keys(['comp_id', 'atom_id_1', 'atom_id_2', 'value_order', 'pdbx_aromatic_flag', 'pdbx_stereo_config', 'pdbx_ordinal'])\nfull peptide X from sequence\ncentres [(1, 'S'), (12, 'S'), (19, 'S'), (27, 'S'), (30, 'S'), (35, 'S'), (46, 'S'), (53, 'S'), (64, 'S'), (77, 'R')]\nCC[C@H](C)[C@@H]1NC(=O)[C@H](CC(C)C)NC(=O)[C@@H]2CCCN2C(=O)[C@H](Cc2ccccc2)NC(=O)CSC[C@@H](C(=O)NCC(N)=O)NC(=O)CNC(=O)[C@H](CCCCN)NC(=O)[C@H](CCCNC(=N)N)NC(=O)[C@@H]2CCCN2C(=O)[C@H](Cc2ccccc2)NC1=O\nformula; exact mass, [M+H]+; total charge C61H92N16O12S 1272.6801333839994 1273.6874098506194 0\nInChI=1S/C61H92N16O1"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "**`MAYYEBOETSKLHO-NUFUQFPKSA-N`** is the standard InChIKey for neutral, non-ionic macrocyclic peptide X in PDB 7EGU, chain B.\n\nThe calculation uses the C-terminal glycinamide: chain B contains only a nitrogen atom labeled Gly12, and the published peptide X structure confirms that this is the amide nitrogen of Gly11. The resulting neutral formula, $\\mathrm{C_{61}H_{92}N_{16}O_{12}S}$, matches the authors’ mass-spectrometry assignment. [1](https://www.rcsb.org/structure/7EGU) [2](https://doi.org/10.1021/acsmedchemlett.1c00134.s001)\n\n## References\n1. RCSB PDB 7EGU — Structure of human NNMT in complex with macrocyclic peptide X — https://www.rcsb.org/structure/7EGU\n2. Hayashi et al., Supporting Information, “Synthesis of peptide X,” pp. S32–S33 — https://doi.org/10.1021/acsmedchemlett.1c00134.s001",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

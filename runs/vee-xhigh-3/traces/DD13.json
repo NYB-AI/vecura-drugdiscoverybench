@@ -1,0 +1,74 @@
+{
+ "task": "DD13",
+ "dataset_task_id": "69b34fde93a696047cbf9c7c",
+ "capability": "structural_reasoning",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check which residues make up chain B in 7EGU, how the ring is closed, and how the authors identify the peptide.",
+   "command": "curl -fsSL 'https://files.rcsb.org/download/7EGU.cif' -o 7egu.cif && python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7egu.cif').sole_block()\nfor k in ['_struct','_entity','_entity_poly','_pdbx_entity_nonpoly','_struct_conn','_citation','_chem_comp','_pdbx_nonpoly_scheme']:\n d=b.get_mmcif_category(k+'.');print(k)\n print('fields',list(d));\n if k in ['_chem_comp','_struct_conn','_pdbx_nonpoly_scheme','_entity_poly','_entity','_citation']:\n  fields={'_chem_comp':['id','name','formula','type'],'_struct_conn':['conn_type_id','ptnr1_auth_asym_id','ptnr1_label_comp_id','ptnr1_auth_seq_id','ptnr1_label_atom_id','ptnr2_auth_asym_id','ptnr2_label_comp_id','ptnr2_auth_seq_id','ptnr2_label_atom_id'],'_entity_poly':['entity_id','pdbx_seq_one_letter_code','pdbx_strand_id'],'_entity':['id','type','pdbx_description'],'_citation':['title','pdbx_database_id_DOI','pdbx_database_id_PubMed']}.get(k,[])\n  if fields: print(list(zip(*(d[f] for f in fields))))\n else: print(d)\nPY",
+   "returncode": 0,
+   "output_chars": 4495,
+   "output_preview": "_struct\nfields ['entry_id', 'title', 'pdbx_model_details', 'pdbx_formula_weight', 'pdbx_formula_weight_method', 'pdbx_model_type_details', 'pdbx_CASP_flag']\n{'entry_id': ['7EGU'], 'title': ['Structure of human NNMT in complex with macrocyclic peptide X'], 'pdbx_model_details': [None], 'pdbx_formula_weight': [None], 'pdbx_formula_weight_method': [None], 'pdbx_model_type_details': [None], 'pdbx_CASP_flag': ['N']}\n_entity\nfields ['id', 'type', 'src_method', 'pdbx_description', 'formula_weight', 'pdbx_number_of_molecules', 'pdbx_ec', 'pdbx_mutation', 'pdbx_fragment', 'details']\n[('1', 'polymer', '"
+  },
+  {
+   "step": 2,
+   "t_s": 9.2,
+   "tool": "bash",
+   "intent": "I’ll compare the PDB coordinates with the paper, since the ring-linker chemistry and the C-terminal group both affect the InChIKey.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -120; python - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7egu.cif').sole_block()\nfor k in b.get_mmcif_category_names():\n if any(x in k for x in ['bird','prd','unobs','nonstandard','molecule','modified']): print(k, str(b.get_mmcif_category(k))[:3000])\nd=b.get_mmcif_category('_atom_site.'); print([(c,i,n) for a,c,i,n in zip(*(d[k] for k in ('auth_asym_id','label_comp_id','auth_seq_id','label_atom_id'))) if a=='B'])\nPY\ncurl -sSL 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pubmed.cgi/BioC_json/34267879/unicode' -o pub.json; head -c 4000 pub.json; echo; curl -fsSL 'https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids=34267879&format=json' | head -c 2000",
+   "returncode": 0,
+   "output_chars": 6279,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n_pdbx_unobs_or_zero_occ_atoms. {'id': ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'], 'PDB_model_num': ['1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1'], 'polymer_flag': ['Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y'], 'occupancy_flag': ['1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1', '1'], 'auth_asym_id': ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'B', 'B', 'B'], 'auth_comp_id': ['LYS', 'LYS', 'LYS', 'LYS', 'LYS', 'LYS', 'LYS', 'LYS', 'LYS', 'LYS', 'LYS', 'LYS', 'GL"
+  },
+  {
+   "step": 3,
+   "t_s": 21.1,
+   "tool": "bash",
+   "intent": "I’ll check the compound numbering, tail sequence, and synthesis details against the authors’ structures.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nu={'body':'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC8274071/unicode','figshare':'https://api.figshare.com/v2/articles?resource_doi=10.1021%2Facsmedchemlett.1c00134','chembldoc':'https://www.ebi.ac.uk/chembl/api/data/document.json?doi=10.1021%2Facsmedchemlett.1c00134','paper':'https://pmc.ncbi.nlm.nih.gov/articles/PMC8274071/','ocycif':'https://files.rcsb.org/ligands/download/OCY.cif'}\ndef f(kv):\n k,v=kv;r=requests.get(v,timeout=40);open(k,'wb').write(r.content);print(k,r.status_code,len(r.content),r.text[:100] if k!='paper' else '')\nwith concurrent.futures.ThreadPoolExecutor() as p:list(p.map(f,u.items()))\nPY\npython - <<'PY'\nimport json\nfor d in json.load(open('body'))[0]['documents']:\n for p in d['passages']:\n  if p['infons'].get('section_type') not in ['REF','AUTH_CONT','SUPPL']: print(p['text'][:6000])\nPY\nhead -c 3000 figshare; echo; head -c 1500 chembldoc",
+   "returncode": 0,
+   "output_chars": 3999,
+   "output_preview": "ocycif 200 7131 data_OCY\n# \n_chem_comp.id                                    OCY \n_chem_comp.name                   \nbody 200 6140 [Error] : No result can be found. <BR><HR><B> - https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful\npaper 200 21354 \nfigshare 200 1265 [{\"id\": 14718371, \"title\": \"Macrocyclic Peptides as a Novel Class of NNMT Inhibitors:\\nA SAR Study A\nchembldoc 200 1882 {\"documents\": [{\"abstract\": \"Nicotinamide <i>N</i>-methyltransferase (NNMT), which catalyzes the met\nTraceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\n  File \"/usr/local/lib/python3.12/json/"
+  },
+  {
+   "step": 4,
+   "t_s": 41.2,
+   "tool": "bash",
+   "intent": "I’ll cross-check the reported structure against ChEMBL and the synthesis supplement, particularly where chain B is unresolved.','x':'",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nu={'act.json':'https://www.ebi.ac.uk/chembl/api/data/activity.json?document_chembl_id=CHEMBL4808207&limit=1000','si.pdf':'https://ndownloader.figshare.com/files/28277807','paper.xml':'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=8274071&retmode=xml','paperACS':'https://pubs.acs.org/doi/full/10.1021/acsmedchemlett.1c00134'}\ndef f(kv):\n k,v=kv;r=requests.get(v,timeout=40);open(k,'wb').write(r.content);print(k,r.status_code,len(r.content),r.content[:120])\nwith concurrent.futures.ThreadPoolExecutor() as p:list(p.map(f,u.items()))\nPY\npdftotext -layout si.pdf si.txt; head -170 si.txt; grep -inE '7EGU|FPLIF|X-ray|peptide X|peptide 1\\b|glycine|Gly-Gly|Gly–Gly' si.txt | head -65; python - <<'PY'\nimport json,collections\nx=json.load(open('act.json'));print(x['page_meta']);print([(r['molecule_chembl_id'],r['standard_type'],r['standard_value']) for r in x['activities'][:48]])\nfrom bs4 import BeautifulSoup as B\nx=B(open('paper.xml').read(),'xml'); print([(p.get_text(' ',strip=True)) for p in x.find_all(['p','caption']) if any(t.lower() in p.get_text().lower() for t in ['7egu','amide','crystal structure','terminal','terminus'])][:25]);\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "paperACS 403 5184 b'<!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Type\" content=\"text/htm'\npaper.xml 200 10352 b'<?xml version=\"1.0\"  ?><!DOCTYPE pmc-articleset PUBLIC \"-//NLM//DTD ARTICLE SET 2.0//EN\" \"https://dtd.nlm.nih.gov/ncbi/p'\nsi.pdf 200 2379057 b'%PDF-1.5\\r%\\xc8\\xc8\\xc8\\xc8\\xc8\\xc8\\xc8\\r1 0 obj\\n<</Author()/Creator(Aspose Ltd.)/Producer(Aspose.PDF for Java 19.3)/CreationDate(D:20210522215'\nact.json 200 164684 b'{\"activities\": [{\"action_type\": {\"action_type\": \"INHIBITOR\", \"description\": \"Negatively effects (inhibits) the normal fu'\n   "
+  },
+  {
+   "step": 5,
+   "t_s": 58.3,
+   "tool": "bash",
+   "intent": "I’ll check the reported molecular formula for peptide X and compare it with the full chain B reconstruction.",
+   "command": "sed -n '984,1068p;1134,1185p' si.txt; python - <<'PY'\nimport json\nx=json.load(open('act.json'))['activities'];print(sorted(set(r['molecule_chembl_id'] for r in x)));print(x[-1]);\nPY\npython - <<'PY'\nimport requests,json\nids=sorted(set(r['molecule_chembl_id'] for r in json.load(open('act.json'))['activities']))\nr=requests.get('https://www.ebi.ac.uk/chembl/api/data/molecule.json',params={'molecule_chembl_id__in':','.join(ids),'limit':100});r.raise_for_status();ds=r.json()['molecules'];json.dump(ds,open('mols.json','w'));print([(d['molecule_chembl_id'], d['molecule_properties']['full_molformula']) for d in ds]);\nPY",
+   "returncode": 0,
+   "output_chars": 7352,
+   "output_preview": "                                              O\n                   F\n                          F\n\nPeptide 26 was synthesized by Synthetic Method A with cysteamine-bound 2-chlorotrityl resin (0.05\nmmol). Peptide 26 was purified using Purification Method A. The obtained pure fractions were\ncombined and evaporated, then lyophilized to give 15 mg (y. 23%) of peptide 26 as a white solid. With\nAnalytical Method A, UV purity (225 nm) = 96% (Gradient 4: retention time = 12.68 min); ESI–MS\n(m/z) 1248.6 (M+H)+; HRMS calcd for [C69H79F2N9O9S+H]+: 1248.5762, found: 1248.5751.\n\n                            "
+  },
+  {
+   "step": 6,
+   "t_s": 69.8,
+   "tool": "bash",
+   "intent": "I’ll calculate the standard InChIKey from the neutral ChEMBL structure and verify that the record is labeled peptide X.",
+   "command": "python - <<'PY'\nimport json, requests\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors\nr=next(d for d in json.load(open('mols.json')) if d['molecule_chembl_id']=='CHEMBL4866114'); s=r['molecule_structures'];m=Chem.MolFromSmiles(s['canonical_smiles']);print(s['canonical_smiles'],s['standard_inchi_key']);print('computed',Chem.MolToInchiKey(m),rdMolDescriptors.CalcMolFormula(m), 'formal charges',set(a.GetFormalCharge() for a in m.GetAtoms()),'centers',Chem.FindMolChiralCenters(m));print('other names',r['molecule_synonyms']);r=requests.get('https://www.ebi.ac.uk/chembl/api/data/compound_record.json?molecule_chembl_id=CHEMBL4866114',timeout=25);print(r.text[:2200]);\nPY\npython - <<'PY'\nimport gemmi\nb=gemmi.cif.read('7egu.cif').sole_block()\nfor k in ['_entity_poly_seq.','_pdbx_struct_mod_residue.','_struct_ref_seq_dif.','_pdbx_poly_seq_scheme.']:\n d=b.get_mmcif_category(k);print(k,[{a:v[i] for a,v in d.items()} for i in range(len(next(iter(d.values()),[]))) if (d.get('entity_id') or d.get('pdbx_PDB_strand_id') or ['']*500)[i] in ['2','B']][:15])\nPY",
+   "returncode": 0,
+   "output_chars": 4676,
+   "output_preview": "CC[C@H](C)[C@@H]1NC(=O)[C@H](CC(C)C)NC(=O)[C@@H]2CCCN2C(=O)[C@H](Cc2ccccc2)NC(=O)CSC[C@@H](C(=O)NCC(N)=O)NC(=O)CNC(=O)[C@H](CCCCN)NC(=O)[C@H](CCCNC(=N)N)NC(=O)[C@@H]2CCCN2C(=O)[C@H](Cc2ccccc2)NC1=O MAYYEBOETSKLHO-NUFUQFPKSA-N\ncomputed MAYYEBOETSKLHO-NUFUQFPKSA-N C61H92N16O12S formal charges {0} centers [(2, 'S'), (4, 'S'), (8, 'S'), (16, 'S'), (23, 'S'), (37, 'R'), (52, 'S'), (61, 'S'), (72, 'S'), (79, 'S')]\nother names []\n{\"compound_records\": [{\"compound_key\": \"Peptide X\", \"compound_name\": \"(6S,12R,18S,21S,23aS,29S,32S,35S,37aS)-N-(2-amino-2-oxoethyl)-18-(4-aminobutyl)-6,29-dibenzyl-32-sec-bu"
+  }
+ ],
+ "n_steps": 6,
+ "final_answer": "**`MAYYEBOETSKLHO-NUFUQFPKSA-N`** is the standard InChIKey for neutral, non-ionic macrocyclic peptide X in chain B of PDB 7EGU. [1](https://www.rcsb.org/structure/7EGU) [2](https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL4866114)\n\nI verified the key using the uncharged structure in ChEMBL. Its C-terminal glycinamide matches the structure reported for peptide X in the authors’ supporting information. [2](https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL4866114) [3](https://doi.org/10.1021/acsmedchemlett.1c00134.s001)\n\n## References\n1. RCSB PDB 7EGU: Structure of human NNMT in complex with macrocyclic peptide X — https://www.rcsb.org/structure/7EGU\n2. ChEMBL compound CHEMBL4866114 — https://www.ebi.ac.uk/chembl/explore/compound/CHEMBL4866114\n3. Hayashi et al., supporting information, “Synthesis of peptide X,” pp. S32–S33 — https://doi.org/10.1021/acsmedchemlett.1c00134.s001",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

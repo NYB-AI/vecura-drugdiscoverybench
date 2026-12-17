@@ -1,0 +1,64 @@
+{
+ "task": "DD79",
+ "dataset_task_id": "6a1d2459970e88cd7cd5b551",
+ "capability": "database_screening",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the ChEMBL target records and the UniProt release history so the accessions and lengths match the versions you requested.",
+   "command": "cat /srv/shared/MANIFEST.tsv | head -80; curl -Ls 'https://www.ebi.ac.uk/chembl/api/data/status.json' | head -c 1200; pwd",
+   "returncode": 0,
+   "output_chars": 324,
+   "output_preview": "name\tbytes\tmodified\nuniprot/human_reviewed.fasta\t13671780\t2026-10-28\n{\"activities\": 24527044, \"chembl_db_version\": \"ChEMBL_37\", \"chembl_release_date\": \"2026-05-01\", \"compound_records\": 3824604, \"disinct_compounds\": 2921148, \"publications\": 101100, \"status\": \"UP\", \"targets\": 18552}/work/[id]\n"
+  },
+  {
+   "step": 2,
+   "t_s": 8.2,
+   "tool": "bash",
+   "intent": "I’ll compare the H37Rv target set with the ChEMBL classifications for ATP-driven transporters.",
+   "command": "python - <<'PY'\nimport requests\nurl='https://www.ebi.ac.uk/chembl/api/data/target.json'; j=requests.get(url,params={'tax_id':83332,'limit':1000},timeout=60).json(); import json;json.dump(j,open('targets.json','w'));print(j['page_meta']);\nfor t in j['targets']:\n if any(x in str(t['pref_name']).lower() for x in ['trans','pump','efflux','atp','secretion','import','export','mmp','resist','uptake']): print(t['target_chembl_id'],t['pref_name'],[(c['accession'],c['component_description']) for c in t['target_components']]);\nprint(j['targets'][0]['organism'])\nPY",
+   "returncode": 0,
+   "output_chars": 1091,
+   "output_preview": "{'limit': 1000, 'next': None, 'offset': 0, 'previous': None, 'total_count': 47}\nCHEMBL3112377 Alpha-1,4-glucan:maltose-1-phosphate maltosyltransferase [('P9WQ17', 'Alpha-1,4-glucan:maltose-1-phosphate maltosyltransferase')]\nCHEMBL3708053 Aminoglycoside 2'-N-acetyltransferase [('P9WQG9', \"Aminoglycoside 2'-N-acetyltransferase\")]\nCHEMBL3879861 Multidrug efflux ATP-binding/permease protein Rv0194 [('O53645', 'Multidrug efflux ATP-binding/permease protein Rv0194')]\nCHEMBL3879870 N-acetyltransferase Eis [('P9WFK7', 'N-acetyltransferase Eis')]\nCHEMBL3988584 Dihydrolipoyllysine-residue acetyltransfer"
+  },
+  {
+   "step": 3,
+   "t_s": 16.4,
+   "tool": "bash",
+   "intent": "I’ll check species-level ChEMBL records too: their protein components can map to H37Rv even when the target record uses the species name.",
+   "command": "python - <<'PY'\nimport json,requests\nfor t in json.load(open('targets.json'))['targets']:print(t['target_chembl_id'],t['pref_name'])\nj=requests.get('https://www.ebi.ac.uk/chembl/api/data/target.json',params={'tax_id':1773,'limit':1000}).json();json.dump(j,open('species.json','w'));print(j['page_meta']);\nfor t in j['targets']:\n if any(x in t['pref_name'].lower() for x in ['transporter','transporting','atpase','atp synth','atp-binding','export','permease','efflux','secretion','pump','uptake','mce','transport atp']): print(t['target_chembl_id'],t['pref_name'],[c['accession'] for c in t['target_components']])\nPY",
+   "returncode": 0,
+   "output_chars": 2555,
+   "output_preview": "CHEMBL2111188 Mycobacterium tuberculosis H37Rv\nCHEMBL2176861 Monoacylglycerol lipase\nCHEMBL3112377 Alpha-1,4-glucan:maltose-1-phosphate maltosyltransferase\nCHEMBL3137292 Inorganic pyrophosphatase\nCHEMBL3217377 2-C-methyl-D-erythritol 2,4-cyclodiphosphate synthase\nCHEMBL3430898 DNA gyrase subunit A/DNA gyrase subunit B\nCHEMBL3611962 Biotin--[acetyl-CoA-carboxylase] ligase\nCHEMBL3708053 Aminoglycoside 2'-N-acetyltransferase\nCHEMBL3804751 Decaprenylphosphoryl-beta-D-ribose oxidase\nCHEMBL3879861 Multidrug efflux ATP-binding/permease protein Rv0194\nCHEMBL3879870 N-acetyltransferase Eis\nCHEMBL388330"
+  },
+  {
+   "step": 4,
+   "t_s": 23.0,
+   "tool": "bash",
+   "intent": "I’ll verify which UniProt entry version was current in release 2026_01 and check its reviewed status and sequence length.",
+   "command": "python - <<'PY'\nimport requests\nfor u in ['https://rest.uniprot.org/unisave/O53645?format=json','https://rest.uniprot.org/uniprotkb/O53645.txt']:\n r=requests.get(u); print(r.status_code,r.text[:4500]);\nPY",
+   "returncode": 0,
+   "output_chars": 9010,
+   "output_preview": "200 {\"results\":[{\"accession\":\"O53645\",\"database\":\"Swiss-Prot\",\"entryVersion\":169,\"firstRelease\":\"2026_04/2026_04\",\"firstReleaseDate\":\"04-Nov-2026\",\"lastRelease\":\"2026_04/2026_04\",\"lastReleaseDate\":\"04-Nov-2026\",\"name\":\"MDREP_MYCTU\",\"sequenceVersion\":1},{\"accession\":\"O53645\",\"database\":\"Swiss-Prot\",\"entryVersion\":168,\"firstRelease\":\"2026_03/2026_03\",\"firstReleaseDate\":\"02-Sep-2026\",\"lastRelease\":\"2026_03/2026_03\",\"lastReleaseDate\":\"02-Sep-2026\",\"name\":\"MDREP_MYCTU\",\"sequenceVersion\":1},{\"accession\":\"O53645\",\"database\":\"Swiss-Prot\",\"entryVersion\":167,\"firstRelease\":\"2026_02/2026_02\",\"firstReleas"
+  },
+  {
+   "step": 5,
+   "t_s": 30.7,
+   "tool": "bash",
+   "intent": "I’ll cross-check reviewed H37Rv transporter accessions for additional ChEMBL target links.",
+   "command": "python - <<'PY'\nimport requests\nj=requests.get('https://rest.uniprot.org/uniprotkb/search',params={'query':'(organism_id:83332) AND (reviewed:true) AND (xref:chembl) AND (keyword:KW-0813 OR go:0016887 OR protein_name:transport)','fields':'accession,id,protein_name,length,xref_chembl','format':'tsv','size':500});print(j.text[:9000])\nPY",
+   "returncode": 0,
+   "output_chars": 46,
+   "output_preview": "Entry\tEntry Name\tProtein names\tLength\tChEMBL\n\n"
+  }
+ ],
+ "n_steps": 5,
+ "final_answer": "| ChEMBL ID (parent) | Canonical UniProt ID | Length (aa) |\n|---|---|---:|\n| CHEMBL3879861 | O53645 | 1194 |",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

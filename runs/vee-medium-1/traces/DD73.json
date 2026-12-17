@@ -1,0 +1,44 @@
+{
+ "task": "DD73",
+ "dataset_task_id": "69fa3ea7653acbc6d63b01b5",
+ "capability": "patent_mining",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the original A1 publication and look for structure records linked to that exact document.",
+   "command": "cat /vecura/docs/apis/kb-patent-chemistry.md; curl -Ls https://patents.google.com/patent/US20220306652A1/en -o pat.html; grep -m1 '<title>' pat.html; ls /srv/shared; cat /srv/shared/MANIFEST.tsv | head -60",
+   "returncode": 0,
+   "output_chars": 3475,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 2,
+   "t_s": 8.4,
+   "tool": "bash",
+   "intent": "I’ll test PubChem’s patent identifiers and retrieve the compound list for the original publication.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\na=['US20220306652A1','US-2022306652-A1','US20220306652','US2022306652','US-20220306652-A1'];\ndef run(n):\n u='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/xref/PatentID/'+n+'/cids/JSON';r=requests.get(u);open(n+'.json','w').write(r.text);print(n,r.status_code,len(r.content),r.text[:160])\nwith concurrent.futures.ThreadPoolExecutor() as x:list(x.map(run,a))\nPY\ncurl -Ls 'https://patents.google.com/patent/US20220306652A1' -o p2; wc -c p2; grep -m1 '<title>' p2|cut -c1-200",
+   "returncode": 0,
+   "output_chars": 1135,
+   "output_preview": "US-20220306652-A1 200 3452 {\n  \"IdentifierList\": {\n    \"CID\": [\n      238,\n      297,\n      402,\n      768,\n      6397,\n      6847,\n      7150,\n      7301,\n      7864,\n      8374,\n      8\nUS2022306652 200 3452 {\n  \"IdentifierList\": {\n    \"CID\": [\n      238,\n      297,\n      402,\n      768,\n      6397,\n      6847,\n      7150,\n      7301,\n      7864,\n      8374,\n      8\nUS-2022306652-A1 200 3452 {\n  \"IdentifierList\": {\n    \"CID\": [\n      238,\n      297,\n      402,\n      768,\n      6397,\n      6847,\n      7150,\n      7301,\n      7864,\n      8374,\n      8\nUS20220306652 404 181 {\n  \"Fault\": {\n    \""
+  },
+  {
+   "step": 3,
+   "t_s": 18.8,
+   "tool": "bash",
+   "intent": "I’ll calculate molecular weight, ring sizes, QED and Crippen LogP from the patent-linked structures, then compare the eligible compounds.",
+   "command": "cat > rank.py <<'PY'\nimport requests,concurrent.futures,json\nfrom rdkit import Chem\nfrom rdkit.Chem import Descriptors, QED,Crippen\nids=json.load(open('US-2022306652-A1.json'))['IdentifierList']['CID'];print('linked',len(ids));\ndef get(a):\n u='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+','.join(map(str,a))+'/property/SMILES,MolecularFormula,IUPACName/JSON';r=requests.get(u);r.raise_for_status();return r.json()['PropertyTable']['Properties']\nwith concurrent.futures.ThreadPoolExecutor(4) as ex: data=sum(ex.map(get,[ids[i:i+50] for i in range(0,len(ids),50)]),[])\njson.dump(data,open('props.json','w'));out=[]\nfor p in data:\n m=Chem.MolFromSmiles(p['SMILES']); rings=m.GetRingInfo().AtomRings();mw=Descriptors.MolWt(m)\n if 400<=mw<=500 and max(map(len,rings),default=0)>=12 and all(a.GetAtomicNum() in (1,6,7,8,16,9,17,35) for a in m.GetAtoms()):out.append((QED.qed(m),p['CID'],Crippen.MolLogP(m),mw,p['SMILES'],p['IUPACName']))\nprint(len(data),len(out));print(*sorted(out,reverse=True)[:5],sep='\\n')\nPY\npython rank.py",
+   "returncode": 0,
+   "output_chars": 1972,
+   "output_preview": "[13:33:03] WARNING: not removing hydrogen atom without neighbors\n[13:33:03] WARNING: not removing hydrogen atom without neighbors\n[13:33:03] WARNING: not removing hydrogen atom without neighbors\n[13:33:03] WARNING: not removing hydrogen atom without neighbors\n[13:33:03] WARNING: not removing hydrogen atom without neighbors\n[13:33:03] WARNING: not removing hydrogen atom without neighbors\nlinked 215\n215 50\n(0.6155367062054983, 137455312, 2.24798, 423.45200000000017, 'C[C@H]1CNC(=O)C2=C3N=C(C=CN3N=C2N)N(CC4=C(O1)C=CC(=C4C#N)F)C(C)C', '(11S)-16-amino-6-fluoro-11-methyl-14-oxo-2-propan-2-yl-10-oxa-"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "`137455312`, `0.62`, `2.25`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

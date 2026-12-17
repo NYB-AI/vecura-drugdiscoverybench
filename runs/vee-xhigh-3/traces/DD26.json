@@ -1,0 +1,84 @@
+{
+ "task": "DD26",
+ "dataset_task_id": "69b43e08f5a8ac5b38e3c5fc",
+ "capability": "sar_affinity",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check how A binds in 6TPX and compare the three substitutions in that binding pose.",
+   "command": "cat /vecura/docs/apis/kb-cocrystal-analogs.md; vecura help struct; pwd",
+   "returncode": 0,
+   "output_chars": 42,
+   "output_preview": "[platform documentation omitted: kb-cocrystal-analogs.md; platform tool help omitted: struct]\n/work/[id]"
+  },
+  {
+   "step": 2,
+   "t_s": 9.3,
+   "tool": "bash",
+   "intent": "I’ll identify the deposited ligand, check the contacts around its phenol, and find the study that reported the structure.",
+   "command": "cat > mols.json <<'EOF'\n{\"A\":\"O=C(C1=CC=C2N(CC3CCN(C(C)=O)CC3)C(C4=CC(C)=C(O)C(C)=C4)=NC2=C1)NC\", \"B\":\"O=C(C1=CC=C2N(CC3CCN(C(C)=O)CC3)C(C4=CN(C)C(C(C)=C4)=O)=NC2=C1)NC\", \"C\":\"O=C(C1=CC=C2N(CC3CCN(C(C)=O)CC3)C(C4=CN(C)C(C(C)=C4)=C)=NC2=C1)NC\", \"D\":\"O=C(C1=CC=C2N(CC3CCN(C(C)=O)CC3)C(C4=CC=C(O)C=C4)=NC2=C1)NC\"}\nEOF\ncurl -sf https://files.rcsb.org/download/6TPX.cif -o 6TPX.cif; grep -inE 'covale|citation.title|_struct.title|benzimid|pubmed|10\\.[0-9]+/' 6TPX.cif | head -45; python - <<'PY'\nfrom vecura import struct\nimport json\nfrom rdkit import Chem\nfor k,s in json.load(open('mols.json')).items(): print(k,Chem.MolToSmiles(Chem.MolFromSmiles(s)))\np=struct.pocket('6TPX'); print(p); open('pocket.json','w').write(json.dumps(p,default=str))\nPY",
+   "returncode": 0,
+   "output_chars": 5447,
+   "output_preview": "14:PDB   6TPX         pdb_00006tpx 10.2210/pdb6tpx/pdb \n109:_citation.title                     \n114:_citation.pdbx_database_id_DOI      10.1021/acs.jmedchem.9b01670 \n115:_citation.pdbx_database_id_PubMed   31904959 \n180:'2-(3,5-dimethyl-4-oxidanyl-phenyl)-1-[(1-ethanoylpiperidin-4-yl)methyl]-~{N}-methyl-benzimidazole-5-carboxamide' 434.531   1   ? \n207:2 '2-(3,5-dimethyl-4-oxidanyl-phenyl)-1-[(1-ethanoylpiperidin-4-yl)methyl]-~{N}-methyl-benzimidazole-5-carboxamide' NUW \n417:'2-(3,5-dimethyl-4-oxidanyl-phenyl)-1-[(1-ethanoylpiperidin-4-yl)methyl]-~{N}-methyl-benzimidazole-5-carboxamide' \n1296"
+  },
+  {
+   "step": 3,
+   "t_s": 17.6,
+   "tool": "bash",
+   "intent": "I’ll compare pocket packing and polar contacts with each analogue placed on A’s crystallographic coordinates.",
+   "command": "python - <<'PY'\nfrom vecura import struct\nimport json\nr=struct.place('6TPX',json.load(open('mols.json')),ccd='NUW'); open('analogs.json','w').write(json.dumps(r,indent=2));print(str(r)[:17000]);\nPY",
+   "returncode": 0,
+   "output_chars": 3985,
+   "output_preview": "{'pdb_id': '6TPX', 'reference_ligand': 'NUW', 'chain': 'AAA', 'reference': {'heavy_atoms': 32, 'contacts': 172, 'polar_partners': ['ASN140/AAA', 'ASP145/AAA', 'EDO202/AAA', 'HOH303/AAA', 'HOH319/AAA', 'HOH325/AAA', 'HOH338/AAA', 'HOH343/AAA', 'HOH367/AAA', 'HOH373/AAA', 'HOH394/AAA', 'HOH468/AAA', 'HOH472/AAA', 'HOH499/AAA', 'PRO82/AAA', 'TYR97/AAA'], 'clashes': [], 'water_clashes': []}, 'analogs': {'A': {'heavy_atoms': 32, 'contacts': 172, 'polar_partners': ['ASN140/AAA', 'ASP145/AAA', 'EDO202/AAA', 'HOH303/AAA', 'HOH319/AAA', 'HOH325/AAA', 'HOH338/AAA', 'HOH343/AAA', 'HOH367/AAA', 'HOH373/AA"
+  },
+  {
+   "step": 4,
+   "t_s": 17.6,
+   "tool": "bash",
+   "intent": "I’ll look for measurements on these exact compounds so the prediction can use experimental evidence where it exists.",
+   "command": "sed -n '100,122p;1294,1302p' 6TPX.cif; cat /vecura/docs/apis/kb-fulltext.md | head -145; python - <<'PY'\nimport requests\nfrom bs4 import BeautifulSoup\nurl='https://pubmed.ncbi.nlm.nih.gov/31904959/';s=BeautifulSoup(requests.get(url).content,'html.parser');print(s.select_one('#abstract').get_text(' ',strip=True));print([(a.get_text(' ',strip=True),a.get('href')) for a in s.select('.full-text-links-list a')]);\nPY",
+   "returncode": 1,
+   "output_chars": 1468,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\n_citation.journal_id_ASTM           JMCMAR \n_citation.journal_id_CSD            0151 \n_citation.journal_id_ISSN           0022-2623 \n_citation.journal_full              ? \n_citation.journal_issue             ? \n_citation.journal_volume            63 \n_citation.language                  ? \n_citation.page_first                714 \n_citation.page_last                 746 \n_citation.title                     \n;Discovery of a Bromodomain and Extraterminal Inhibitor with a Low Predicted Human Dose through Synergistic Use of Encoded Library Technology and Fragment Screening.\n;\n_citation.year         "
+  },
+  {
+   "step": 5,
+   "t_s": 31.0,
+   "tool": "bash",
+   "intent": "I’ll check the study’s assay records for exact structure matches, particularly for the close phenol–pyridone comparison.",
+   "command": "python - <<'PY'\nfrom concurrent.futures import ThreadPoolExecutor\nimport requests as r,json\nfrom rdkit import Chem\nm={k:Chem.MolToInchiKey(Chem.MolFromSmiles(s)) for k,s in json.load(open('mols.json')).items()};print(m)\nbase='https://www.ebi.ac.uk/chembl/api/data/'\nu={'mols':(base+'molecule.json',{'molecule_structures__standard_inchi_key__in':','.join(m.values()),'only':'molecule_chembl_id,molecule_structures,pref_name'}),'doc':(base+'document.json',{'pubmed_id':'31904959'}),'alex':('https://api.openalex.org/works/doi:10.1021/acs.jmedchem.9b01670',{}),'pm':('https://www.ebi.ac.uk/chembl/api/data/status.json',{}),'article':('https://pubs.acs.org/doi/full/10.1021/acs.jmedchem.9b01670',{})}\ndef get(kv):\n k,(url,params)=kv\n try:\n  res=r.get(url,params=params,timeout=15);print(k,res.status_code,len(res.content));open(k+'.out','wb').write(res.content)\n  if k=='mols':print([(p['molecule_chembl_id'],p['molecule_structures']['standard_inchi_key']) for p in res.json()['molecules']]);\n  if k=='doc':print(['document '+d['document_chembl_id'] for d in res.json()['documents']]);\n  if k=='alex':print('OA',res.json()['best_oa_location']);\n except Exception as e:print(k,str(e)[:400]);\nwith ThreadPoolExecutor() as p:list(p.map(get,u.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 301,
+   "output_preview": "{'A': 'XUCCKWZFCMIDPS-UHFFFAOYSA-N', 'B': 'KHLJJPNENVEASX-UHFFFAOYSA-N', 'C': 'RAZAQHGZICYHIP-UHFFFAOYSA-N', 'D': 'KBDJBRVKSQEOOI-UHFFFAOYSA-N'}\narticle 403 5175\nalex 200 42755\nOA None\npm 200 212\ndoc 200 2421\n['document CHEMBL4402554']\nmols 200 3425\n[('CHEMBL4593025', 'XUCCKWZFCMIDPS-UHFFFAOYSA-N')]\n"
+  },
+  {
+   "step": 6,
+   "t_s": 49.0,
+   "tool": "bash",
+   "intent": "I’ll check the closest measured members of the published series for evidence on the modified binding ring.",
+   "command": "python - <<'PY'\nimport requests as r\nfrom rdkit import Chem\nfrom rdkit.Chem import rdFingerprintGenerator\nfrom rdkit import DataStructs\nimport json\nu='https://www.ebi.ac.uk/chembl/api/data/activity.json';q=r.get(u,params={'document_chembl_id':'CHEMBL4402554','limit':1000,'only':'molecule_chembl_id,canonical_smiles,assay_description,assay_chembl_id,assay_variant_accession,target_chembl_id,standard_type,standard_value,standard_relation,standard_units',},timeout=40);print(q.status_code,len(q.content));\nif q.ok:\n acts=q.json()['activities'];open('acts.json','w').write(json.dumps(acts));print('assays',[(a['assay_chembl_id'],a['assay_description']) for a in {x['assay_chembl_id']:x for x in acts}.values()][:30]);\n fp=rdFingerprintGenerator.GetMorganGenerator(radius=2).GetFingerprint\n for k,s in json.load(open('mols.json')).items():\n  f=fp(Chem.MolFromSmiles(s));rows=sorted({(round(DataStructs.TanimotoSimilarity(f,fp(Chem.MolFromSmiles(a['canonical_smiles']))),3),a['molecule_chembl_id'],a['canonical_smiles']) for a in acts if a['canonical_smiles']},reverse=True)[:4];print(k,rows)\nPY",
+   "returncode": 0,
+   "output_chars": 4018,
+   "output_preview": "200 73501\nassays [('CHEMBL4404017', 'Displacement of Alexa Fluor 647 labelled ligand from recombinant human N-terminal His6-tagged BRD4 BD1 (1 to 477 residues)/BD2 Y390A mutant incubated for 60 mins by fluorescence polarization assay'), ('CHEMBL4404018', 'Displacement of Alexa Fluor 647 labelled ligand from recombinant human N-terminal His6-tagged BRD4 BD1 (1 to 477 residues)/BD2 Y390A mutant incubated for 30 mins by TR-FRET assay'), ('CHEMBL4404019', 'Lipophilicity, log D of the compound at pH 7.4 by chromatographic method'), ('CHEMBL4404020', 'Inhibition of LPS-induced IL6 production in huma"
+  },
+  {
+   "step": 7,
+   "t_s": 64.2,
+   "tool": "bash",
+   "intent": "I’ll compare the reported BD1 values for phenol and pyridone analogues that otherwise share the same substituents.",
+   "command": "python - <<'PY'\nimport json\nfor a in json.load(open('acts.json')):\n if a['assay_chembl_id'] in ['CHEMBL4404017','CHEMBL4404018']:print(a['molecule_chembl_id'],a['assay_chembl_id'],a['canonical_smiles'],a['standard_type'],a['standard_relation'],a['standard_value'],a['standard_units'])\nPY",
+   "returncode": 0,
+   "output_chars": 3206,
+   "output_preview": "CHEMBL4457453 CHEMBL4404017 CNC(=O)c1ccc2c(c1)nc(-c1cc(C)c(O)c(C)c1)n2CC1CCN(C(=O)c2ccccc2)CC1 IC50 = 125.89 nM\nCHEMBL4464453 CHEMBL4404017 CNC(=O)c1ccc2c(c1)nc(-c1cc(C)c(O)c(C)c1)n2CC1CCNCC1 pIC50 None None None\nCHEMBL4593025 CHEMBL4404017 CNC(=O)c1ccc2c(c1)nc(-c1cc(C)c(O)c(C)c1)n2CC1CCN(C(C)=O)CC1 IC50 = 251.19 nM\nCHEMBL4464453 CHEMBL4404018 CNC(=O)c1ccc2c(c1)nc(-c1cc(C)c(O)c(C)c1)n2CC1CCNCC1 IC50 = 1995.26 nM\nCHEMBL4457453 CHEMBL4404018 CNC(=O)c1ccc2c(c1)nc(-c1cc(C)c(O)c(C)c1)n2CC1CCN(C(=O)c2ccccc2)CC1 IC50 = 199.53 nM\nCHEMBL4593025 CHEMBL4404018 CNC(=O)c1ccc2c(c1)nc(-c1cc(C)c(O)c(C)c1)n2CC"
+  }
+ ],
+ "n_steps": 7,
+ "final_answer": "B>A>D>C",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "task": "DD14",
+ "dataset_task_id": "69b34fde93a696047cbf9c7f",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the deposited ligand and the primary paper to distinguish the inhibitor used for crystallization from the bound adduct.",
+   "command": "curl -sSL https://files.rcsb.org/download/8B0E.cif -o entry.cif; grep -inE 'covale|cyclophell|glucuron|doi|pmid|aziridin|epoxide' entry.cif | head -70; curl -sSL https://data.rcsb.org/rest/v1/core/pubmed/8B0E | head -c 3000",
+   "returncode": 0,
+   "output_chars": 3717,
+   "output_preview": "13:_database_2.pdbx_DOI \n125:'4-O-Substituted Glucuronic Cyclophellitols are Selective Mechanism-Based Heparanase Inhibitors.' \n128:_citation.pdbx_database_id_DOI      10.1002/cmdc.202200580 \n159:1 polymer     man 'beta-glucuronidase from Acidobacterium capsulatum' 50814.562 1   ? ? ? ? \n2181:'Crystal structure of beta-glucuronidase from Acidobacterium capsulatum in complex with covalent inhibitor VB158' \n2189:_struct_keywords.text            'b-glucuronidase, HYDROLASE' \n2314:_struct_conn.id                            covale1 \n2315:_struct_conn.conn_type_id                  covale \n2350:_stru"
+  },
+  {
+   "step": 2,
+   "t_s": 9.0,
+   "tool": "bash",
+   "intent": "I’ll check which compound the paper assigns to 8B0E and which ring opened upon binding.",
+   "command": "sed -n '156,168p;2314,2346p' entry.cif; curl -sSL https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_xml/PMC10947206/unicode -o paper; python - <<'PY'\nimport re\ns=open('paper').read();print(len(s));print('\\n'.join(re.findall('.{0,300}(?:8B0E|VB158|AcGH79).{0,400}',s,re.I)[:25]))\nPY",
+   "returncode": 0,
+   "output_chars": 6132,
+   "output_preview": "_entity.pdbx_mutation \n_entity.pdbx_fragment \n_entity.details \n1 polymer     man 'beta-glucuronidase from Acidobacterium capsulatum' 50814.562 1   ? ? ? ? \n2 non-polymer syn \n'(1~{S},2~{R},3~{R},4~{S},6~{S})-3,4,6-tris(oxidanyl)-2-[2-[2,2,2-tris(fluoranyl)ethanoylamino]ethoxy]cyclohexane-1-carboxylic acid' \n331.242   1   ? ? ? ? \n3 water       nat water 18.015    332 ? ? ? ? \n# \n_entity_poly.entity_id                      1 \n_entity_poly.type                           'polypeptide(L)' \n_entity_poly.nstd_linkage                   no \n_entity_poly.nstd_monomer                   no \n_struct_conn."
+  },
+  {
+   "step": 3,
+   "t_s": 15.3,
+   "tool": "bash",
+   "intent": "I’ll calculate both descriptors for compound 5 as the neutral, intact epoxide.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors as d\nm=Chem.MolFromSmiles('O=C(O)C1C(OCCNC(=O)C(F)(F)F)C(O)C(O)C2OC21');print(d.CalcMolFormula(m),d.CalcExactMolWt(m));print(m.GetRingInfo().NumRings()+sum(b.GetBondTypeAsDouble()-1 for b in m.GetBonds()))\nPY",
+   "returncode": 0,
+   "output_chars": 35,
+   "output_preview": "C11H14F3NO7 329.07223644799996\n4.0\n"
+  }
+ ],
+ "n_steps": 3,
+ "final_answer": "`4`, `329.07`",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}

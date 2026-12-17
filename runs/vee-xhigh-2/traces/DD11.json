@@ -1,0 +1,154 @@
+{
+ "task": "DD11",
+ "dataset_task_id": "69b34fde93a696047cbf9c77",
+ "capability": "cheminformatics",
+ "steps": [
+  {
+   "step": 1,
+   "t_s": 0.0,
+   "tool": "bash",
+   "intent": "I’ll check the atom count and identify which sites could gain or lose a proton at pH 4.",
+   "command": "python - <<'PY'\nfrom rdkit import Chem\nfrom rdkit.Chem import rdMolDescriptors,Descriptors\nimport dimorphite_dl as dl,inspect\ns='CC(N1CCC(C2=NC=CN=C2OC3=CC=C(C(C4=NC5=CC=CC=C5N4)=O)C=C3)CC1)=O'\nm=Chem.MolFromSmiles(s)\nprint(Chem.MolToSmiles(m),rdMolDescriptors.CalcMolFormula(m),Chem.MolToInchiKey(m),Descriptors.MolWt(m))\nfor a in m.GetAtoms():\n if a.GetSymbol() in ['N','O']:print(a.GetIdx(),a.GetSymbol(),a.GetIsAromatic(),a.GetTotalNumHs())\nprint(inspect.signature(dl.protonate_smiles))\nfor p in [0,1]:\n r=dl.protonate_smiles(s,ph_min=4,ph_max=4,precision=p)\n print(p,[(x,rdMolDescriptors.CalcMolFormula(Chem.MolFromSmiles(x))) for x in r])\nPY\nvecura help compound; vecura help lit; vecura help web",
+   "returncode": 0,
+   "output_chars": 1264,
+   "output_preview": "[platform tool help omitted: compound, lit, web]\nCC(=O)N1CCC(c2nccnc2Oc2ccc(C(=O)c3nc4ccccc4[nH]3)cc2)CC1 C25H23N5O3 ZNPDAYJZIRPRFQ-UHFFFAOYSA-N 441.49100000000016\n2 N False 0\n7 N True 0\n10 N True 0\n12 O False 0\n19 N True 0\n26 N True 1\n27 O False 0\n32 O False 0\n(smiles_input: str | collections.abc.Iterable[str] | collections.abc.Iterator[str], ph_min: float = 6.4, ph_max: float = 8.4, precision: float = 1.0, label_identifiers: bool = False, label_states: bool = False, max_variants: int = 128, validate_output: bool = True, **kwargs) -> list[str]\n0 [('CC(=O)N1CCC(c2[nH+]cc[nH+]c2Oc2ccc(C(=O)c3[nH]c4ccccc4[nH+]3)cc2)CC1', 'C25H26N5O3+3')]\n1 [('"
+  },
+  {
+   "step": 2,
+   "t_s": 10.3,
+   "tool": "bash",
+   "intent": "I’ll look for a compound record that might report measured ionization data for X itself.",
+   "command": "vecura compound.resolve --name ZNPDAYJZIRPRFQ-UHFFFAOYSA-N; ls /srv/shared; cat /srv/shared/MANIFEST.tsv | head -60",
+   "returncode": 0,
+   "output_chars": 989,
+   "output_preview": "{\n \"cid\": 59351313,\n \"title\": \"Amg 579\",\n \"formula\": \"C25H23N5O3\",\n \"mw\": \"441.5\",\n \"smiles\": \"CC(=O)N1CCC(CC1)C2=NC=CN=C2OC3=CC=C(C=C3)C(=O)C4=NC5=CC=CC=C5N4\",\n \"iupac\": \"1-[4-[3-[4-(1H-benzimidazole-2-carbonyl)phenoxy]pyrazin-2-yl]piperidin-1-yl]ethanone\",\n \"inchikey\": \"ZNPDAYJZIRPRFQ-UHFFFAOYSA-N\",\n \"matched_by\": \"InChIKey\",\n \"source\": \"https://pubchem.ncbi.nlm.nih.gov/compound/59351313\",\n \"cite_with\": \"this record's `source` url — write the claim as [n](url) with the url raw inside the parentheses, and list it under a final `## References` heading as `n. Title — url`. A plain link like [So"
+  },
+  {
+   "step": 3,
+   "t_s": 10.3,
+   "tool": "bash",
+   "intent": "I’ll check for reference data on the two heterocycles, since their nitrogens need not be as basic as an ordinary amine.",
+   "command": "python - <<'PY'\nimport requests\nr=requests.get('https://api.github.com/repos/IUPAC/Dissociation-Constants/contents',timeout=12);print(r.status_code);print([(x['name'],x.get('download_url')) for x in r.json()] if r.ok else r.text[:150]);\nPY\nvecura lit.search --query 'benzoylbenzimidazole dissociation constants' --size 5; which obabel; ls /vecura/docs/apis | grep -Ei 'pka|chemprop' ",
+   "returncode": 1,
+   "output_chars": 1502,
+   "output_preview": "[platform documentation omitted]"
+  },
+  {
+   "step": 4,
+   "t_s": 21.3,
+   "tool": "bash",
+   "intent": "I’ll look for published salt-form and physicochemical data for AMG 579, the compound matching your SMILES.",
+   "command": "vecura web.search --query '\"AMG 579\" pKa neutral ionization salt solubility weak base formulation pH' --max_results 9; vecura lit.search --query '\"AMG 579\"' --size 15",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "{\n \"query\": \"\\\"AMG 579\\\" pKa neutral ionization salt solubility weak base formulation pH\",\n \"provider\": \"perplexity\",\n \"results\": [\n  {\n   \"n\": 1,\n   \"title\": \"AMG 579 Data Sheet Med Chem Express\",\n   \"url\": \"https://file.medchemexpress.com/batch_PDF/HY-12913/AMG-579-DataSheet-MedChemExpress.pdf\",\n   \"snippet\": \"**AMG 579** **Cat. No.:** HY-12913 **CAS No.:** 1227067-61-9 **Molecular Formula:** C₂₅H₂₃N₅O₃ **Molecular Weight:** 441.48 **Target:** Phosphodiesterase (PDE) ... **SOLVENT &amp; SOLUBILITY** **In Vitro** DMSO : 41.67 mg/mL (94.39 mM; Need ultrasonic) ... **1 mM** 2.2651 mL 11.3255 mL"
+  },
+  {
+   "step": 5,
+   "t_s": 21.3,
+   "tool": "bash",
+   "intent": "I’ll check the IUPAC dissociation-constant data for close analogues of the carbonyl-substituted benzimidazole and pyrazine.",
+   "command": "curl -fsSL https://raw.githubusercontent.com/IUPAC/Dissociation-Constants/main/iupac_high-confidence_v2_4.csv -o iupac.csv; python - <<'PY'\nimport pandas as pd\nx=pd.read_csv('iupac.csv');print(x.columns);print(x.head(2).to_string(index=False));print(x.loc[x.iloc[:,0].astype(str).str.contains('benzoylbenzimidazol|methoxypyrazine|acetylbenzimidazol|benzimidazol.*carbox|benzimidazol.*benzoyl',case=False)].head(60).to_string(index=False)[:9000])\nPY",
+   "returncode": 1,
+   "output_chars": 1693,
+   "output_preview": "Traceback (most recent call last):\n  File \"<stdin>\", line 2, in <module>\n  File \"/usr/local/lib/python3.12/site-packages/pandas/io/parsers/readers.py\", line 872, in read_csv\n    return _read(filepath_or_buffer, kwds)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/pandas/io/parsers/readers.py\", line 300, in _read\n    parser = TextFileReader(filepath_or_buffer, **kwds)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/pandas/io/parsers/readers.py\", line 1643, in __init__\n    self._engine = self._mak"
+  },
+  {
+   "step": 6,
+   "t_s": 37.5,
+   "tool": "bash",
+   "intent": "I’ll check the original physical-form study and its supporting information for the compound’s reported acid–base behavior.",
+   "command": "cat /vecura/docs/apis/kb-fulltext.md | head -95; python - <<'PY'\nimport requests, concurrent.futures\nfrom bs4 import BeautifulSoup\nu={'acs':'https://pubs.acs.org/doi/10.1021/acs.oprd.5b00031','alt':'https://pubs.acs.org/doi/full/10.1021/acs.oprd.5b00031','fig':'https://api.figshare.com/v2/articles?resource_doi=10.1021/acs.oprd.5b00031','ep':'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI%3A10.1021%2Fjm500713j&format=json','pub':'https://pubmed.ncbi.nlm.nih.gov/25062128/','acsnew':'https://pubs.acs.org/doi/epdf/10.1021/acs.oprd.5b00031'}\ndef f(kv):\n k,v=kv\n try:\n  r=requests.get(v,timeout=18);open('source_'+k,'wb').write(r.content);print(k,r.status_code,len(r.content),r.url, (r.text[:900] if k in ['fig','ep'] else BeautifulSoup(r.content,'html.parser').get_text(' ',strip=True)[:360]))\n except Exception as e:print(e)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=7) as e:list(e.map(f,u.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 2589,
+   "output_preview": "[platform documentation omitted: kb-fulltext.md]\nacs 403 5135 https://pubs.acs.org/doi/10.1021/acs.oprd.5b00031 Just a moment... Enable JavaScript and cookies to continue\nalt 403 5153 https://pubs.acs.org/doi/full/10.1021/acs.oprd.5b00031 Just a moment... Enable JavaScript and cookies to continue\npub 203 5590 https://pubmed.ncbi.nlm.nih.gov/25062128/ pubmed.ncbi.nlm.nih.gov Cookies must be enabled Enable cookies for pubmed.ncbi.nlm.nih.gov and reload this page to continue. HHS Vulnerability Disclosure\nfig 200 3706 https://api.figshare.com/v2/articles?resource_doi=10.1021/acs.oprd.5b00031 [{\"id\": 2097913, \"title\": \"Selection of a Suitable Phy"
+  },
+  {
+   "step": 7,
+   "t_s": 37.5,
+   "tool": "bash",
+   "intent": "I’ll check whether other sources report a pKa for AMG 579 and verify what the analogue data can support.",
+   "command": "vecura web.search --query '\"AMG 579\" \"pKa\" benzimidazole pKa values determination free base salts' --max_results 8 > search2.json; python - <<'PY'\nimport json\nfor r in json.load(open('search2.json'))['results']:print(r['title'],r['url'],r['snippet'][:620])\nPY\nfile iupac.csv; zcat -f iupac.csv | head -c 1500\nzcat -f iupac.csv | grep -iE 'acetylbenzimidazol|benzoylbenzimidazol|methoxypyrazine|benzimidazol[^,;]{1,12}carbox' | head -c 5000",
+   "returncode": 0,
+   "output_chars": 7482,
+   "output_preview": "Benzimidazole | C7H6N2 | CID 5798 - PubChem https://pubchem.ncbi.nlm.nih.gov/compound/benzimidazole # Benzimidazole ## 3 Chemical and Physical Properties ### 3.2 Experimental Properties #### 3.2.12 Dissociation Constants pKa 5.3 (at 25 °C) KORTUM,G ET AL (1961) DrugBank pKa= 5.48 @ 25 °C Budavari, S. (ed.). ... pKa= 5.3 @ 25 °C ... ## 12 Safety and Hazards ### 12.7 Stability and Reactivity #### 12.7.3 Reactivity Profile An amine. Neutralizes acids to form salts plus water. ... ## 13 Toxicity ### 13.2 Ecological Information #### 13.2.2 Environmental Fate / Exposure Summary If released to soil, "
+  },
+  {
+   "step": 8,
+   "t_s": 68.8,
+   "tool": "bash",
+   "intent": "I’ll check the molecular-property record for AMG 579 and see whether the salt-screening paper provides the relevant measurements.",
+   "command": "python - <<'PY'\nimport requests, json, concurrent.futures\nu={'chembl':'https://www.ebi.ac.uk/chembl/api/data/molecule/ZNPDAYJZIRPRFQ-UHFFFAOYSA-N.json','chembl2':'https://www.ebi.ac.uk/chembl/api/data/molecule.json?molecule_structures__standard_inchi_key=ZNPDAYJZIRPRFQ-UHFFFAOYSA-N','alex':'https://api.openalex.org/works/doi:10.1021/acs.oprd.5b00031','crossref':'https://api.crossref.org/works/10.1021/acs.oprd.5b00031'}\nfor rec in json.load(open('source_fig')):u['fig'+str(rec['id'])]=rec['url']\ndef f(kv):\n k,v=kv\n try:\n  r=requests.get(v,timeout=20);print(k,r.status_code,len(r.content));open('data_'+k+'.json','wb').write(r.content);j=r.json()\n  if k.startswith('chembl'):\n   j=j['molecules'][0] if 'molecules' in j and len(j['molecules']) else j; print(k,j.get('molecule_chembl_id'),j.get('molecule_properties'))\n  elif k.startswith('fig'):print(k,j['files'],j['description'][:500]);\n  elif k=='alex':print(k,[(x.get('landing_page_url'),x.get('pdf_url')) for x in j['locations']]);\n  else:print(k,j['message'].get('abstract','')[:500],j['message'].get('link'))\n except Exception as e:print(e)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=8) as e:list(e.map(f, u.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 3366,
+   "output_preview": "chembl2 200 4635\nchembl2 CHEMBL3319209 {'alogp': '4.10', 'aromatic_rings': 4, 'full_molformula': 'C25H23N5O3', 'full_mwt': '441.49', 'hba': 6, 'hbd': 1, 'heavy_atoms': 33, 'mw_freebase': '441.49', 'np_likeness_score': '-0.98', 'num_ro5_violations': 0, 'psa': '101.07', 'qed_weighted': '0.47', 'ro3_pass': 'N', 'rtb': 5}\nfig2097889 200 6887\nfig2097889 [{'id': 3731143, 'name': 'op5b00031_si_002.cif', 'size': 320182, 'is_link_only': False, 'download_url': 'https://ndownloader.figshare.com/files/3731143', 'supplied_md5': '814673f9978f77bcb6e6755939d3f785', 'computed_md5': '814673f9978f77bcb6e6755939"
+  },
+  {
+   "step": 9,
+   "t_s": 68.8,
+   "tool": "bash",
+   "intent": "I’ll look for independently reported basicity or pH–solubility data that distinguish the neutral molecule from its protonated form.",
+   "command": "vecura web.search --query '\"AMG 579\" weakly basic pH solubility protonation \"pH\" salt dissociation Kiang pKa compound 1' --max_results 10 > search3.json; python - <<'PY'\nimport json\nfor r in json.load(open('search3.json')).get('results',[]):print(r['url'],r['snippet'][:800])\nPY\npython - <<'PY'\nimport pandas as pd\nx=pd.read_csv('iupac.csv',compression='gzip',low_memory=False).drop_duplicates(['unique_ID','pka_type']);\nfor st in ['benzimidazole','pyrazine']:\n y=x.loc[x.original_IUPAC_names.fillna('').str.contains(st,case=False),['SMILES','original_IUPAC_names','pka_type','pka_value']];print(y.head(60).to_string(index=False))\nPY",
+   "returncode": 0,
+   "output_chars": 10005,
+   "output_preview": "https://www.rsc.org/suppdata/d5/ob/d5ob01658d/d5ob01658d1.pdf Compound 1g’ was a known compound and characterized by matching its 1H, and 13C spectral data with reported compounds.1p Synthesis of 1l’ + ... Synthesis of AMG 579 intermediate NH2\nhttps://ps.tbzmed.ac.ir/FullHtml/ps-40833 # Physical stability challenges of ASDs with spray drying methods However, in a recent study, researchers explored the molecular packing of amorphous posaconazole and its ASD using advanced analytical methods. ... # References 10. Wu Q, Kennedy MT, Nagapudi K, Kiang YH. Humidity induced phase transformation of po"
+  },
+  {
+   "step": 10,
+   "t_s": 85.2,
+   "tool": "bash",
+   "intent": "I’ll inspect the study’s supplementary measurements and check for an archived pKa prediction for this exact structure.",
+   "command": "curl -Ls https://ndownloader.figshare.com/files/3731161 -o phys.pdf; file phys.pdf; pdftotext -layout phys.pdf phys.txt && head -55 phys.txt; vecura help data; python - <<'PY'\nimport requests\nr=requests.get('https://huggingface.co/api/datasets?search=chembl_33&limit=15',timeout=10);print([x['id'] for x in r.json()]); r=requests.get('https://huggingface.co/api/datasets?search=chembl&migration=1&limit=70',timeout=10);print([x['id'] for x in r.json()][:70])\nPY",
+   "returncode": 0,
+   "output_chars": 3799,
+   "output_preview": "[platform tool help omitted: data]\nphys.pdf: PDF document, version 1.5, 15 page(s)\nIntensity (counts)   3000\n\n\n\n\n                     2500\n\n\n\n\n                     2000\n\n\n\n\n                     1500\n\n\n\n\n                     1000\n\n\n\n\n                     500\n\n\n\n\n                       0\n                            5   10   15       20          25          30        35\n                                                                                     2Theta (°)\n\n\n\n\nFigure S1: X-ray diffraction pattern of 1:1 w/w mixture of Form 1 and Form 2.\n\fIntensity (counts)\n\n\n                     2500\n\n\n\n\n                     2000\n\n\n\n\n     "
+  },
+  {
+   "step": 11,
+   "t_s": 85.2,
+   "tool": "bash",
+   "intent": "I’ll check for ionization measurements on the closest benzimidazole analogues, where the carbonyl group can change the answer.",
+   "command": "python - <<'PY'\nimport pandas as pd\nfrom rdkit import Chem\nx=pd.read_csv('iupac.csv',compression='gzip',low_memory=False).drop_duplicates(['unique_ID','pka_type']);s=x[x.original_IUPAC_names.fillna('').str.contains('benzimidazole',case=False)];print(s[['original_IUPAC_names','pka_type','pka_value']].to_string(index=False)[:5500]);\nPY\nvecura web.search --query '\"AMG 579\" \"pKa\" \"salt\" weak base pyrazine pKa of AMG 579 compound 1 salt screen' --max_results 5 | head -c 4500",
+   "returncode": 0,
+   "output_chars": 9980,
+   "output_preview": "                              original_IUPAC_names pka_type pka_value\n                                     Benzimidazole    pKaH1     5.532\n                                     Benzimidazole     pKa1      12.3\n                                     Benzimidazole     pKb1       8.6\n                           benzimidazole, 2-amino-    pKaH1      7.51\n                           benzimidazole, 4-amino-     pKb1       8.7\n                           benzimidazole, 4-amino-     pKb2      12.5\n                           benzimidazole, 5-amino-    pKaH2      3.04\n                           benzimidazole"
+  },
+  {
+   "step": 12,
+   "t_s": 117.8,
+   "tool": "bash",
+   "intent": "I’ll look for an earlier ChEMBL record that reports the strongest acidic and basic pKa separately.",
+   "command": "python - <<'PY'\nimport requests,concurrent.futures\nu={i:'https://huggingface.co/api/datasets/'+i+'/tree/main?recursive=true&limit=100' for i in ['jablonkagroup/chembl_v29','introvoyz041/chembl-downloader','osbm/chembl25','chembl/ChEMBL','MolGen/ChEMBL-raw','alxfgh/ChEMBL_Drug_Instruction_Tuning']};u.update({'zenodo':'https://huggingface.co/api/datasets?search=molecule_properties&limit=35','chemblall':'https://huggingface.co/api/datasets?search=chembl&limit=1000','parquet':'https://api.github.com/search/repositories?q=chembl+parquet','sql':'https://api.github.com/search/repositories?q=chembl+sqlite+datasette'});\ndef f(kv):\n k,v=kv\n try:\n  r=requests.get(v,timeout=12);j=r.json();print(k,r.status_code,([x.get('id') for x in j if not any(ft in x['id'].lower() for ft in ['moleculeace','scaffold','ecfp','chembl2','smiles','pic50','bace','pretrain','bioactivity','chembl1','chembl4'])][:120] if 'api/datasets?' in v else [(x['path'],x.get('size')) for x in j][:14] if 'tree/' in v else [c['full_name'] for c in j['items'][:12]]))\n except Exception as e:print(k,e)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=10) as e:list(e.map(f,u.items()))\nPY\n# Check the supplemental study for any aqueous measurements\ngrep -inE 'pH|dissocia|pK|solubil|aqueous' phys.txt | head -24",
+   "returncode": 0,
+   "output_chars": 4383,
+   "output_preview": "zenodo 200 []\nchemblall 200 ['matchbench/ChEMBL-SM', 'ibm-research/otter_uniprot_bindingdb_chembl', 'alxfgh/ChEMBL_Drug_Instruction_Tuning', 'martinakaduc/ChEMBL_activities', 'phanvancongthanh/raw_chembl_activities', 'phanvancongthanh/chembl_distinct', 'phanvancongthanh/chembl_fp', 'MolGen/ChEMBL-raw', 'pankajrajdeo/ChEMBL_Literature', 'pankajrajdeo/ChEMBL_Bioassay', 'gbyuvd/coconut-chembl34-selfies-mlm', 'gbyuvd/coconut-chembl34-mol-sim', 'gbyuvd/chembl34-hs221-drugtarget', 'jiahborcn/chembl_aqsol', 'jiahborcn/chembl_multiassay_activity', 'jablonkagroup/chembl_v29', 'jdeschena/chembl_35_chemr"
+  },
+  {
+   "step": 13,
+   "t_s": 117.8,
+   "tool": "bash",
+   "intent": "I’ll check for additional accessible versions of the formulation study and experimental characterization of AMG 579.",
+   "command": "python - <<'PY'\nimport requests, concurrent.futures\nfrom bs4 import BeautifulSoup\nu={'rg':'https://www.researchgate.net/publication/287379922_Selection_of_a_Suitable_Physical_Form_and_Development_of_a_Crystallization_Process_for_a_PDE10A_Inhibitor_Exhibiting_Enantiotropic_Polymorphism','si':'https://acs.figshare.com/articles/dataset/Selection_of_a_Suitable_Physical_Form_and_Development_of_a_Crystallization_Process_for_a_PDE10A_Inhibitor_Exhibiting_Enantiotropic_Polymorphism/2097907','doi':'https://doi.org/10.1021/acs.oprd.5b00031','wiley':'https://chemistry-europe.onlinelibrary.wiley.com/doi/10.1002/cmdc.201600251','ncats':'https://drugs.ncats.io/api/v1/substances/search?q=%22AMG%20579%22','guide':'https://www.guidetopharmacology.org/services/ligands?name=AMG%20579','fig2':'https://api.figshare.com/v2/articles?resource_doi=10.1021/jm500713j'}\ndef f(kv):\n k,v=kv\n try:\n  r=requests.get(v,timeout=10);print(k,r.status_code,r.url,len(r.content));\n  if r.ok:\n   open('other_'+k,'wb').write(r.content);print(k,BeautifulSoup(r.content,'html.parser').get_text(' ',strip=True)[:500])\n except Exception as e:print(e)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=8) as e:list(e.map(f,u.items()))\nPY",
+   "returncode": 0,
+   "output_chars": 1912,
+   "output_preview": "Some characters could not be decoded, and were replaced with REPLACEMENT CHARACTER.\nwiley 403 https://chemistry-europe.onlinelibrary.wiley.com/doi/10.1002/cmdc.201600251 5269\nrg 403 https://www.researchgate.net/publication/287379922_Selection_of_a_Suitable_Physical_Form_and_Development_of_a_Crystallization_Process_for_a_PDE10A_Inhibitor_Exhibiting_Enantiotropic_Polymorphism 21290\nsi 202 https://acs.figshare.com/articles/dataset/Selection_of_a_Suitable_Physical_Form_and_Development_of_a_Crystallization_Process_for_a_PDE10A_Inhibitor_Exhibiting_Enantiotropic_Polymorphism/2097907 0\nsi \ndoi 403 ht"
+  },
+  {
+   "step": 14,
+   "t_s": 126.2,
+   "tool": "bash",
+   "intent": "I found a fit to AMG 579’s measured pH–solubility profile. I’ll use its two pKa values to calculate the neutral fraction at pH 4.",
+   "command": "sed -n '390,411p' phys.txt; python - <<'PY'\nimport json\nj=json.load(open('data_fig2097907.json'));print(j['doi'],[a['full_name'] for a in j['authors']]); x=4;w=[10**(2.54-x),1,10**(x-10.60)];print('cation, neutral, anion percentages:',[100*v/sum(w) for v in w]);\nPY",
+   "returncode": 0,
+   "output_chars": 1160,
+   "output_preview": "\fFigure S13: SEM image of 1 Form 2\n\fFigure S14: SEM image of 1 Form 1\n\fTable S1. Parameters and results of fitting pH dependent solubility using the equation:\n\nY=0.34*(1+(10^(-X))/(10^(-pKa1))+(10^(-pKa2)/(10^(-X))))\n\nSolubility pKa\nBest-fit values\npKa1                                                 2.54\npKa2                                               10.60\nStd. Error\npKa1                                             0.02521\npKa2                                           0.008627\n95% Confidence Intervals\npKa1                                      2.490 to 2.594\npKa2                          "
+  }
+ ],
+ "n_steps": 14,
+ "final_answer": "$\\boxed{\\mathrm{C}_{25}\\mathrm{H}_{23}\\mathrm{N}_{5}\\mathrm{O}_{3}}$ — the neutral form of AMG 579 is the major species at pH 4. [1](https://pubchem.ncbi.nlm.nih.gov/compound/59351313)\n\nThe reported pH–solubility fit gives $\\mathrm{p}K_\\mathrm{a}$ values of 2.54 and 10.60, predicting that **96.6% of the dissolved drug is neutral** at pH 4. [2](https://doi.org/10.1021/acs.oprd.5b00031.s003)\n\n## References\n1. PubChem — AMG 579, CID 59351313 — https://pubchem.ncbi.nlm.nih.gov/compound/59351313\n2. Kiang et al., *Selection of a Suitable Physical Form and Development of a Crystallization Process for a PDE10A Inhibitor*, Supporting Information, Table S1 — https://doi.org/10.1021/acs.oprd.5b00031.s003",
+ "outcome": "answered",
+ "judge": {
+  "outcome_score": 100.0,
+  "solved": true
+ }
+}
